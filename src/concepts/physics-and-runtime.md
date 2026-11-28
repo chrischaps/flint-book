@@ -356,6 +356,47 @@ The function resolves Rapier collider handles back to Flint `EntityId`s through 
 
 Raycasting is exposed to scripts via the `raycast()` function, whose eighth argument is a mask: a layer's name or an array of names (`raycast(x, y, z, dx, dy, dz, 50.0, ["world", "enemy"])`; an unknown name is a script error naming the nearest). `collision_layers()` lists the names. See [Scripting: Physics API](scripting.md#physics-api) for the script-level interface and examples.
 
+### Pushing bodies
+
+A script moves a dynamic body by pushing it: it never writes the body's position, since a body the solver moves takes no teleport. Everything is in world space and SI units:
+
+| Function | What it does |
+|---|---|
+| `apply_impulse(id, x, y, z)` | A kick of newton-seconds through the centre of mass: the velocity changes by the impulse over the body's mass |
+| `apply_torque_impulse(id, x, y, z)` | A turning kick of newton-metre-seconds about a world axis |
+| `apply_force(id, x, y, z)` / `apply_torque(id, x, y, z)` | A push in newtons (or newton-metres) for this frame: an impulse of the value times `delta_time()`, so a call every frame is a steady push at any frame rate, and nothing carries over |
+| `set_velocity(id, vx, vy, vz)` | The body's velocity from now, metres a second |
+| `set_angular_velocity(id, x, y, z)` | Its spin from now, degrees a second about each axis |
+| `get_velocity(id)` / `get_angular_velocity(id)` | `#{x, y, z}` as of the last physics step (the spin in degrees a second); `()` for an entity with no body |
+
+```rhai
+// Roll a ball at the dominoes, and say how fast it hits
+fn on_action(action) {
+    if action == "launch" {
+        let ball = spawn_entity("ball");
+        set_position(ball, 0.0, 1.3, 0.0);
+        set_field(ball, "rigidbody", "body_type", "dynamic");
+        set_field(ball, "collider", "shape", "sphere");
+        set_field(ball, "collider", "size", [0.5, 0.5, 0.5]);
+        set_velocity(ball, 2.0, 6.0, 0.0);    // a body spawned this frame takes it too
+    }
+}
+
+fn on_collision(other) {
+    let v = get_velocity(self_entity());
+    let speed = (v.x * v.x + v.y * v.y + v.z * v.z).sqrt();
+    play_sound("chime", #{ volume: (speed / 8.0).min(1.0) });
+}
+```
+
+**When a push lands.** A push goes into the same frame's physics steps. The script's call is a module command marked to go before the steps (`ModuleCommand::before_steps`), and physics applies it at the next step's sync-in, after that step has made any new bodies. So a ball spawned and thrown in one `on_update` flies from its body's first step. A frame with no step (most frames above 60 Hz) keeps the push for the next one. Pushes asked in one frame apply in the order asked, so `set_velocity` then `apply_impulse` adds the kick to the velocity set. `set_velocity_2d` goes the same way. A push on an entity with no `rigidbody` is warned about once and skipped. A static body takes none.
+
+**What a read sees.** `get_velocity` is the body's velocity after the last step. In `on_update`, that is the last frame's steps: this frame's haven't run yet. A dynamic body reads what the solver gave it, a kinematic one the velocity of its move, and a static one zero.
+
+**How exact it is.** Rapier steps at 1/60 s with a semi-implicit integrator: each step adds g·dt to the velocity, then moves by the new velocity. A body falling from rest reads exactly g·t after each step. A thrown ball follows the parabola of a launch at `vy - g·dt/2`, so it comes down one step early. At 2 m/s across and 6 m/s up it lands 2.413 m away, where the textbook says 2.447. It lands in the same place at 30 and at 144 frames a second (2.4129 and 2.4130 m in the engine's playtest), because the steps don't depend on the frame rate.
+
+A headless capture (`flint render --scripts`) steps no physics and skips every push, saying so once.
+
 ### Navigation
 
 A script can ask for the way from one point of a scene to another and walk it (#969, [ADR 0130](https://github.com/chrischaps/Flint/blob/main/docs/adr/0130-navigation-is-a-lazy-grid-of-floors.md)). `find_path` answers with points on the floor, round walls and up ramps and steps; `move_along_path` walks an entity along them:
@@ -604,6 +645,7 @@ The physics system handles several runtime updates beyond the core simulation:
 - **Sensor flag updates** --- when game logic marks an entity as dead, its collider can be set to a sensor (non-solid) so other entities pass through it
 - **Kinematic body sync** --- script-controlled transforms (world matrix, `rotation_quat` honoured) are pushed to Rapier kinematic bodies each fixed step; dynamic bodies write back both `position` and `rotation_quat`
 - **Joint retargeting** --- changed `joint.motor_target` / gains / limits are pushed into the live impulse joint each fixed step and the child body is woken
+- **Script pushes** --- the impulses, forces and velocities scripts asked for this frame are applied after the step's new bodies are made (see [Pushing bodies](#pushing-bodies))
 - **Collision event drain** --- the `ChannelEventCollector` collects collision and contact events each physics step; these are drained and dispatched as script callbacks (`on_collision`, `on_trigger_enter`, `on_trigger_exit`)
 
 ## Further Reading
