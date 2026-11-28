@@ -39,7 +39,8 @@ Three component schemas define physics properties:
 
 **Rigidbody** (`rigidbody.toml`) --- determines how an entity participates in physics:
 - `body_type`: `"static"` (immovable world geometry, the default), `"dynamic"` (simulated), or `"kinematic"` (script-controlled; `"kinematic_velocity"` for a velocity-based one). A misspelt value fails `flint validate`
-- `mass`, `gravity_scale`, `linear_damping`, `angular_damping`
+- `mass`: the body's whole mass in kilograms (default 1), whatever the size of its collider. The collider gives the mass its shape, so the body's centre of mass and its inertia are the collider's, but the collider adds no weight of its own: a 0.5 m box and a 2 m box with `mass = 1.5` both weigh 1.5 kg. A body with no collider holds its mass as a small sphere at its origin. A mass of 0 or less weighs 1 kg, with a warning
+- `gravity_scale`, `linear_damping`, `angular_damping`
 - `mode_2d`: lock to the XY plane (Z = 0, Z rotation only)
 
 **Collider** (`collider.toml`) --- defines the collision shape:
