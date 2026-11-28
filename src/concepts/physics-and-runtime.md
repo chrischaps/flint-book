@@ -41,6 +41,7 @@ Three component schemas define physics properties:
 - `body_type`: `"static"` (immovable world geometry, the default), `"dynamic"` (simulated), or `"kinematic"` (script-controlled; `"kinematic_velocity"` for a velocity-based one). A misspelt value fails `flint validate`
 - `mass`, `gravity_scale`, `linear_damping`, `angular_damping`
 - `mode_2d`: lock to the XY plane (Z = 0, Z rotation only)
+- `ccd`, `soft_ccd`: keep a fast body from passing through thin colliders; see [Fast bodies and thin walls](#fast-bodies-and-thin-walls)
 
 **Collider** (`collider.toml`) --- defines the collision shape:
 - `shape`: `"box"`, `"sphere"`, `"capsule"`, `"cylinder"` (Y axis, `size = [diameter, height]`), `"sprite"` (auto-sized from the `sprite` component), `"mesh"` (the triangles of the entity's model) or `"convex"` (their hull); see [Mesh and convex colliders](#mesh-and-convex-colliders)
@@ -182,6 +183,24 @@ sprung prismatic slider on a yawing kinematic base, a gimballed pod with a
 driven spherical motor, and a cylinder wheel.
 
 ![Joint test bench at rest: pendulum anchor and bob on the left, slider base and block in the middle, gimbal base and pod on the right, wheel on the floor](../images/joint-test-bench.png)
+
+### Fast bodies and thin walls
+
+Physics steps 60 times a second, and between two steps a body jumps. A ball falling at 33 m/s moves 55 cm a step: if the plate under it is 5 cm thick, one step finds the ball above it and the next below it, and the two never touch. The ball comes to rest on the floor under the plate. This is tunnelling, and by default nothing prevents it.
+
+Two `rigidbody` fields turn on continuous collision detection (CCD) for one body:
+
+```toml
+[entities.marble.rigidbody]
+body_type = "dynamic"
+ccd = true          # sweep the path each step: never through anything
+# soft_ccd = 1.0    # or: predict contacts this many metres ahead, cheaper
+```
+
+- **`ccd = true`** casts the body's shape along its motion each step and, when it would hit something, substeps it to the moment of impact. Nothing it meets is too thin. Use it for a bullet, a dropped coin, a marble on a glass shelf.
+- **`soft_ccd = <metres>`** (0, off, by default) makes contacts that far ahead of the body before it reaches them, with no shape casts or substeps. It holds when the distance is at least what the body travels in one step (speed / 60): 1.0 keeps a 33 m/s ball on the 5 cm plate, 0.05 does not. A large distance makes the body meet more colliders in the broad phase.
+
+**What they cost.** Measured (release, this repository's `ccd_cost` test: 400 balls rained from 30 to 60 m onto a 2 cm pane over a floor, four seconds): with neither, 90 of the 400 stayed on the pane; with `soft_ccd = 1.0` or `ccd = true`, all 400. A step took about the same with `soft_ccd` as with neither, and 20 to 30% longer with `ccd`. The cost is only paid for the bodies that say so, and mostly while they move fast, so turn it on for the few bodies that outrun their thinnest wall, not for every body in the scene. Both are read when the body is made: a script changing them later is not heard.
 
 ### Scaled colliders
 
