@@ -132,7 +132,7 @@ A map costs a call about 0.15 to 0.22 µs more than four colour numbers: buildin
 | `set_field(id: entity, component: str, field: str, value: any)` | — | Set one field of a component, making the component if it isn't there. |
 | `get_position(id: entity)` | `map`: `#{x, y, z}`; empty when it has no transform | The entity's position in its parent's space. |
 | `set_position(id: entity, x: num, y: num, z: num)` | — | Move the entity to a position in its parent's space. |
-| `get_rotation(id: entity)` | `map`: `#{x, y, z}`; empty when it has no transform | The entity's Euler rotation, degrees. |
+| `get_rotation(id: entity)` | `map`: `#{x, y, z}`: `rotation_quat` converted (x, z in -180..180, y in -90..90), else rotation as written; empty when it has no transform | The rotation the entity renders with, as Euler degrees. |
 | `set_rotation(id: entity, x: num, y: num, z: num)` | — | Set the entity's Euler rotation in degrees, dropping any quaternion. |
 | `get_rotation_quat(id: entity)` | `map`: `#{x, y, z, w}`: `rotation_quat`, else the Euler angles converted; empty when it has no transform | The rotation the entity renders with, as a quaternion. |
 | `set_rotation_quat(id: entity, x: num, y: num, z: num, w: num)` | — | Set the entity's rotation as a quaternion (normalised); zeroes the Euler rotation. |
@@ -976,6 +976,7 @@ if gap != () { t = gap.end_t; }
 | `stop_emitter(id: entity)` | — | Stop the entity's particle emitter; particles in flight finish. |
 | `set_emission_rate(id: entity, rate: num)` | — | Set the entity's emitter's rate, in particles a second. |
 | `play_effect(name: str, x: num, y: num, z: num)` | `int`: its handle, for `stop_effect` and `set_effect_param` | Play a detached one-shot particle effect (particles/\<name\>.particles.toml) at a world point. |
+| `play_effect(name: str, x: num, y: num, z: num, prewarm: num)` | `int`: its handle, for `stop_effect` and `set_effect_param` | Play a detached particle effect at a world point, already prewarm seconds old (0 for none), in place of the effect's own prewarm. |
 | `stop_effect(handle: int)` | — | Stop a detached effect's emission; particles in flight finish. |
 | `set_effect_param(handle: int, param: str, value: num)` | — | Tune a detached effect: `emission_scale`, scale, playing (above 0.5 is on), x, y or z. |
 | `particle_count(id: entity)` | `int`: 0 for an entity with none | How many particles the entity's emitter or effect has alive, across all its emitters. |
