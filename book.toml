@@ -15,7 +15,7 @@ create-missing = false
 default-theme = "coal"
 preferred-dark-theme = "coal"
 additional-css = ["theme/css/custom.css"]
-git-repository-url = "https://github.com/chrischaps/flint"
+git-repository-url = "https://github.com/chrischaps/flint-book"
 site-url = "/flint/"
 no-section-label = false
 

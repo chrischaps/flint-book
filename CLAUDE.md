@@ -1,0 +1,69 @@
+# CLAUDE.md
+
+Guidance for agents working in this repository.
+
+## What this is
+
+The Flint book (mdBook), published at https://docs.chaps.dev/flint. It was
+`docs/book` in Flint until Flint #1753 moved it here with its history. It is
+**cloned at `docs/book` inside a Flint checkout** (Flint gitignores the
+folder), and worked on from there: every Flint tool that reads or writes the
+book looks for it at that path. Flint's `docs/CLAUDE.md` is the full account
+of the book's checks; read it with this.
+
+```bash
+# from the Flint checkout this is cloned into
+python scripts/book-collect.py                    # copy packages/*/docs/ into src/ first (Flint #1563)
+mdbook build docs/book                            # must be clean before a commit; output in book/ (gitignored)
+bash docs/book/publish.sh --skip-rustdoc --serve  # preview at http://localhost:3000 (drop --skip-rustdoc for the API docs)
+bash docs/book/publish.sh --publish               # mdBook + rustdoc into ~/dev/docs.chaps.dev/flint, committed and pushed
+cargo run -p flint-arch-analyzer -- --book        # rewrite the crate table in architecture/crate-graph.md
+cargo run --bin flint -- script api --book        # rewrite the script API reference and the chapters' script-api tables
+cargo run --bin flint -- env --book               # rewrite cli-reference/environment.md
+python scripts/docs-check.py                      # flags, styles, images, maps and packages every page names, against target/debug/flint
+```
+
+## Rules
+
+- **Two homes, one book.** The kernel's pages and images are here, under
+  `src/`. A package's pages are Flint's, in `packages/<name>/docs/<path>`,
+  which is the book's `<path>`; `book-collect.py` copies them into `src/`
+  and lists the copies in this repository's `.gitignore` between the
+  `# book-collect:begin` / `end` lines (commit that block, never a copy).
+  Edit a package's page in Flint, in the same PR as its code. `SUMMARY.md`
+  here is the one table of contents: a new package page needs its link here
+  too, in a companion PR.
+- **Generated parts are written by Flint, never by hand**: the script API
+  reference and every `<!-- script-api:begin -->` region (`flint script api
+  --book`), `cli-reference/environment.md` (`flint env --book`) and the
+  table between the `crate-table` markers in `architecture/crate-graph.md`
+  (`flint-arch-analyzer --book`). Change the declaration in Flint, then
+  regenerate here.
+- **A page says what the code does**, checked against the code, not memory.
+  What isn't drift (a style a page makes up, a name that isn't a script
+  call) goes in `docs-check-allow.txt` or `script-api-allow.txt`, by page,
+  with a reason.
+- **Renders** are made with `flint render` and saved in kebab-case under
+  `src/images/` (a package's own under its `docs/images/` in Flint), as
+  palette PNGs with no alpha channel (Flint's
+  `tools/assets/pack_book_images.py`).
+- **A link to Flint's tree** (an ADR, a script) is a GitHub URL,
+  `https://github.com/chrischaps/Flint/blob/main/<path>`; a relative path
+  out of the book resolves only in a checkout.
+- **Publishing** pushes to the separate `docs.chaps.dev` repository. It is
+  outward-facing: only on request. `publish.sh` is the one implementation;
+  `build.ps1` and `publish.bat` hand their switches to it through Flint's
+  `scripts/sh.cmd`.
+
+## CI
+
+`.github/workflows/check.yml` checks out Flint (`main`, or the `flint-ref`
+a manual run names), puts this repository at `docs/book` in it, builds the
+headless `flint` with every package and runs `book-collect.py --check`,
+`flint script api --check-book`, `flint env --check-book`,
+`flint-arch-analyzer --check-book`, `docs-check.py`, Flint's `scene_tables`
+test and `mdbook build`. On every push and pull request, and nightly: a
+change on Flint's `main` that a page no longer matches turns it red the next
+morning, and the fix is a PR here. A book PR for a Flint PR that hasn't
+merged is checked by running the workflow by hand with `flint-ref` set to
+that branch; merge the Flint PR first.

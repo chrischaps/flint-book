@@ -1,0 +1,39 @@
+# mdBook output (mdbook build)
+/book/
+
+# book-collect:begin
+# The book's pages kept in a package's folder (#1563): scripts/book-collect.py
+# (in Flint) copies Flint's packages/<name>/docs/<path> to src/<path> and
+# writes this list. Edit a page in its package's folder, never the copy.
+/src/cli-reference/music.md
+/src/concepts/ai-generation.md
+/src/concepts/animation.md
+/src/concepts/audio.md
+/src/concepts/music-sessions.md
+/src/concepts/particles.md
+/src/concepts/procgen.md
+/src/concepts/terrain.md
+/src/concepts/vehicles.md
+/src/guides/debug-panels.md
+/src/guides/particle-editor.md
+/src/images/debug-keys-f1.png
+/src/images/linklater-slit.png
+/src/images/linklater-strip.png
+/src/images/living-ab-split.png
+/src/images/living-compare.png
+/src/images/living-echoes.png
+/src/images/living-panel-species.png
+/src/images/living-panel.png
+/src/images/living-pick.png
+/src/images/living-softness.png
+/src/images/living-strip.png
+/src/images/particle-editor-campfire.png
+/src/images/particles-campfire-scene.png
+/src/images/procgen-examples.png
+/src/images/procgen-refine-oak.png
+/src/images/sweep-coil.png
+/src/images/terrain-island-falloff.png
+/src/images/vehicle-mid-corner.png
+/src/images/woozy-grove-grass.png
+/src/images/woozy-grove.png
+# book-collect:end

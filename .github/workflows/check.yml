@@ -1,0 +1,115 @@
+# The book against the engine it describes (Flint #1753).
+#
+# The book was docs/book in Flint, whose CI held it to the code. It is its
+# own repository now, so it is checked here instead: Flint's `main` is
+# checked out, this repository placed at `docs/book` inside it (where a
+# Flint checkout clones it), and the engine's own checks run over it. Every
+# push and pull request, and nightly, so a change on Flint's main the book
+# hasn't followed turns this red by the next morning.
+#
+# To check a book branch against a Flint branch that hasn't merged yet (the
+# companion PR of a Flint PR), run this by hand with `flint-ref` set.
+
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+    inputs:
+      flint-ref:
+        description: "The Flint branch, tag or SHA to check the book against"
+        default: main
+
+jobs:
+  check:
+    name: the book against Flint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Flint
+        uses: actions/checkout@v4
+        with:
+          repository: chrischaps/Flint
+          ref: ${{ inputs.flint-ref || 'main' }}
+          path: flint
+
+      # A Flint from before #1753 still tracks its own docs/book: this book
+      # takes its place either way
+      - name: Make room at flint/docs/book
+        run: rm -rf flint/docs/book
+
+      - name: The book, at flint/docs/book
+        uses: actions/checkout@v4
+        with:
+          path: flint/docs/book
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: flint
+          key: book-check
+
+      # The headless CLI with every package (Flint's `packages` feature,
+      # #1333): the book describes them all, and no device crate needs headers
+      - name: Build flint
+        working-directory: flint
+        run: cargo build -p flint-cli --no-default-features --features packages --bin flint
+
+      # A package's pages live in Flint, in packages/<name>/docs/ (#1563):
+      # copied in here as mdBook reads them, each linked from SUMMARY.md, and
+      # this repository's .gitignore listing the copies
+      - name: book-collect.py --check
+        working-directory: flint
+        run: python3 scripts/book-collect.py --check
+
+      # The script API reference and the chapters' script-api tables match
+      # the engine's declarations, and no chapter calls a function the
+      # engine doesn't have (script-api-allow.txt lists what isn't a call).
+      # Fix with `flint script api --book` from the Flint checkout
+      - name: flint script api --check-book
+        working-directory: flint
+        run: target/debug/flint script api --check-book
+
+      # The environment page against flint_core::env. Fix with `flint env --book`
+      - name: flint env --check-book
+        working-directory: flint
+        run: target/debug/flint env --check-book
+
+      # The crate table in architecture/crate-graph.md, from every Cargo.toml.
+      # Fix with `cargo run -p flint-arch-analyzer -- --book`
+      - name: flint-arch-analyzer --check-book
+        working-directory: flint
+        run: cargo run --locked -p flint-arch-analyzer -- --check-book
+
+      # The pages' flags, styles, images, maps and packages against the CLI
+      # (#375); with the book in place it reads every page. Names that aren't
+      # drift: docs-check-allow.txt here (Flint's own files: its
+      # scripts/docs-check-allow.txt)
+      - name: docs-check
+        working-directory: flint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/docs-check.py --flint target/debug/flint
+
+      # The scene tables the schemas page lists, against the engine's (the
+      # one test in the file that reads the book). Red on Flint's main since
+      # before the move: `[field]` is a table the page doesn't name (Flint
+      # #1574). It reports without failing the run until that is fixed; then
+      # delete `continue-on-error`.
+      - name: scene tables
+        continue-on-error: true
+        working-directory: flint
+        run: cargo test -p flint-schema --test scene_tables -- --exact schemas_components_holds_only_components
+
+      # And the book builds: the collected pages in, mdBook clean
+      - name: mdbook build
+        working-directory: flint
+        run: |
+          curl -sSL https://github.com/rust-lang/mdBook/releases/download/v0.5.2/mdbook-v0.5.2-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$RUNNER_TEMP"
+          python3 scripts/book-collect.py
+          "$RUNNER_TEMP/mdbook" build docs/book

@@ -1579,7 +1579,7 @@ What the framework does so a style doesn't have to:
 
 ## User-authored styles
 
-*Experimental, format version 1 ([ADR 0112](../../../adr/0112-user-authored-styles.md); #274, #275). `flint render`, `flint edit`, `flint-player`, `flint bundle` and the web player all load them.*
+*Experimental, format version 1 ([ADR 0112](https://github.com/chrischaps/Flint/blob/main/docs/adr/0112-user-authored-styles.md); #274, #275). `flint render`, `flint edit`, `flint-player`, `flint bundle` and the web player all load them.*
 
 A game can write a style without touching the engine: a `styles/<name>.shader.toml` and one WGSL function beside it. Flint finds them by [the one asset search](assets.md#where-the-engine-looks-for-a-file) (kind `styles`): every `*.shader.toml` in the `styles/` beside the scene, in each directory above it up to the project root, and in the mounted engine. So a game with `levels/` and `styles/` side by side needs nothing else, and neither does a scene three folders down. Of two styles of one name the nearest to the scene wins, whichever scene loaded first: when a later scene's nearest is another file, it takes the name over in place. A style's WGSL and images are read from beside its `.shader.toml`, wherever that was found. Start one with `flint style new` (#416), from the game's folder:
 
