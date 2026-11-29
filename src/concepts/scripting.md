@@ -47,7 +47,7 @@ Scripts define behavior through callback functions. The engine detects which cal
 | `fn on_update()` | Every frame the game isn't paused; `delta_time()` is the frame's step. |
 | `fn on_draw_ui()` | Every frame after `on_update`, paused or not: the HUD's draw calls. |
 | `fn on_ui(element_id, event)` | Something happened to an element of a UI document this script loaded: focus, blur, activate, change or back; paused or not, before `on_draw_ui`. |
-| `fn on_collision(other_id)` | This entity collided with another. |
+| `fn on_collision(other_id, contact)` | This entity collided with another. contact (optional) is `#{x, y, z, nx, ny, nz, impulse}`: where they touched, the normal pushing this entity away from the other, and how hard (N s). |
 | `fn on_collision_exit(other_id)` | A contact with another entity ended. |
 | `fn on_trigger_enter(other_id)` | Another entity entered this trigger volume. |
 | `fn on_trigger_exit(other_id)` | Another entity left this trigger volume. |
@@ -132,7 +132,7 @@ A map costs a call about 0.15 to 0.22 µs more than four colour numbers: buildin
 | `set_field(id: entity, component: str, field: str, value: any)` | — | Set one field of a component, making the component if it isn't there. |
 | `get_position(id: entity)` | `map`: `#{x, y, z}`; empty when it has no transform | The entity's position in its parent's space. |
 | `set_position(id: entity, x: num, y: num, z: num)` | — | Move the entity to a position in its parent's space. |
-| `get_rotation(id: entity)` | `map`: `#{x, y, z}`; empty when it has no transform | The entity's Euler rotation, degrees. |
+| `get_rotation(id: entity)` | `map`: `#{x, y, z}`: `rotation_quat` converted (x, z in -180..180, y in -90..90), else rotation as written; empty when it has no transform | The rotation the entity renders with, as Euler degrees. |
 | `set_rotation(id: entity, x: num, y: num, z: num)` | — | Set the entity's Euler rotation in degrees, dropping any quaternion. |
 | `get_rotation_quat(id: entity)` | `map`: `#{x, y, z, w}`: `rotation_quat`, else the Euler angles converted; empty when it has no transform | The rotation the entity renders with, as a quaternion. |
 | `set_rotation_quat(id: entity, x: num, y: num, z: num, w: num)` | — | Set the entity's rotation as a quaternion (normalised); zeroes the Euler rotation. |
@@ -844,7 +844,7 @@ For sprite games the physics world is a flat plane. These mirror the 3D calls ab
 | `overlap_rect(x: num, y: num, w: num, h: num)` | `array`: their ids, in name order; empty with no physics | Every entity whose 2D collider overlaps a rectangle on the sprite plane. |
 | `raycast_2d(ox: num, oy: num, dx: num, dy: num, max_dist: num)` | `map`: `#{entity, distance, point_x, point_y, normal_x, normal_y}`, or () for no hit or no physics | The nearest 2D collider a ray on the sprite plane meets, the calling entity's own excluded. |
 | `raycast_2d(ox: num, oy: num, dx: num, dy: num, max_dist: num, mask: any)` | `map`: `#{entity, distance, point_x, point_y, normal_x, normal_y}`, or () for no hit or no physics | The nearest 2D collider on a layer of \`mask\` (a layer's name or an array of names) a ray on the sprite plane meets, the calling entity's own excluded. |
-| `set_velocity_2d(id: entity, vx: num, vy: num)` | — | Set a 2D body's velocity, applied after the script batch. |
+| `set_velocity_2d(id: entity, vx: num, vy: num)` | — | Set a 2D body's velocity on the sprite plane from the next physics step (its z velocity 0). |
 | `get_velocity_2d(id: entity)` | `map`: `#{vx, vy}`, or () when it has no 2D body or there is no physics | A 2D body's velocity. |
 
 <!-- script-api:end -->
@@ -976,6 +976,7 @@ if gap != () { t = gap.end_t; }
 | `stop_emitter(id: entity)` | — | Stop the entity's particle emitter; particles in flight finish. |
 | `set_emission_rate(id: entity, rate: num)` | — | Set the entity's emitter's rate, in particles a second. |
 | `play_effect(name: str, x: num, y: num, z: num)` | `int`: its handle, for `stop_effect` and `set_effect_param` | Play a detached one-shot particle effect (particles/\<name\>.particles.toml) at a world point. |
+| `play_effect(name: str, x: num, y: num, z: num, prewarm: num)` | `int`: its handle, for `stop_effect` and `set_effect_param` | Play a detached particle effect at a world point, already prewarm seconds old (0 for none), in place of the effect's own prewarm. |
 | `stop_effect(handle: int)` | — | Stop a detached effect's emission; particles in flight finish. |
 | `set_effect_param(handle: int, param: str, value: num)` | — | Tune a detached effect: `emission_scale`, scale, playing (above 0.5 is on), x, y or z. |
 | `particle_count(id: entity)` | `int`: 0 for an entity with none | How many particles the entity's emitter or effect has alive, across all its emitters. |
