@@ -15,6 +15,7 @@ A switch that is the alias of a flag or a quality key (`FLINT_VSYNC` of `--vsync
 |---|---|---|---|
 | `FLINT_VSYNC` | 1\|on\|fifo\|0\|off\|immediate\|mailbox | vsync (fifo) | How frames are presented: 1\|on\|fifo waits for vsync, 0\|off\|immediate is unlocked (real frame times for perf runs), mailbox renders uncapped and shows the newest frame each refresh. Alias of `--vsync`, which wins when given |
 | `FLINT_FRAME_LATENCY` | a whole number from 1 to 3 | 2 | Frames the CPU may queue ahead of the display. Alias of `--frame-latency`, which wins when given |
+| `FLINT_HDR_OUTPUT` | 0\|off\|1\|on\|force | off | Present HDR to an HDR display (#1356): on when the surface offers an HDR color space and the display says HDR is on, force whatever the display says, off the sRGB swapchain. Alias of `--hdr-output`, which wins when given |
 | `FLINT_PACING` | 1\|on\|true\|yes or 0\|off\|false\|no | on | Pace the game clock to the monitor's refresh when frames wait for vsync; 0 turns it off. Alias of `--no-pacing`, which wins when given |
 
 ## Renderer
@@ -61,7 +62,8 @@ A switch that is the alias of a flag or a quality key (`FLINT_VSYNC` of `--vsync
 | `FLINT_GPU_TEST_TIMES` | 1\|on\|true\|yes or 0\|off\|false\|no | off | Print a line per GPU test: how long it held the device and built pipelines |
 | `FLINT_GPU_TEST_TIMEOUT` | a whole number of at least 1 | the harness's DEFAULT_TIMEOUT_S | Seconds a GPU test may hold the device before the binary is called hung and aborted |
 | `FLINT_QUALITY_PNG` | a path | none | flint-render's quality test writes its frames to this folder |
-| `FLINT_PANELS_DUMP` | a path | none | flint-render's panels test writes a frame to this folder |
+| `FLINT_PANELS_DUMP` | a path | none | the panels package's GPU test (flint-panels) writes a frame to this folder |
+| `FLINT_SPRITE_DUMP` | a path | none | the sprite package's GPU test (flint-sprite's 2D-draw point) writes its two frames to this folder |
 | `FLINT_CUBIC_MODEL` | a path | skipped | A glTF with CUBICSPLINE animation for flint-rig's opt-in cubicspline_model test |
 | `FLINT_194_SAVE_DIR` | a path | none | gen_preview's spec-save test writes the old and new saves to this folder (#194) |
 | `FLINT_LIVING_PRINT_DIGEST` | 1\|on\|true\|yes or 0\|off\|false\|no | off | Set by Living Props' determinism test for the copy of itself it runs |

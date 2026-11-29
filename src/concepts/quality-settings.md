@@ -110,6 +110,59 @@ flint render scenes/track.scene.toml --output low.png \
   `adb shell run-as`).
   A shipped game's choice comes from its scripts.
 
+## HDR output
+
+On a display in HDR, the window can show what the HDR chain holds above
+white: bloom, emissives, the sun and firelight brighter than SDR white
+allows, up to the display's peak. It is a window setting, chosen when the
+window opens, not a quality key:
+
+```bash
+flint play scenes/tavern.scene.toml --hdr-output on
+FLINT_HDR_OUTPUT=on flint-player scenes/tavern.scene.toml
+```
+
+A page takes `?hdr_output=on`.
+
+It needs:
+
+- **HDR on in the system.** On Windows, Settings > Display > Use HDR. With
+  it off the window stays SDR and says so.
+- **A surface that offers an HDR color space.** Flint takes, in this
+  order, scRGB (`Rgba16Float`, linear: DX12, and Vulkan where the driver
+  has it), HDR10 (`Rgb10a2Unorm`, PQ over BT.2020: DX12, Vulkan where the
+  driver has it), and a browser's extended sRGB canvas (`rgba16float` with
+  `toneMapping: extended`: Chrome; Firefox 159 refuses it). GLES and
+  Android have none yet.
+
+`--perf` names what it chose and why, as one clause of its line:
+
+```text
+output HDR scRGB (ExtendedSrgbLinear, Rgba16Float), headroom 4.0x, SDR white 250 nits: the display reports 4.0x headroom
+output SDR sRGB (Bgra8UnormSrgb): the display is in SDR (turn HDR on in the system's display settings)
+```
+
+What changes while it's on:
+
+- **The tonemap.** Everything ACES maps below 0.6 is the SDR picture
+  unchanged, so a scene keeps its look. Above that, a shoulder rises to
+  the display's headroom, its peak over SDR white (from Windows' reported
+  nits; 2x where the display doesn't say), instead of stopping at white.
+- **The HUD stays at SDR white.** egui and the script HUD are laid over
+  the scene as they are over an SDR frame, at the brightness Windows shows
+  SDR content, so text isn't blinding beside a highlight.
+- **Screenshots and frame captures are off**: they read 8-bit frames, and
+  the HDR swapchain is not one. Turn it off for `--screenshot`.
+
+`--hdr-output force` presents HDR whenever the surface offers it, whatever
+the display says: for trying the chain on an SDR display, whose compositor
+clips it. With the setting off, nothing changes: the swapchain, the
+composite and every frame are byte for byte what they were before it.
+
+Not yet: the window chooses once, when it opens, so turning Windows' HDR on
+or off mid-run takes a restart. A scene with post-processing off tonemaps
+in its lit shaders and stays SDR inside the HDR window.
+
 ## What a change rebuilds
 
 `SceneRenderer::set_quality(device, &settings)` applies only what changed,
