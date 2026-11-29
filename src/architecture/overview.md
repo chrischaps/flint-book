@@ -1,6 +1,6 @@
 # Architecture Overview
 
-Flint is structured as a 42-member Cargo workspace (41 crates, 19 under `crates/` and the rest a package's under `packages/<name>/crates/`, plus the `tools/arch-analyzer` binary) with clear dependency layering. Each crate has a focused responsibility, and dependencies flow in one direction --- from the binaries down to core types.
+Flint is structured as a 44-member Cargo workspace (43 crates, 19 under `crates/` and the rest a package's under `packages/<name>/crates/`, plus the `tools/arch-analyzer` binary) with clear dependency layering. Each crate has a focused responsibility, and dependencies flow in one direction --- from the binaries down to core types.
 
 ## Workspace Structure
 
@@ -55,7 +55,9 @@ flint/
 │   ├── debug-hud/crates/
 │   │   └── flint-debug-ui/     # The F3 panel roster (ocean, sky, ...) and the HUD the player asks
 │   ├── terrain/crates/
-│   │   └── flint-terrain/      # Heightmap ground: chunks, splat layers, grass, the scene binder, the terrain editor
+│   │   └── flint-terrain/      # Heightmap ground: chunks, splat layers, the scene binder, the terrain editor
+│   ├── grass/crates/
+│   │   └── flint-grass/        # Compute grass: a render feature, a terrain's grass and woozy grass by its [with] parts
 │   ├── vehicle/crates/
 │   │   └── flint-vehicle/      # Vehicles: Rapier's raycast wheels with arcade assists, driven each fixed step
 │   ├── first-person/crates/
@@ -463,12 +465,22 @@ What every paid AI call in the tools goes through, shared by `flint-procgen-ai`,
 
 The `terrain` package's crate (`packages/terrain/crates/flint-terrain`, #1623): heightmap ground for outdoor 3D games.
 - Chunked mesh generation from grayscale PNG heightmaps, the spec format (`.terrain.toml`) and its one bake
-- RGBA splat-map blending for up to 4 texture layers, grass over the splat map
+- RGBA splat-map blending for up to 4 texture layers (its grass is the `grass` package's, grown on the ground it hands back)
 - The plain data it makes is the kernel's (flint-geometry): the chunk mesh, the grass settings, the height grid and `GroundField`, and the `SceneGround` it hands its host
 - `render` feature: a scene's terrain built into a renderer (`scene::bind_terrain`); with no feature it links no renderer
 - `player` feature: `player::PACKAGE`, which registers the kernel's scene binder (run after `bind_scene` in the player, the viewer and `flint render`), its ground reader (the same ground with no renderer: `flint playtest`), a subsystem and the `terrain` script module (`terrain_height`)
 - `cli` feature: the terrain editor, on the kernel's `TerrainEditors` point (`flint edit x.terrain.toml`)
 - A game drops it with `terrain = false`: neither launcher links it, and a scene's `terrain` is `unlisted-package`
+
+### flint-grass
+
+The `grass` package's crate (`packages/grass/crates/flint-grass`, Flint #1742): compute grass, tufts of blades scattered on the GPU near the camera ([Grass on Any Ground](../concepts/grass-ground.md)).
+- `render` feature: `render::GrassFeature`, a render feature ([ADR 0141](https://github.com/chrischaps/Flint/blob/main/docs/adr/0141-the-render-feature-seam.md)) whose compute runs before the shadows, whose blades cast in the sun's near cascades and whose tufts draw after the terrain; it reads a scene's `grass_ground`. A game reaches it with `renderer.feature_mut::<GrassFeature>()`
+- `player` feature: `player::PACKAGE`, which registers the feature, a subsystem (the camera as the bender) and the F3 Grass panel
+- `terrain` feature (the manifest's `[with.terrain]`): a terrain's grass, grown on the `SceneGround` the terrain's binder made, and its live `grass.*` keys
+- `living` feature (`[with.living]`): woozy grass, swayed and combed on the living package's beat at the viewer
+- The settings (`GrassConfig`) are the kernel's plain data (flint-geometry), which a terrain's recipe and component carry
+- A game drops it with `grass = false`: neither launcher links it or builds a grass pipeline, and a scene's `grass_ground` is `unlisted-package`
 
 ### flint-android
 
