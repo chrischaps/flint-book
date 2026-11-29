@@ -47,7 +47,7 @@ Scripts define behavior through callback functions. The engine detects which cal
 | `fn on_update()` | Every frame the game isn't paused; `delta_time()` is the frame's step. |
 | `fn on_draw_ui()` | Every frame after `on_update`, paused or not: the HUD's draw calls. |
 | `fn on_ui(element_id, event)` | Something happened to an element of a UI document this script loaded: focus, blur, activate, change or back; paused or not, before `on_draw_ui`. |
-| `fn on_collision(other_id)` | This entity collided with another. |
+| `fn on_collision(other_id, contact)` | This entity collided with another. contact (optional) is `#{x, y, z, nx, ny, nz, impulse}`: where they touched, the normal pushing this entity away from the other, and how hard (N s). |
 | `fn on_collision_exit(other_id)` | A contact with another entity ended. |
 | `fn on_trigger_enter(other_id)` | Another entity entered this trigger volume. |
 | `fn on_trigger_exit(other_id)` | Another entity left this trigger volume. |
