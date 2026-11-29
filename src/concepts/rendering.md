@@ -54,6 +54,30 @@ It is built on `Camera::unproject_ray(ndc_x, ndc_y)`. That returns a ray whose o
 
 A camera looking straight down has no defined "right" (`forward × up` is zero). In that case the view basis puts north (-Z) at the top of the screen and east (+X) on the right, like a map. Without that fallback the view matrix collapses and nothing renders.
 
+## Shapes drawn from bounds
+
+An entity with a `bounds` component and nothing else to draw (no model, sprite or other mesh) is drawn as its box. `bounds.shape` draws a round shape there instead, made by the engine as the box is, so a placeholder or a physics body needs no model file:
+
+| `shape` | What fills the box from `min` to `max` |
+|---|---|
+| `box` (unset) | the box |
+| `sphere` | the ellipsoid touching all six faces (a sphere when the box is a cube) |
+| `capsule` | upright along Y, end to end on Y, with the box's x and z as its girth; its ends are as round as the narrower of the two |
+| `cylinder` | upright along Y, with flat ends |
+
+The shape is in the entity's frame: it turns and scales with the entity, and takes `material` (colour, texture in metres, emission, `unlit`) as a box does. An unknown shape is reported (`bad-enum-value`) and drawn as the box.
+
+```toml
+[entities.bob.bounds]
+min = [-0.3, -0.3, -0.3]
+max = [0.3, 0.3, 0.3]
+shape = "sphere"
+```
+
+![Four entities with the same 1 x 1.6 x 1 m bounds, drawn as a box, a sphere (an ellipsoid in that box), a capsule and a cylinder](../images/bounds-shapes.png)
+
+Each shape is the [collider](physics-and-runtime.md#physics-schemas) of the same name whose `size` is the box's (`[diameter, height, _]` for a capsule or a cylinder), centred where the collider is. So a body with the two says its size twice and looks like what it collides as. Unlike a collider, a drawn shape can't be turned on its own: a cylinder on its side is the entity turned, not `collider.rotation`.
+
 ## glTF Mesh Rendering
 
 Imported glTF models are rendered with their full mesh geometry and materials. The `flint-import` crate extracts meshes, materials, and textures from `.glb`/`.gltf` files, which the renderer draws with PBR shading.
