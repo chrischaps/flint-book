@@ -439,12 +439,14 @@ All input flows through a unified `Binding` model:
 - **Mouse buttons** (`MouseButton { button }`) --- `"Left"`, `"Right"`, `"Middle"`, `"Back"`, `"Forward"`
 - **Mouse delta** (`MouseDelta { axis, scale }`) --- raw mouse movement for camera look
 - **Mouse wheel** (`MouseWheel { axis, scale }`) --- scroll wheel input, in lines (notches) this frame, up and right positive; a touchpad's pixel scroll counts 50 px to a line. Bind it to an `axis1d` action (`type = "mouse_wheel"`, `axis = "y"`) and read it with `action_value`. A wheel turned over egui doesn't reach it
-- **Gamepad buttons** (`GamepadButton { button, gamepad }`) --- any gilrs button name (e.g., `"South"`, `"RightTrigger"`)
-- **Gamepad axes** (`GamepadAxis { axis, gamepad, deadzone, scale, invert, threshold, direction }`) --- analog sticks and triggers with full processing pipeline
+- **Gamepad buttons** (`GamepadButton { button, gamepad, deadzone, curve }`) --- any gilrs button name (e.g., `"South"`, `"RightTrigger"`); an analog one, a trigger, reads its travel past `deadzone` (default 0), shaped by `curve`
+- **Gamepad axes** (`GamepadAxis { axis, gamepad, deadzone, scale, invert, threshold, direction, curve }`) --- one axis of a stick or a trigger, with its own dead zone
+- **Gamepad sticks** (`GamepadStick { stick, x, y, gamepad, deadzone, outer, scale, invert_x, invert_y, curve }`) --- a whole stick as one push, for an `axis2d` action ([Sticks and response curves](#sticks-and-response-curves))
 
-Actions have two kinds:
+Actions have three kinds:
 - **Button** --- discrete on/off (pressed/released). Any binding value >= 0.5 counts as pressed.
 - **Axis1d** --- continuous analog value. All binding values are summed.
+- **Axis2d** --- a direction and how far: a stick's push, read with `action_vec2`. Its bindings are `gamepad_stick`s, summed.
 
 ### Input Configuration Files
 
@@ -489,6 +491,36 @@ deadzone = 0.15
 scale = 1.0
 gamepad = "any"
 ```
+
+### Sticks and response curves
+
+A stick read as two `gamepad_axis` bindings has a square dead zone: each axis drops what is inside its own `deadzone`, so a small push just off the x axis loses its y and reads as straight along x. Near the centre, where steering and edging live, the angle snaps to the nearest axis. An `axis2d` action reads the stick as one push instead (#1820):
+
+```toml
+[actions.lean]
+kind = "axis2d"
+bindings = [{ type = "gamepad_stick", stick = "LeftStick", deadzone = 0.12, outer = 0.95, curve = { expo = 0.3 } }]
+
+[actions.edge]
+kind = "axis1d"
+bindings = [{ type = "gamepad_button", button = "RightTrigger2", deadzone = 0.05, curve = 1.6 }]
+```
+
+The dead zone is round. Inside `deadzone` (default 0.15) of the centre the stick reads still, whatever the angle. Past `outer` (default 0.95, a little in from the rim, which a worn stick or a round gate may never reach) it reads 1. In between, the length past the inner zone is rescaled to 0..1 and shaped by `curve`, and the push keeps the hand's own angle at every distance. A stick halfway between its dead zone and its rim at 30 degrees reads 30 degrees and 0.5. `stick = "LeftStick"` reads `LeftStickX` and `LeftStickY`; `x` and `y` name any two axes instead. Both axes come from one pad: with `gamepad = "any"`, the pad pushed furthest. `invert_x`, `invert_y` and `scale` work as on an axis.
+
+Scripts read the push with `action_vec2(name)`, a map `#{x, y}` of length 0 to 1. `action_value` is its length and `is_action_pressed` is true while it's pushed. Any other action reads `#{x: action_value(name), y: 0}`. A package reads the same through `InputState::action_vec2` on the input its contexts lend. An `axis2d` action takes only `gamepad_stick` bindings, and a `gamepad_stick` binding only an `axis2d` action: the config is refused, naming the action, when one is in the other. Keys and the touch controls' sticks don't drive an `axis2d` action yet.
+
+**A response curve** shapes any analog binding after its dead zone: `gamepad_stick` (the push's length), `gamepad_axis` (before `invert`, `direction` and `threshold`) and `gamepad_button` (a trigger's travel). It is written one of three ways:
+
+| `curve =` | Shape |
+|---|---|
+| `2.0` | the power: `out = in^2`. Above 1 is finer near the centre, below 1 quicker off it |
+| `{ power = 1.5, expo = 0.3 }` | the power, then an RC transmitter's expo, `(1 - e) x + e x^3`; both keep a full push at 1 |
+| `{ points = [[0.3, 0.1], [0.7, 0.5]] }` | a line through the points from (0, 0) to (1, 1); a point at x 0 or 1 replaces that end, so `[[0, 0], [1, 0.8]]` tops out at 0.8 |
+
+Points take the place of power and expo. The config is refused for a power of 0 or less, an expo outside 0..1, or points outside 0..1 or not rising in x. With no `curve` a binding is linear, a trigger's `deadzone` is 0, and the one-axis bindings keep their per-axis dead zone, so nothing an existing config reads has moved.
+
+An [input script](../cli-reference/overview.md) sets a stick's two axes together with `<t> stick LeftStick <x> <y>`, and with a last `<seconds>` glides there in a straight line, a step a frame; `<t> pull RightTrigger2 <v>` sets a trigger's travel. On a playtest's fixed clock a sweep lands the same values on the same frames every run.
 
 ### Config Layering
 
@@ -576,7 +608,7 @@ Key names are the ones bindings use (`F5`, `Backquote`, `KeyK`), with `Shift+` t
 Gamepad input is handled via the [gilrs](https://gitlab.com/gilrs-project/gilrs) crate. The player polls gamepad events each frame and routes them through the same binding system as keyboard/mouse:
 
 - **Buttons** are matched by gilrs `Debug` names: `South`, `East`, `North`, `West`, `LeftTrigger`, `RightTrigger`, `DPadUp`, etc.
-- **Axes** support deadzone filtering, scale, invert, and optional threshold for button-like behavior
+- **Axes** support deadzone filtering, scale, invert, a response curve, and optional threshold for button-like behavior; a **stick** as one push has a round dead zone ([above](#sticks-and-response-curves))
 - **Multi-gamepad** is supported via `GamepadSelector::Any` (first match) or `GamepadSelector::Index(n)` (specific controller)
 - Disconnected gamepads are automatically cleaned up
 - **Rumble**: a script's `rumble(pad, strength, seconds)` buzzes both motors of a pad, or every pad with `-1` ([Scripting](scripting.md#input-and-cursor-api)). It goes through gilrs's force-feedback server, so lengths are whole 50 ms ticks; a music session's haptics are a separate, clock-stamped path in `flint-input-capture`, and own the motors while a session runs

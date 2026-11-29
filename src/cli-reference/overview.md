@@ -668,6 +668,8 @@ An input script plays its events at set game times. `#` starts a comment:
 2.5   up      KeyW
 3.0   tap     KeyF 0.4           # down now, up 0.4 s later (default 0.06)
 3.0   axis    LeftStickX -0.35   # stick value on the script pad
+3.2   stick   LeftStick 0.4 0.7  # both of a stick's axes at once (#1820)
+3.5   stick   LeftStick -0.7 0 2 # gliding there over 2 s: a sweep
 4.0   press   South              # gamepad button down
 4.2   release South
 4.5   pull    RightTrigger2 0.6  # a trigger pulled part-way (0 lets go)
