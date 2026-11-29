@@ -9,13 +9,16 @@
 /src/concepts/ai-generation.md
 /src/concepts/animation.md
 /src/concepts/audio.md
+/src/concepts/comic-panels.md
 /src/concepts/music-sessions.md
+/src/concepts/ocean.md
 /src/concepts/particles.md
 /src/concepts/procgen.md
 /src/concepts/terrain.md
 /src/concepts/vehicles.md
 /src/guides/debug-panels.md
 /src/guides/particle-editor.md
+/src/images/comic-panels.png
 /src/images/debug-keys-f1.png
 /src/images/linklater-slit.png
 /src/images/linklater-strip.png
@@ -33,6 +36,7 @@
 /src/images/procgen-refine-oak.png
 /src/images/sweep-coil.png
 /src/images/terrain-grass-density.jpg
+/src/images/terrain-grass-presets.jpg
 /src/images/terrain-island-falloff.png
 /src/images/terrain-relief-chunks.jpg
 /src/images/terrain-relief-island.jpg

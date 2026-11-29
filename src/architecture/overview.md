@@ -1,6 +1,6 @@
 # Architecture Overview
 
-Flint is structured as a 42-member Cargo workspace (41 crates, 19 under `crates/` and the rest a package's under `packages/<name>/crates/`, plus the `tools/arch-analyzer` binary) with clear dependency layering. Each crate has a focused responsibility, and dependencies flow in one direction --- from the binaries down to core types.
+Flint is structured as a 44-member Cargo workspace (43 crates, 19 under `crates/` and the rest a package's under `packages/<name>/crates/`, plus the `tools/arch-analyzer` binary) with clear dependency layering. Each crate has a focused responsibility, and dependencies flow in one direction --- from the binaries down to core types.
 
 ## Workspace Structure
 
@@ -56,6 +56,8 @@ flint/
 │   │   └── flint-debug-ui/     # The F3 panel roster (ocean, sky, ...) and the HUD the player asks
 │   ├── terrain/crates/
 │   │   └── flint-terrain/      # Heightmap ground: chunks, splat layers, grass, the scene binder, the terrain editor
+│   ├── ocean/crates/
+│   │   └── flint-ocean/        # The sea, lakes and rivers and the contact foam: a render feature, the `ocean` module
 │   ├── vehicle/crates/
 │   │   └── flint-vehicle/      # Vehicles: Rapier's raycast wheels with arcade assists, driven each fixed step
 │   ├── first-person/crates/
@@ -175,10 +177,11 @@ The wooze field (#213): how woozy any place in a scene is, one function of posit
 
 ### flint-geometry
 
-- `ocean` --- the Gerstner wave spectrum, the one source of the ocean surface for the renderer and for scripts' buoyancy
+- `ocean` --- the Gerstner wave spectrum, the one source of the ocean surface for the ocean package's render feature and for scripts' buoyancy
+- `water_body` --- a lake's or a river's mesh (ADR 0094), the plain data the ocean package draws (#1741)
 - `spline` --- Catmull-Rom path sampling with twist
 - `ray_mesh` --- rays against the triangles a game draws (ADR 0105)
-- `components` --- the `ocean`, `ocean_contact`, `water_body` and `spline` component names
+- `components` --- the `spline` component names (the ocean's are `flint_ocean::components`)
 
 Depends only on `flint-core`.
 
@@ -469,6 +472,14 @@ The `terrain` package's crate (`packages/terrain/crates/flint-terrain`, #1623): 
 - `player` feature: `player::PACKAGE`, which registers the kernel's scene binder (run after `bind_scene` in the player, the viewer and `flint render`), its ground reader (the same ground with no renderer: `flint playtest`), a subsystem and the `terrain` script module (`terrain_height`)
 - `cli` feature: the terrain editor, on the kernel's `TerrainEditors` point (`flint edit x.terrain.toml`)
 - A game drops it with `terrain = false`: neither launcher links it, and a scene's `terrain` is `unlisted-package`
+
+### flint-ocean
+
+The `ocean` package's crate (`packages/ocean/crates/flint-ocean`, #1741): the sea, the lakes and rivers a game lays on its own meshes (ADR 0094) and the foam round what floats (#749).
+- With no feature: the `ocean`, `ocean_contact` and `water_body` component names, the sea's look and tint (`OceanVisuals`, `OceanTint`) and the frame's input (`OceanInput`) as plain data; the waves and a body's mesh are flint-geometry's
+- `render` feature: `OceanFeature`, a render feature on the renderer's seam (ADR 0141): its pipelines and shader, drawn at the `Water` band, and the refraction grab it asks for, which splits the scene pass around it
+- `player` feature: `player::PACKAGE`, which registers the feature for every host's renderer, a subsystem every scene has (it lends the frame's input) and the `ocean` script module; `physics`, its `[with.physics]` part, gives a hull on a dynamic body the solver's velocity
+- A game drops it with `ocean = false`: neither launcher links it, and a scene's `ocean` is `unlisted-package`
 
 ### flint-android
 

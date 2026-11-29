@@ -44,10 +44,11 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 
 | Package | Tier | Modules |
 |---|---|---|
-| [`engine`](#the-engine-package) | kernel | [entity](#entity) (40) · [input](#input) (22) · [time](#time) (3) · [camera](#camera) (8) · [camera_rig](#camera_rig) (12) · [post_process](#post_process) (22) · [quality](#quality) (5) · [math](#math) (23) · [event](#event) (2) · [log](#log) (4) · [draw](#draw) (44) · [draw_world](#draw_world) (6) · [view](#view) (6) · [ui](#ui) (26) · [screen_ui](#screen_ui) (6) · [sprite](#sprite) (6) · [camera_2d](#camera_2d) (12) · [touch](#touch) (15) · [style](#style) (25) · [style_field](#style_field) (6) · [panels](#panels) (4) · [spline](#spline) (4) · [ocean](#ocean) (3) · [chunk](#chunk) (3) · [scene](#scene) (10) · [state](#state) (8) · [persistence](#persistence) (15) · [data](#data) (2) · [expression](#expression) (1) · [test](#test) (4) · [field](#field) (9) |
+| [`engine`](#the-engine-package) | kernel | [entity](#entity) (40) · [input](#input) (22) · [time](#time) (3) · [camera](#camera) (8) · [camera_rig](#camera_rig) (12) · [post_process](#post_process) (22) · [quality](#quality) (5) · [math](#math) (23) · [event](#event) (2) · [log](#log) (4) · [draw](#draw) (44) · [draw_world](#draw_world) (6) · [view](#view) (6) · [ui](#ui) (26) · [screen_ui](#screen_ui) (6) · [sprite](#sprite) (6) · [camera_2d](#camera_2d) (12) · [touch](#touch) (15) · [style](#style) (25) · [style_field](#style_field) (6) · [panels](#panels) (4) · [spline](#spline) (4) · [chunk](#chunk) (3) · [scene](#scene) (10) · [state](#state) (8) · [persistence](#persistence) (15) · [data](#data) (2) · [expression](#expression) (1) · [test](#test) (4) · [field](#field) (9) |
 | [`animation`](#the-animation-package) | standard | [animation](#animation) (14) · [tween](#tween) (2) |
 | [`audio`](#the-audio-package) | standard | [audio](#audio) (17) |
 | [`flipbook`](#the-flipbook-package) | standard | [flipbook](#flipbook) (8) |
+| [`ocean`](#the-ocean-package) | standard | [ocean](#ocean) (3) |
 | [`particles`](#the-particles-package) | standard | [particle](#particle) (10) |
 | [`physics`](#the-physics-package) | standard | [physics](#physics) (9) · [physics_2d](#physics_2d) (5) · [nav](#nav) (3) |
 | [`terrain`](#the-terrain-package) | standard | [terrain](#terrain) (2) |
@@ -471,14 +472,6 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | `spline_point_attr_span(spline: entity, name: str, t: num)` | `map`: `#{value, start_t, end_t}` (`start_t` \> `end_t` when it runs through t = 1); () where the attribute is unset or the entity has no `spline_data` | The stretch of the spline t (wrapped into 0..1) is in over which a control point attribute holds one value: neighbouring points with equal values are one span. |
 | `spline_sample_at(spline: entity, t: num)` | `map`: `#{x, y, z, fwd_x, fwd_y, fwd_z, right_x, right_y, right_z}`; () with fewer than two samples | The spline's point at t (wrapped into 0..1), with its forward and level right directions. |
 
-### ocean
-
-| Function | Returns | Description |
-|---|---|---|
-| `ocean_height(x: num, z: num)` | `num`: metres; 0.0 without an ocean | The ocean surface's height at world (x, z), as drawn this frame. |
-| `ocean_velocity_y(x: num, z: num)` | `num`: m/s; 0.0 without an ocean | The ocean surface's vertical velocity at world (x, z): the impact signal beside `ocean_height`. |
-| `ocean_normal(x: num, z: num)` | `map`: `#{x, y, z}`; `#{0, 1, 0}` without an ocean | The ocean surface's normal at world (x, z). |
-
 ### chunk
 
 | Function | Returns | Description |
@@ -653,6 +646,20 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | `sprite_set_speed(id: entity, speed: num)` | — | **Deprecated:** use `set_sprite_speed`. Set the entity's flipbook playback speed (1 is the clip's own; negative plays it backwards). |
 | `is_sprite_playing(id: entity)` | `bool`: false without an animator | Whether the entity's flipbook is playing. |
 | `sprite_is_playing(id: entity)` | `bool`: false without an animator | **Deprecated:** use `is_sprite_playing`. Whether the entity's flipbook is playing. |
+
+## The `ocean` package
+
+*standard: a game has it unless its `[packages]` sets it to `false`.* The sea, lakes and rivers, the foam round what floats, and `ocean_height` for scripts.
+
+### ocean
+
+*Enabled when the ocean package is in the build (every scene).* Anywhere else a call is a script error saying the module is not enabled.
+
+| Function | Returns | Description |
+|---|---|---|
+| `ocean_height(x: num, z: num)` | `num`: metres; 0.0 without an ocean | The ocean surface's height at world (x, z), as drawn this frame. |
+| `ocean_velocity_y(x: num, z: num)` | `num`: m/s; 0.0 without an ocean | The ocean surface's vertical velocity at world (x, z): the impact signal beside `ocean_height`. |
+| `ocean_normal(x: num, z: num)` | `map`: `#{x, y, z}`; `#{0, 1, 0}` without an ocean | The ocean surface's normal at world (x, z). |
 
 ## The `particles` package
 
