@@ -54,7 +54,7 @@ The long arrow into `render` comes from the player (top right) and from `viewer`
 <!-- Written by tools/arch-analyzer from each Cargo.toml; don't edit by hand.
      Rewrite: cargo run -p flint-arch-analyzer -- --book. CI's crate-table job runs --check-book. -->
 
-The workspace has 41 engine crates, 19 under `crates/` and 22 in packages (`packages/ai/crates/`, `packages/animation/crates/`, `packages/audio/crates/`, `packages/debug-hud/crates/`, `packages/first-person/crates/`, `packages/flipbook/crates/`, `packages/living/crates/`, `packages/music/crates/`, `packages/particles/crates/`, `packages/physics/crates/`, `packages/procgen/crates/`, `packages/rhythm/crates/`, `packages/rig/crates/`, `packages/terrain/crates/`, `packages/vehicle/crates/`), plus one tool (`tools/arch-analyzer`). Rows run bottom-up: a crate's **tier** is the longest chain of engine crates beneath it, so every crate depends only on crates of a lower tier. Optional and target-only dependencies are marked; dev-dependencies are left out.
+The workspace has 42 engine crates, 19 under `crates/` and 23 in packages (`packages/ai/crates/`, `packages/animation/crates/`, `packages/audio/crates/`, `packages/debug-hud/crates/`, `packages/first-person/crates/`, `packages/flipbook/crates/`, `packages/living/crates/`, `packages/music/crates/`, `packages/particles/crates/`, `packages/physics/crates/`, `packages/procgen/crates/`, `packages/rhythm/crates/`, `packages/rig/crates/`, `packages/sprite/crates/`, `packages/terrain/crates/`, `packages/vehicle/crates/`), plus one tool (`tools/arch-analyzer`). Rows run bottom-up: a crate's **tier** is the longest chain of engine crates beneath it, so every crate depends only on crates of a lower tier. Optional and target-only dependencies are marked; dev-dependencies are left out.
 
 | Tier | Crate | Depends On | Depended On By |
 |-----:|-------|-----------|----------------|
@@ -80,6 +80,7 @@ The workspace has 41 engine crates, 19 under `crates/` and 22 in packages (`pack
 | 6 | `flint-audio` | core, ecs, package (optional), runtime, script (optional) | music, player (optional), rhythm-game (optional) |
 | 6 | `flint-physics` | core, ecs, geometry, import (optional), package (optional), render (optional), runtime, script (optional) | first-person, player (optional), vehicle (optional) |
 | 6 | `flint-widgets` | core, package, render, scene, schema | cli, debug-ui, particles (optional), viewer |
+| 6 | `flint-sprite` | core, ecs, package (optional), render, script (optional) | player (optional) |
 | 7 | `flint-debug-ui` | core, ecs, geometry, package, render, scene, schema, script (optional), widgets | living (optional), player (optional), rhythm-game (optional) |
 | 7 | `flint-first-person` | core, ecs, package (optional), physics, runtime | player (optional) |
 | 7 | `flint-flipbook` | animation, core, ecs, package (optional), script (optional) | player (optional) |
