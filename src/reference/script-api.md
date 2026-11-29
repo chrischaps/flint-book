@@ -44,10 +44,11 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 
 | Package | Tier | Modules |
 |---|---|---|
-| [`engine`](#the-engine-package) | kernel | [entity](#entity) (40) · [input](#input) (22) · [time](#time) (3) · [camera](#camera) (8) · [camera_rig](#camera_rig) (12) · [post_process](#post_process) (22) · [quality](#quality) (5) · [math](#math) (23) · [event](#event) (2) · [log](#log) (4) · [draw](#draw) (44) · [draw_world](#draw_world) (6) · [view](#view) (6) · [ui](#ui) (26) · [screen_ui](#screen_ui) (6) · [sprite](#sprite) (6) · [camera_2d](#camera_2d) (12) · [touch](#touch) (15) · [style](#style) (25) · [style_field](#style_field) (6) · [panels](#panels) (4) · [spline](#spline) (4) · [ocean](#ocean) (3) · [chunk](#chunk) (3) · [scene](#scene) (10) · [state](#state) (8) · [persistence](#persistence) (15) · [data](#data) (2) · [expression](#expression) (1) · [test](#test) (4) · [field](#field) (9) |
+| [`engine`](#the-engine-package) | kernel | [entity](#entity) (40) · [input](#input) (22) · [time](#time) (3) · [camera](#camera) (8) · [camera_rig](#camera_rig) (12) · [post_process](#post_process) (22) · [quality](#quality) (5) · [math](#math) (23) · [event](#event) (2) · [log](#log) (4) · [draw](#draw) (44) · [draw_world](#draw_world) (6) · [view](#view) (6) · [ui](#ui) (26) · [screen_ui](#screen_ui) (6) · [sprite](#sprite) (6) · [camera_2d](#camera_2d) (12) · [touch](#touch) (15) · [style](#style) (25) · [style_field](#style_field) (6) · [spline](#spline) (4) · [ocean](#ocean) (3) · [chunk](#chunk) (3) · [scene](#scene) (10) · [state](#state) (8) · [persistence](#persistence) (15) · [data](#data) (2) · [expression](#expression) (1) · [test](#test) (4) · [field](#field) (9) |
 | [`animation`](#the-animation-package) | standard | [animation](#animation) (14) · [tween](#tween) (2) |
 | [`audio`](#the-audio-package) | standard | [audio](#audio) (17) |
 | [`flipbook`](#the-flipbook-package) | standard | [flipbook](#flipbook) (8) |
+| [`panels`](#the-panels-package) | standard | [panels](#panels) (4) |
 | [`particles`](#the-particles-package) | standard | [particle](#particle) (10) |
 | [`physics`](#the-physics-package) | standard | [physics](#physics) (9) · [physics_2d](#physics_2d) (5) · [nav](#nav) (3) |
 | [`terrain`](#the-terrain-package) | standard | [terrain](#terrain) (2) |
@@ -453,15 +454,6 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | `field_cone(x: num, y: num, direction: num, spread: num, length: num, soft: num)` | — | Fill a cone of the style field this frame from (x, y), pointing direction degrees clockwise from up and spread degrees either side: a flashlight's beam. |
 | `field_cone(x: num, y: num, direction: num, spread: num, length: num, soft: num, strength: num)` | — | Fill a cone of the style field this frame from (x, y), pointing direction degrees clockwise from up and spread degrees either side: a flashlight's beam. |
 
-### panels
-
-| Function | Returns | Description |
-|---|---|---|
-| `set_panels(layout: map)` | — | Lay the frame out as comic panels: a map shaped like the scene's \[panels\] table (gutter, border, and panel: a map of panels by name). |
-| `set_panel(name: str, keys: map)` | — | Set one panel's keys (rect, position, target, fov, follow, look, `post_process`, order); a new name adds a panel. |
-| `remove_panel(name: str)` | — | Take one panel off the page; with the last gone the frame is one view again. |
-| `clear_panels()` | — | Draw the frame as one view again, with no panels. |
-
 ### spline
 
 | Function | Returns | Description |
@@ -653,6 +645,21 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | `sprite_set_speed(id: entity, speed: num)` | — | **Deprecated:** use `set_sprite_speed`. Set the entity's flipbook playback speed (1 is the clip's own; negative plays it backwards). |
 | `is_sprite_playing(id: entity)` | `bool`: false without an animator | Whether the entity's flipbook is playing. |
 | `sprite_is_playing(id: entity)` | `bool`: false without an animator | **Deprecated:** use `is_sprite_playing`. Whether the entity's flipbook is playing. |
+
+## The `panels` package
+
+*standard: a game has it unless its `[packages]` sets it to `false`.* Comic panels: the frame laid out as a page of views, each with its own camera and look.
+
+### panels
+
+*Enabled when the panels package is in the build (every scene).* Anywhere else a call is a script error saying the module is not enabled.
+
+| Function | Returns | Description |
+|---|---|---|
+| `set_panels(layout: map)` | — | Lay the frame out as comic panels: a map shaped like the scene's \[panels\] table (gutter, border, and panel: a map of panels by name). |
+| `set_panel(name: str, keys: map)` | — | Set one panel's keys (rect, position, target, fov, follow, look, `post_process`, order); a new name adds a panel. |
+| `remove_panel(name: str)` | — | Take one panel off the page; with the last gone the frame is one view again. |
+| `clear_panels()` | — | Draw the frame as one view again, with no panels. |
 
 ## The `particles` package
 
