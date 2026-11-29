@@ -86,7 +86,7 @@ The workspace has 41 engine crates, 19 under `crates/` and 22 in packages (`pack
 | 7 | `flint-music` | audio, core, ecs (optional), package (optional), script (optional) | cli (optional), input-capture, player (optional), rhythm, rhythm-game |
 | 7 | `flint-vehicle` | core, ecs (optional), package (optional), physics (optional), runtime (optional), script (optional) | player (optional) |
 | 7 | `flint-viewer` | constraint, core, ecs, geometry, import, package, render, runtime, scene, schema, widgets | cli, living (optional), particles (optional), procgen-cli, rig (optional), terrain (optional) |
-| 8 | `flint-particles` | core, ecs, package (optional), render, runtime, script (optional), viewer (optional), widgets (optional) | cli (optional), player (optional) |
+| 8 | `flint-particles` | core, ecs, package (optional), render (optional), runtime, script (optional), viewer (optional), widgets (optional) | cli (optional), player (optional) |
 | 8 | `flint-rhythm` | core, music | input-capture, rhythm-game |
 | 8 | `flint-rig` | animation, core, ecs, import, package (optional), render (optional), runtime, viewer (optional) | cli (optional), player (optional) |
 | 8 | `flint-terrain` | core, ecs, geometry, package (optional), render (optional), script (optional), viewer (optional) | cli (optional), player (optional), procgen (optional) |

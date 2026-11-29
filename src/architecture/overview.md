@@ -374,15 +374,15 @@ The `flipbook` package's crate (`packages/flipbook/crates/flint-flipbook`, ADR 0
 
 ### flint-particles
 
-The `particles` package's crate (`packages/particles/crates/flint-particles`, #1622): the particle simulation for visual effects. The renderer keeps the GPU half (`flint_render::particles`: the instance, the blend, `ParticleDraw`, and `ParticleSource`, what a host steps); this crate builds the draws:
+The `particles` package's crate (`packages/particles/crates/flint-particles`, #1622): the particle simulation for visual effects, and since #1738 its GPU half too, the first renderer feature to leave `flint-render` ([ADR 0141](https://github.com/chrischaps/Flint/blob/main/docs/adr/0141-the-render-feature-seam.md)):
 - **ParticlePool** --- swap-remove array for O(1) particle death, contiguous alive iteration
-- **ParticleSync** --- bridges ECS `particle_emitter` components to the simulation, auto-discovers new emitters each frame
+- **ParticleSync** --- bridges ECS `particle_emitter` components to the simulation, auto-discovers new emitters each frame, and packs the alive particles into a `ParticleFrame` (the 64-byte `ParticleInstance`s and a draw an emitter)
 - **ParticleSystem** --- top-level `RuntimeSystem` that ticks simulation in `update()` (variable-rate, not fixed-step)
-- **ParticlePipeline** --- wgpu render pipeline with alpha and additive variants, storage buffer for instances
+- `render` feature: **ParticlesFeature**, the renderer's particles feature: the instanced pipelines (one a blend: alpha, additive, premultiplied, multiply), the shader, the upload into one storage buffer and the `Particles` draw kind, which draws its own coverage into the fog and style veils. Hosts lend it the frame's `ParticleFrame`; a frame capture keeps it as the `particles` section of `replay/inputs.json` and `replay/particles/particles.bin`
 - Emission shapes: point, sphere, cone, box. Value-over-lifetime interpolation for size and color.
 - `player` feature: `player::PACKAGE`, which puts the run's `ParticleSystem` in its resources, a subsystem that loads each scene's effects and steps them at `Stage::Animation`, the `particle` script module (its calls are module commands the subsystem takes) and the F3 Particles panel
 - `cli` feature: `cli::extensions()`, which registers the effect editor `flint edit <x>.particles.toml` opens and the `flint_package::particles::Particles` point the render's captures, `flint check`'s `bad-emitter` and the scene viewer step through
-- A game drops it with `particles = false`: neither binary links it, a scene's emitters emit nothing (said once), and `flint check` names the package for one
+- A game drops it with `particles = false`: neither binary links it (nor any particle pipeline: the renderer has none of its own), a scene's emitters emit nothing (said once), and `flint check` names the package for one
 
 ### flint-script
 
