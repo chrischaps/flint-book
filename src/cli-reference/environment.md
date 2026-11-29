@@ -26,6 +26,7 @@ A switch that is the alias of a flag or a quality key (`FLINT_VSYNC` of `--vsync
 | `FLINT_STYLE_SCISSOR` | 1\|on\|true\|yes or 0\|off\|false\|no | on | Per-entity styles scissor their passes to their entities; 0 draws them full-frame, to check the two match byte for byte |
 | `FLINT_STYLE_SHADER_DIR` | a path | the built-in shaders | Read the style shaders from this folder (crates/flint-render/src/stylize) and rebuild on save, without a rebuild of the engine |
 | `FLINT_SHADER_CHECKS` | all\|default | every check but loop bounding | all also keeps loop bounding in the engine's own shaders (it costs ASCII's pass 2.6x GPU) |
+| `FLINT_DXIL_CACHE` | a folder, or 0\|off\|false for none | <OS cache dir>/flint/dxil-cache | Where DX12 keeps the DXIL its linked DXC compiled, so a later launch skips DXC; 0 compiles every shader each launch |
 | `FLINT_GPU_LABELS` | 0\|off\|groups\|1\|on\|draws | draws under a capture tool, else groups | How much of a frame is named for GPU debuggers (RenderDoc, PIX): off, groups (each part of the frame) or draws (a marker per draw too) |
 | `FLINT_GPU_WAIT_TIMEOUT` | a number of at least 0 | no limit | Seconds any wait for the GPU may take before the process panics naming a hung device; 0 is no limit |
 
@@ -61,7 +62,8 @@ A switch that is the alias of a flag or a quality key (`FLINT_VSYNC` of `--vsync
 | `FLINT_GPU_TEST_TIMES` | 1\|on\|true\|yes or 0\|off\|false\|no | off | Print a line per GPU test: how long it held the device and built pipelines |
 | `FLINT_GPU_TEST_TIMEOUT` | a whole number of at least 1 | the harness's DEFAULT_TIMEOUT_S | Seconds a GPU test may hold the device before the binary is called hung and aborted |
 | `FLINT_QUALITY_PNG` | a path | none | flint-render's quality test writes its frames to this folder |
-| `FLINT_PANELS_DUMP` | a path | none | flint-render's panels test writes a frame to this folder |
+| `FLINT_PANELS_DUMP` | a path | none | the panels package's GPU test (flint-panels) writes a frame to this folder |
+| `FLINT_SPRITE_DUMP` | a path | none | the sprite package's GPU test (flint-sprite's 2D-draw point) writes its two frames to this folder |
 | `FLINT_CUBIC_MODEL` | a path | skipped | A glTF with CUBICSPLINE animation for flint-rig's opt-in cubicspline_model test |
 | `FLINT_194_SAVE_DIR` | a path | none | gen_preview's spec-save test writes the old and new saves to this folder (#194) |
 | `FLINT_LIVING_PRINT_DIGEST` | 1\|on\|true\|yes or 0\|off\|false\|no | off | Set by Living Props' determinism test for the copy of itself it runs |

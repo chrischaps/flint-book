@@ -1275,6 +1275,33 @@ GPU: NVIDIA GeForce RTX 4070 (DiscreteGpu, Dx12, shaders FXC (WGPU_DX12_COMPILER
 - `flint dxc status` prints the linked DXC's version, the commit it was built from,
   how it was built, and the compiler DX12 would use.
 
+##### What DXC compiled is kept
+
+wgpu keeps no pipeline cache on DX12, and the driver caches only its own last
+step, so DXC used to compile every shader again each time a game started. Flint
+keeps what the linked DXC compiles in a folder, and a later launch takes it from
+there without running DXC (#1355). On an RTX 4070 that took `ascii_lantern`'s
+pipeline builds from about 1900 ms at every launch to about 85 ms from the
+second launch on, and the tavern's from 900 ms to 62 ms (release, 1280x720).
+The first launch after a change costs what every launch did.
+
+- **The folder** is `%LOCALAPPDATA%\flint\dxil-cache\`. `FLINT_DXIL_CACHE`
+  names another, and `FLINT_DXIL_CACHE=0` turns the cache off, so DX12
+  compiles as it did before. Past 256 MB the least recently used files go.
+- **An entry is found only by the same input**: the exact HLSL naga wrote
+  (so a changed shader, pipeline layout or wgpu is a new entry), every DXC
+  argument, the linked DXC's release and archive, and the adapter and its
+  driver. A file that doesn't check out is compiled again.
+- Only the linked DXC has it. A `dxcompiler.dll`, FXC, Vulkan, Metal and the
+  web compile as they did.
+- `flint render` ends with how long it spent building pipelines, and on DX12
+  with what the cache did:
+
+```text
+Pipeline builds: 108.9 ms
+DXIL cache: 81 from disk, 0 compiled by DXC (0 kept) in C:\Users\you\AppData\Local\flint\dxil-cache
+```
+
 ##### Shipping DXC with your game
 
 DXC comes under its own open-source licence, not Microsoft's binary terms: the
