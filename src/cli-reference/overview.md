@@ -950,12 +950,14 @@ flint playtest scenes/level1.scene.toml --timeout 30 --strict --dump player --js
 flint playtest scenes/level1.scene.toml --test-script playtests/coins.rhai --timeout 30
 flint playtest scenes/level1.scene.toml --render --screenshot shots/t2.png --screenshot-at 2
 flint playtest scenes/menu.scene.toml --save-from saves/v1_halfway.toml --json
+flint playtest scenes/show.scene.toml --render --expression-timeline shots/06.timeline.json --screenshot shots/06.png --screenshot-at 9
 ```
 
 | Flag | Description |
 |------|-------------|
 | `--input-script <file>` | Keys, pads and the pointer, and `expect` / `wait` lines that check the game |
 | `--test-script <file>` | A Rhai file of the playtest's own checks, attached to an entity the run spawns in every scene (`playtest`; repeatable, `playtest_2` ...): the whole script API and `test_*`, with nothing added to the scene |
+| `--expression-timeline <file>` | Feed the scripts' `on_expression` from this timeline (the player's `--expression-timeline` format) on the run's stepped clock |
 | `--exit-after <s>` | End at this game time, passing if nothing failed (10 when neither this nor `--timeout` is given) |
 | `--timeout <s>` | End at this game time as a failure: the run should have ended itself (`test_pass()`, `test_fail()`, `quit_game()`) |
 | `--frame-step <s>` | Game seconds a frame (default 1/60) |
