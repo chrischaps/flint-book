@@ -88,15 +88,15 @@ The workspace has 41 engine crates, 19 under `crates/` and 22 in packages (`pack
 | 7 | `flint-viewer` | constraint, core, ecs, geometry, import, package, render, runtime, scene, schema, widgets | cli, living (optional), particles (optional), procgen-cli, rig (optional), terrain (optional) |
 | 8 | `flint-particles` | core, ecs, package (optional), render, runtime, script (optional), viewer (optional), widgets (optional) | cli (optional), player (optional) |
 | 8 | `flint-rhythm` | core, music | input-capture, rhythm-game |
-| 8 | `flint-rig` | animation, core, ecs, import, package (optional), render (optional), runtime, viewer (optional) | cli (optional), player (optional) |
+| 8 | `flint-rig` | animation, core, ecs, import, package (optional), render (optional), runtime, viewer (optional) | cli (optional), living (optional), player (optional), procgen (optional) |
 | 8 | `flint-terrain` | core, ecs, geometry, package (optional), render (optional), script (optional), viewer (optional) | cli (optional), player (optional), procgen (optional) |
 | 9 | `flint-input-capture` | core, music, rhythm, runtime | rhythm-game |
-| 9 | `flint-procgen` | asset (optional), core, ecs (optional), geometry, import, package (optional), render (optional), scene, schema, terrain (optional), wooze (optional) | asset-gen, living, player (optional), procgen-ai, procgen-cli |
+| 9 | `flint-procgen` | asset (optional), core, ecs (optional), geometry, import, package (optional), render (optional), rig (optional), scene, schema, terrain (optional), wooze (optional) | asset-gen, living, player (optional), procgen-ai, procgen-cli |
 | 10 | `flint-procgen-ai` | ai-core, import, procgen | asset-gen (optional) |
 | 10 | `flint-procgen-cli` | asset, core, ecs, import, package, procgen, render, runtime, viewer | asset-gen (optional), cli (optional), living (optional) |
 | 10 | `flint-rhythm-game` | audio (optional), core, debug-ui (optional), ecs (optional), input-capture, music, package (optional), render (optional), rhythm, runtime (optional), scene (optional), script (optional) | cli (optional), player (optional) |
 | 11 | `flint-asset-gen` | ai-core, asset, core, import, package (optional), procgen, procgen-ai (optional), procgen-cli (optional), render (optional), scene (optional) | cli (optional) |
-| 11 | `flint-living` | core, debug-ui (optional), ecs (optional), import (optional), package (optional), procgen, procgen-cli (optional), render (optional), runtime (optional), scene (optional), schema (optional), script (optional), viewer (optional), wooze | cli (optional), player (optional) |
+| 11 | `flint-living` | core, debug-ui (optional), ecs (optional), import (optional), package (optional), procgen, procgen-cli (optional), render (optional), rig (optional), runtime (optional), scene (optional), schema (optional), script (optional), viewer (optional), wooze | cli (optional), player (optional) |
 | 12 | `flint-player` | animation (optional), asset, audio (optional), core, debug-ui (optional), ecs, first-person (optional), flipbook (optional), geometry, import, living (optional), music (optional), package, particles (optional), physics (optional), pixels, procgen (optional), query, render, rhythm-game (optional), rig (optional), runtime, scene, schema, script, terrain (optional), vehicle (optional) | android, cli |
 | 13 | `flint-android` | core, ecs, player, scene, schema | *(none)* |
 | 13 | `flint-cli` | asset, asset-gen (optional), constraint, core, ecs, geometry, import, living (optional), music (optional), package, particles (optional), player, procgen-cli (optional), query, render, rhythm-game (optional), rig (optional), runtime, scene, schema, script, terrain (optional), viewer, widgets | *(none)* |

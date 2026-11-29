@@ -18,7 +18,7 @@ flint/
 │   ├── flint-audio-worklet/# Kira mixer for the browser's AudioWorklet (its own small wasm)
 │   ├── flint-runtime/      # Game loop infrastructure (GameClock, InputState, EventBus, GameStateMachine, pads)
 │   ├── flint-physics/      # Rapier 3D integration (PhysicsWorld, PhysicsSync, rays, joints)
-│   ├── flint-render/       # wgpu PBR renderer with Cook-Torrance shading + skinned mesh pipeline
+│   ├── flint-render/       # wgpu PBR renderer with Cook-Torrance shading; the skinned vertex stage
 │   ├── flint-import/       # File importers (glTF/GLB with skeleton/skin extraction)
 │   ├── flint-pixels/       # Texel loops on load (RGBA widening, mip chains), optimized in debug builds
 │   ├── flint-asset/        # Content-addressed asset storage and catalog
@@ -35,7 +35,7 @@ flint/
 │   ├── flipbook/crates/
 │   │   └── flint-flipbook/     # Sprite-sheet clips (.sprite.toml) as a clip kind on animation's clock
 │   ├── rig/crates/
-│   │   └── flint-rig/          # Skeletons, node clips, blending, two-bone IK and bone probes as clip kinds; the model previewer
+│   │   └── flint-rig/          # Skeletons, node clips, blending, two-bone IK and bone probes as clip kinds; GPU skinning; the model previewer
 │   ├── ai/crates/
 │   │   ├── flint-asset-gen/    # AI asset generation: providers, style guides, batch resolution
 │   │   ├── flint-procgen-ai/   # AI-assisted procgen: ProcGenAgent trait, spec creation/refinement
@@ -143,7 +143,7 @@ User / AI Agent
       ├──► flint-procgen   (proc gen)    ├──► flint-script    (Rhai scripting)
       ├──► flint-rhythm-game (chart tools) ├──► flint-terrain (heightmap terrain)
       │                                  ├──► flint-debug-ui  (F3/F4 panels, optional)
-      ├──► flint-player    (play)        └──► flint-render    (PBR + skinned mesh)
+      ├──► flint-player    (play)        └──► flint-render    (PBR, render features)
       └──► flint-import    (glTF import)         │
               │                                  ▼
               ▼                              flint-import  (glTF meshes + skins)
@@ -358,12 +358,13 @@ The `animation` package's crate (`packages/animation/crates/flint-animation`, AD
 ### flint-rig
 
 The `rig` package's crate (`packages/rig/crates/flint-rig`, ADR 0139, #1621): what a clip drives when it drives a pose of named parts.
-- **Skeletons and their clips** --- `Skeleton` and `SkeletalClip` types for glTF skin/joint hierarchies, sampled into bone matrices that flint-render's GPU skinning reads as plain data. glTF `CUBICSPLINE` samplers import with tangents and hemisphere-continuous quaternion keys
+- **Skeletons and their clips** --- `Skeleton` and `SkeletalClip` types for glTF skin/joint hierarchies, sampled into bone matrices that the crate's GPU skinning draws. glTF `CUBICSPLINE` samplers import with tangents and hemisphere-continuous quaternion keys
 - **Layers and crossfades** --- the layer stack (additive / override, per-joint masks, weight fades) composed joint by joint (`blend.rs`)
 - **Node clips** --- a model's child nodes moved by name, on the joint tracks skeletal clips use
 - **Two-bone IK and bone probes** --- `IkPass` (ADR 0070) and `publish_bone_probes`, the skeletal kind's pose
 - `SkeletalKind`, `NodeKind` and `Rig`, the rig's calls on an `AnimationSystem`
-- `player` feature: both kinds on animation's `ClipKinds` point, a spawned model's skeleton, the still's IK (`StillPose`); `cli` feature: the model previewer, `flint edit <model>.glb`, through the viewer's `ModelEditors` point
+- **GPU skinning** --- `render` feature (#1744): `RigFeature`, the skinned meshes' pipelines, each entity's bones, shadow bones and living props' echoes, and the skinned draws, on the renderer's render-feature seam (ADR 0141); flint-render keeps only the skinned vertex stage and the bone layout its passes redraw through
+- `player` feature: both kinds on animation's `ClipKinds` point, a spawned model's skeleton, the still's IK (`StillPose`) and the render feature; `cli` feature: the model previewer, `flint edit <model>.glb`, through the viewer's `ModelEditors` point
 
 ### flint-flipbook
 
