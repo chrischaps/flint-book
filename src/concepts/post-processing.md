@@ -342,13 +342,45 @@ Desaturation mixes toward `luma * 0.62` rather than neutral grey on purpose: it 
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `exposure` | f32 | `1.0` | Multiplier applied before ACES |
+| `exposure` | f32 | `1.0` | Multiplier applied before ACES. With `auto_exposure` on, the compensation on the meter (below) |
+| `auto_exposure` | bool | `false` | Meter each frame's light and adapt to it, as eyes do |
+| `exposure_min` | f32 | `-4.0` | With `auto_exposure`: the lowest the exposure goes, in stops (0 is x1, -1 half) |
+| `exposure_max` | f32 | `4.0` | With `auto_exposure`: the highest the exposure goes, in stops (+1 double) |
+| `exposure_speed_brighten` | f32 | `3.0` | With `auto_exposure`: how fast the picture comes up in the dark, per second (3 is 95% of the way in a second) |
+| `exposure_speed_darken` | f32 | `5.0` | With `auto_exposure`: how fast the picture comes down in bright light, per second |
+| `exposure_center_weight` | f32 | `0.5` | With `auto_exposure`: how much more the middle of the frame counts than its edges (0 the whole frame alike, 1 leaves the corners out) |
 | `vignette_enabled` | bool | `false` | Darken screen edges |
 | `vignette_intensity` | f32 | `0.3` | Vignette strength |
 | `vignette_smoothness` | f32 | `2.0` | Falloff exponent from center to edge |
 | `dither_enabled` | bool | `false` | 8x8 Bayer ordered dither to reduce banding |
 | `dither_intensity` | f32 | `0.03` | Dither strength. Style 0: linear light (0.02--0.05 for the retro crosshatch). Styles 1 and 2: display levels, where `0.004` (one 8-bit step) hides banding |
 | `dither_style` | u32 | `0` | Where the dither is added: `0` linear light, `1` Bayer in display levels, `2` triangular noise in display levels |
+
+### Auto exposure
+
+A fixed `exposure` is tuned for one light. Snow is the hardest case: an exposure that keeps sunlit powder from clipping leaves a forest's shade nearly black, and one that shows the trees blows the snow out. With `auto_exposure = true` the frame meters itself and the exposure follows the light, as eyes do (#1891).
+
+Each frame, right before the composite, the HDR picture is measured on the GPU: a histogram of its luminance, every pixel counted, the middle of the frame counting more than its corners (`exposure_center_weight`). Two rules read it. The mean of its middle 80% (the darkest and brightest tenth left out, so a black trunk or the sun's disc can't pull it) is put at middle grey, times `exposure`. And the pixel at 98% of the histogram is held at or under where ACES reaches 95% of white, so the brightest of the picture keeps its shading whatever the mean asks: sunlit snow never clips. The lower of the two, kept between `exposure_min` and `exposure_max`, is where the exposure heads. It moves there in stops, at `exposure_speed_brighten` when the picture must come up and `exposure_speed_darken` when it must come down. The composite reads the result in the same frame: nothing waits on a read-back and nothing lags.
+
+With it on, **`exposure` is the compensation**, as on a camera. A meter makes whatever it sees middle grey, so a snowfield would come out grey; a snow scene says so with an `exposure` above 1 (the Mountain example uses 3, which on its open slope draws what its old fixed 0.9 did). An interior is usually fine at 1.
+
+```toml
+[post_process]
+auto_exposure = true
+exposure = 3.0        # snow: three times brighter than grey-world metering
+exposure_max = 1.0    # the trees come out of black but keep their shade
+```
+
+The first frame a scene draws, the first after a camera cut, and each tile of a `--strip` settle on the metered exposure at once, so a `flint render` still is the adapted picture. `flint render --time a..b`, `--frame-step` and `flint capture` adapt frame by frame on their fixed clocks, and draw the same pixels every run. A frame replay meters afresh, settled, and says so in its notes. A scene without `auto_exposure` draws exactly what it did before.
+
+To tune one, render a strip across its light and look at the darkest and brightest tiles:
+
+```bash
+flint render packages/terrain/examples/mountain/mountain.scene.toml \
+    --script-time 40..80 --strip --every 5 -o exposure-strip.png --no-grid
+```
+
+![The Mountain's flight into the forest at 70 s: a fixed exposure of 0.9 (left) and auto exposure (right)](../images/auto-exposure-forest.png)
 
 ### Dither against banding
 
@@ -533,7 +565,7 @@ When the post-processing pipeline is active, the engine sets `enable_tonemapping
 5. **Volumetric** --- adds the god-ray texture
 6. **Bloom** --- adds the bloom texture at `bloom_intensity`
 7. **Fog** --- blends fog color by depth and optional height falloff, still in linear HDR
-8. **Exposure** and **ACES tonemapping** --- maps HDR to displayable range
+8. **Exposure** and **ACES tonemapping** --- maps HDR to displayable range; with `auto_exposure` the exposure is the one the meter adapted to this frame, measured just before the composite
 9. **Color grade** --- lift/gamma/gain on the display-referred image
 10. **Desaturation** --- mix toward ash grey
 11. **Vignette** --- edge darkening
