@@ -57,8 +57,11 @@ SSAO darkens crevices, corners, and areas where surfaces meet, adding depth and 
 | `ssao_radius` | f32 | `0.5` | Sample radius in world units (larger = wider darkening) |
 | `ssao_intensity` | f32 | `1.0` | Occlusion strength (higher = darker crevices) |
 | `ssao_samples` | u32 | `64` | Hemisphere samples per pixel, 1--64 ([ADR 0052](https://github.com/chrischaps/Flint/blob/main/docs/adr/0052-authorable-ssao-sample-count.md)) |
+| `ssao_max_distance` | f32 | `0` | Metres from the eye past which no occlusion is looked for, the pixel treated as the sky's; 0 is no limit (Flint#1890) |
 
 SSAO is the heaviest per-pixel pass in the post stack. The sample kernel is strided, so lower counts keep full radius coverage; `ssao_samples = 16` is usually indistinguishable on soft matte scenes and roughly four times cheaper. The clay-look demo scenes use 16.
+
+Far away the radius is far under a pixel and finds nothing, but the kernel still runs on every pixel that isn't sky. A scene that draws ground to the horizon, such as a terrain's [far ring](terrain.md#a-far-ring), should stop it: `ssao_max_distance = 2000` suits the default 0.5 m radius at 1080p, where it is a third of a pixel. In the terrain package's Mountain example that is the difference between a ring that adds 0.25 ms of GPU time a frame on a laptop RTX 5070 and one that adds 1.06 ms.
 
 An SSAO depth bias (default `0.025`) is exposed in the Rendering & Effects menu but has no scene key.
 
