@@ -279,8 +279,42 @@ For a folder, every `*.scene.toml` under it is checked, and every prefab, partic
 | `--schemas <dir>` | Schema directories, repeatable; without it the project's `flint.toml` names them |
 | `--allow <name>` | A script function the game's binary registers (an extension's): calls of it pass the script check. Repeatable. `flint validate` takes it too |
 | `--api <file>` | The game binary's own script API listing, in `flint script api --json`'s shape: its functions pass at their argument counts. Repeatable. `flint validate` takes it too |
+| `--load-report` | After the report, a table of where the check's own time went, pass by pass, and the five slowest scenes and scripts (#1402); `--json` carries it as `load` ([Where a check's time goes](#where-a-checks-time-goes)) |
 
 The exit code is 1 when there is an error and 0 otherwise. A warning does not fail it.
+
+### Where a check's time goes
+
+`--load-report` answers "why is my pre-flight slow". A check loads no models, textures or pipelines and starts no scripts, so the player's [load report](../guides/profiling.md#load-time) would read empty here. This table names the check's own passes instead:
+
+```
+$ flint check tests/fixtures/scenes/woozy_grove --load-report
+checked 1 scene and 1 file: no problems
+
+check tests/fixtures/scenes/woozy_grove: 1266.8 ms
+  pass                    ms   share  count
+  project              197.5   15.6%      2
+  schemas               65.5    5.2%      1
+  parse + diagnose     134.6   10.6%      1
+  scene build          111.7    8.8%      1
+  effects               31.8    2.5%      2
+  procgen specs         34.3    2.7%      1
+  package checks         0.2    0.0%      1
+  assets                40.5    3.2%      1
+  styles + looks       299.0   23.6%      3
+  tables                 4.3    0.3%      2
+  constraints            0.4    0.0%      1
+  references            10.5    0.8%      1
+  script search        308.1   24.3%      1
+  scripts               21.0    1.7%      2
+  not named              7.4    0.6%
+  slowest scenes:    1032.7 ms  tests/fixtures/scenes/woozy_grove/woozy_grove.scene.toml
+  slowest scripts: none
+```
+
+A row is a pass's own time: a folder's user styles compile inside the first scene's parse, and they count once, as `styles + looks`. So the rows and `not named` add up to the total. `count` is how many times the pass ran. `project` is the manifest, the walk over the project's files and its Cargo files. `script search` finds each scene's scripts, which loads the scene's world to see a prefab's. `scripts` builds the script API and compiles and checks every script. The slowest scenes are each scene's whole time, its folder's schemas included the first time the folder is seen. The slowest scripts are each file's read, compile and check. These timings are from a debug build.
+
+Under `--json` the document gains `load`: `kind` (`"check"`), `name`, `total_ms`, `passes` of `pass`/`ms`/`count`, `unnamed_ms`, `slowest_scenes` and `slowest_scripts` of `name`/`ms`. To time a scene's own load with no window, use `flint render --load-report`.
 
 `flint bundle` runs the same code over the files it is about to pack, and `flint validate` over one scene, so the three never disagree about what a problem is. They differ in what they ask: `flint bundle` asks whether the bundle is whole (every scene loads, every file named is packed, styles and looks load), `flint validate` asks about one scene's schemas and constraints and can `--fix`, and `flint check` asks everything. `flint bundle` leaves the scripts' calls alone; `flint validate` checks the scene's scripts.
 
