@@ -25,7 +25,7 @@ The last two groups are generated rather than drawn, since a block or braille gl
 An atlas comes from one of four sources:
 
 - **The built-in set** (`GlyphSet::builtin()`), a hand-drawn 8x8 font made for the engine (`crates/flint-render/src/glyph_atlas/builtin_8x8.txt`, editable as text) with no font licence attached. Built once per process.
-- **A TTF or OTF**, rasterized with `ab_glyph` at a line height in pixels. The cell is the line height by the widest advance, and each glyph sits on the baseline, centred in its cell.
+- **A TTF or OTF**, read with skrifa and filled with vello_cpu, the pair egui draws the HUD's text with (#1359), at a line height in pixels (ascent to descent). The cell is the line height by the widest advance, and each glyph sits on the baseline, centred in its cell. A variable font takes `weight` (its `wght` axis value), and `hinting = true` snaps the outlines to the pixel grid: the font's own instructions, else an autohinter. Hinting keeps the cell and sharpens stems and bars at small sizes; off, the outlines are drawn as designed.
 - **A bitmap grid image** (PNG or JPEG), cut into cells left to right, top to bottom.
 - **Pixel text** (`.txt`), cells drawn by hand in the built-in set's format: `== c` starts a glyph, then a row of `#` ink and `.` paper per pixel row. Give the cell, `cell = [w, h]`, under `[font]`. [`flint-examples/fonts/halftone.txt`](https://github.com/chrischaps/flint-examples/blob/main/fonts/halftone.txt) is one: a dot screen in 8x12 cells.
 
@@ -68,6 +68,8 @@ default_ramp = "rain"       # top level, so it goes before the first [table]
 [font]
 file = "Hack-Regular.ttf"   # beside this file; omit [font] for the built-in 8x8 set
 size = 16                   # TTF line height in pixels (default 16)
+# weight = 700              # a variable TTF's `wght` axis; an error on a static font
+# hinting = true            # snap the outlines to the pixel grid (default false)
 # A bitmap grid instead:
 # file = "crt.png"
 # cell = [8, 12]            # the grid's cell in pixels
