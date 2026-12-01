@@ -172,9 +172,11 @@ A run ends at the first of these:
 | `test_pass` / `test_fail` | a script called one |
 | `quit_game` | a script called `quit_game()` |
 | `scene_failed` | a scene transition failed |
-| `exit_after` | game time reached `--exit-after` (10 s when neither it nor `--timeout` is given) |
+| `exit_after` | game time reached `--exit-after` (10 s when neither it nor `--timeout` is given, unless a test script decides the run: below) |
 | `timeout` | game time reached `--timeout`, a failure: the run should have ended itself by then |
 | `start_failed` | the scene didn't load |
+
+With neither `--exit-after` nor `--timeout`, the run still ends at 10 s, but what that end means depends on the test scripts. A `--test-script` that calls `test_pass()` anywhere in its file decides the run, so reaching 10 s without its verdict is a `timeout`, a failure that names the script, and the report's `awaits_verdict` lists it. A test script that only asserts or calls `test_fail()` doesn't decide the run, and the run passes at 10 s if nothing failed. A lap that a referee passes at 12 s therefore fails at 10 s rather than passing before the lap is done: give it `--timeout 30`, or `--exit-after 10` to pass at the end anyway. The call is found in the script's code, so a `test_pass()` in a comment doesn't count, and neither does one inside a module the script imports.
 
 It **fails** on a failed `test_assert`, a `test_fail`, an `expect` or `wait` that didn't hold, **any** script error (load, compile or run time, each with its file and line), a failed transition, a timeout, and with `--strict`, any warning while the scene loaded. `--strict` also runs [`flint check`](../cli-reference/overview.md#the-check-command) on the scene first and fails on what it finds, which catches what a run with no renderer can't see, such as a model that isn't there.
 
@@ -206,6 +208,7 @@ It **fails** on a failed `test_assert`, a `test_fail`, an `expect` or `wait` tha
 | `failures` | every reason it failed: `kind` (`assertion`, `test_fail`, `check`, `script_error`, `scene`, `timeout`, `start`, `load_warning`, `screenshot`, `save_from`, `preflight`), the message, and the file and line where there is one |
 | `checks` | each `expect` and `wait`: its line, when it was due and settled, whether it held, and what was found (`2 matches: door1, door2`, `no entity named \`dor\``) |
 | `assertions`, `verdict`, `log` | what scripts said |
+| `awaits_verdict` | the test scripts that call `test_pass()`, when neither `--exit-after` nor `--timeout` was given, which made the default end a timeout; left out when there are none |
 | `script_errors` | as `flint render --report json` lists them: file, line, column, entity, callback, message, count |
 | `warnings` | the engine's warnings by message, counted while loading and while running (a library's, such as the Vulkan loader's, are left out, as the load summary leaves them out) |
 | `persist` | the `persist_*` store at the end |
@@ -225,7 +228,7 @@ A playtest is the player without the presentation. Without `--render` there's no
 |------|--|
 | `--input-script <file>` | Keys, pads, the pointer, and `expect` / `wait` lines |
 | `--test-script <file>` | The playtest's own Rhai checks, on an entity named `playtest` (repeatable: `playtest_2` ...) |
-| `--exit-after <s>` | End here, passing if nothing failed |
+| `--exit-after <s>` | End here, passing if nothing failed (default 10, a timeout when a test script calls `test_pass()`) |
 | `--timeout <s>` | End here as a failure |
 | `--frame-step <s>` | Game seconds a frame (default 1/60) |
 | `--seed <n>` | `random()`'s seed |
