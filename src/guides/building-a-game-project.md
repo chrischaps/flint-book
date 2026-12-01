@@ -208,7 +208,7 @@ Under `--json` it is one document: `root`, `packages` (each with `name`, `tier`,
 
 ### Building the game: `flint build`
 
-`flint build` builds the project's `flint-player` and `flint` from its package list. It reads `[packages]` against the engine's manifests, turns each package that is in into the Cargo features its manifest names (on `flint-player`, `flint-cli`, or both: whichever has the feature), keeps each crate's build options (`audio`, `gamepad`, `frame-history`, `dialogs`), and runs `cargo build --no-default-features` with those features in the engine workspace. It prints the plan, the exact cargo command and where the binaries landed. `--dry-run` prints the same and builds nothing:
+`flint build` builds the project's `flint-player` and `flint` from its package list. It reads `[packages]` against the engine's manifests, turns each package that is in into the Cargo features its manifest names (on `flint-player`, `flint-cli`, or both: whichever has the feature), keeps each crate's build options (`sound`, `gamepad`, `frame-history`, `dialogs`; [Leaving out build options](#leaving-out-build-options) says how to drop them), and runs `cargo build --no-default-features` with those features in the engine workspace. It prints the plan, the exact cargo command and where the binaries landed. `--dry-run` prints the same and builds nothing:
 
 ```text
 $ flint build --dry-run
@@ -216,10 +216,10 @@ project   C:/games/my_game
 engine    C:/games/my_game/engine (the project's engine/)
 packages  engine (the kernel), debug-hud (standard), procgen (listed)
 left out  ai, living, music, rhythm
-player    debug-hud, procgen + audio, gamepad, frame-history
-flint     procgen + audio, gamepad, dialogs
+player    debug-hud, procgen + sound, gamepad, frame-history
+flint     procgen + sound, gamepad, dialogs
 
-cargo build -p flint-player -p flint-cli --bin flint-player --bin flint --no-default-features --features flint-player/debug-hud,flint-player/procgen,flint-player/audio,flint-player/gamepad,flint-player/frame-history,flint-cli/procgen,flint-cli/audio,flint-cli/gamepad,flint-cli/dialogs
+cargo build -p flint-player -p flint-cli --bin flint-player --bin flint --no-default-features --features flint-player/debug-hud,flint-player/procgen,flint-player/sound,flint-player/gamepad,flint-player/frame-history,flint-cli/procgen,flint-cli/sound,flint-cli/gamepad,flint-cli/dialogs
   in C:/games/my_game/engine
 
 Would write (--dry-run built nothing):
@@ -231,7 +231,49 @@ Would write (--dry-run built nothing):
 - The engine is `--engine-path <dir>`, else the project's `engine/` subtree, else the engine its schemas name, else the tree this `flint` was built from.
 - With no `[packages]` table every package is in: the same binaries as a plain `cargo build`.
 - A project that drops `debug-hud` is built in two cargo runs, the player alone and then the CLI. `flint-cli` turns on the player's debug panels (its windows draw them), and one run would give them back to the player.
-- Under `--json` it is one document: `packages` (each with `name`, `tier` and `why`), `left_out`, `features`, `games`, `commands`, `argv`, `runs` (each with `command`, `argv`, `dir` and `binaries`), `binaries`, `dry_run`, and after a build `built`, `seconds` and `set_aside`.
+- Under `--json` it is one document: `packages` (each with `name`, `tier` and `why`), `left_out`, `without` (each option left out, as `name` and `by`), `features` (each crate's `packages`, `options` and `without`), `games`, `commands`, `argv`, `runs` (each with `command`, `argv`, `dir` and `binaries`), `binaries`, `dry_run`, and after a build `built`, `seconds` and `set_aside`.
+
+#### Leaving out build options
+
+A build option is a crate's default feature that is no package's: it reaches the machine rather than adding to the game. There are four:
+
+| Option | Crates | What it brings |
+|---|---|---|
+| `sound` | `flint-player`, `flint` | The sound device (the `audio` package's sounds play through it) |
+| `gamepad` | `flint-player`, `flint` | Gamepads (libudev on Linux) |
+| `dialogs` | `flint` | The editors' file dialogs |
+| `frame-history` | `flint-player` | The always-on frame history: the last few hundred frames kept whether or not `--perf` is on, so a hitch can be asked about after it happened (without it, `FLINT_FRAME_HISTORY=1` still turns it on for a run) |
+
+`--without` leaves them out of a build, comma-separated, and `[build] without` in `flint.toml` does the same for every build of the project. The two add up. A headless or CI build of a game's tools, on a machine with no sound card, no libudev and no file dialogs:
+
+```bash
+flint build --dry-run --without sound,gamepad,dialogs
+```
+
+```text
+without   sound (--without), gamepad (--without), dialogs (--without)
+player    debug-hud, procgen + frame-history (without sound, gamepad)
+flint     procgen (without sound, gamepad, dialogs)
+
+cargo build -p flint-player -p flint-cli --bin flint-player --bin flint --no-default-features --features flint-player/debug-hud,flint-player/procgen,flint-player/frame-history,flint-cli/procgen
+```
+
+A shipped game that wants no frame history says so once:
+
+```toml
+[build]
+without = ["frame-history"]
+```
+
+`flint` turns on the player's `frame-history` in the player it links, so this player is built in a cargo run of its own, then `flint` (the plan says `Two runs:` and why). The JSON's `without` names each option and who named it (`--without`, `flint.toml`, or both), and each crate's `features` entry lists its `without`.
+
+A name that is no option is refused before anything builds, naming the options there are:
+
+```text
+Error: --without soud: no build option of flint-player or flint-cli is called that (did you mean `sound`?); the build options are sound, gamepad, frame-history, dialogs
+```
+
+A package's name is refused too, since a package leaves the build through `[packages]`: `--without audio` says to write `audio = false` there, and that the sound device alone is `sound`. A game's own binary (next section) that would turn a left-out option back on is refused naming the line: its launcher dependency pinning it in `features`, a default feature of the game's that turns it on, or, for `frame-history`, a dependency on `flint-cli`, which turns it on in the player.
 
 #### A game's own binary
 
@@ -240,7 +282,7 @@ A game that embeds `PlayerApp` in a crate of its own ([Player Extensions](player
 ```text
 game      lantern-game (C:/games/lantern-game/Cargo.toml): its own binary, on flint-player's features
 
-cargo build -p lantern-game --bin lantern-game --no-default-features --features flint-player/debug-hud,flint-player/procgen,flint-player/audio,flint-player/gamepad,flint-player/frame-history
+cargo build -p lantern-game --bin lantern-game --no-default-features --features flint-player/debug-hud,flint-player/procgen,flint-player/sound,flint-player/gamepad,flint-player/frame-history
   in C:/games/lantern-game
 ```
 
