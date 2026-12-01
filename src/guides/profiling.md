@@ -936,6 +936,8 @@ flint render levels/tavern_hub.scene.toml -o shot.png --load-report --report jso
 
 A headless render loads less than the player. It resolves procgen only for living props, opens no sound device and starts no scripts unless `--scripts` is given. So use it to measure what the renderer loads (models, textures, pipelines), and the player for a game's whole start-up. Time in other threads (a hot reload's compile, the frame-capture writer) never shows in a table: a load report is the frame thread's.
 
+`flint check --load-report` is a different table with the same flag: the pre-flight's own passes (parse, scene build, assets, styles, scripts...) and its slowest scenes and scripts, for when `flint check` itself is slow ([Where a check's time goes](../cli-reference/overview.md#where-a-checks-time-goes)).
+
 ## When scopes aren't enough
 
 The overlay, the hitch log and Tracy see only what Flint timed: a phase, a scope, a script callback. When the slow part is inside one of those, in wgpu, the driver, Rapier, Rhai or a loop nobody scoped, a **sampling profiler** can see it. It stops the program thousands of times a second and records where each thread was. Flint doesn't ship one. It builds for the ones that already exist ([#1101](https://github.com/chrischaps/Flint/issues/1101)).
