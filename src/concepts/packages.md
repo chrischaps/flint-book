@@ -152,7 +152,7 @@ A game can leave every package out. CI's `kernel 2d` job (`scripts/package-kerne
 
 | Command | What it answers |
 |---|---|
-| `flint package list` | Every package of the engine: tier, version, requirements, build features, and what it owns. `--built` lists only those this `flint` was compiled with ([The `package` Command](../cli-reference/overview.md#the-package-command)) |
+| `flint package list` | Every package of the engine, then the game's own: tier, version, requirements, build features, and what it owns. `--built` lists only those this `flint` was compiled with ([The `package` Command](../cli-reference/overview.md#the-package-command)) |
 | `flint package used` | The packages the project's files use, by file and item; `--write` lists them in `flint.toml` |
 | `flint build` | Builds the project's `flint-player` and `flint` with the listed packages; `--dry-run` prints the plan ([The `build` Command](../cli-reference/overview.md#the-build-command)) |
 | `flint script api` | The script functions the game has; in a project it ends naming the modules its list leaves out |
