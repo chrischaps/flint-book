@@ -160,6 +160,19 @@ BASE='&scale=1' node tools/phone-perf/submits.mjs out \
 
 The page that skips a part, run against the same page without the skip, gives that part's milliseconds. With `repeat_pass=<label>:4` instead, the page adds three more of the part's milliseconds. #568 needed a hand-patched wasm and a copy of the site for each pass to measure this.
 
+A knobbed frame isn't the game's, so everything that reports one says which knobs it drew with (#1412), in the start-up line's words:
+
+| Where | What it says |
+|---|---|
+| `--perf` and `?perf=1`'s copied line | a `knobs: skipping Style edges; repeating Scene x8` part right after `scene`, which `tools/web-perf/perfline.mjs` reads as `knobs` (`said`, `skip`, `repeat`) |
+| `?perf=1`'s readout | a first row, `knobs  skipping Style edges; repeating Scene x8: not the game's frame` |
+| F2 | `Pass knobs: …` in amber, under the frame graph and above every number |
+| a trace | `pass_knobs` in its header; `flint profile` prints it under its first line and in its JSON's `trace`, and `flint profile diff` notes when two traces' knobs differ |
+| a frame capture or `--frame-dump` | `frame.pass_knobs` in the manifest; `flint frame show` prints it as `Knobs` |
+| `--perf-report` | `pass_knobs` (#1429), which `scripts/perf-compare.py` refuses to compare against a report without the same |
+
+A run with no knobs says none of this, so a plain line, overlay, trace or manifest reads as it always did.
+
 ### What a pass costs before it draws
 
 Every pass has a floor: what it costs with nothing to do. Measure the floor before you spend effort cutting a pass's work or merging passes. If the floor is most of the pass's time, cheaper work won't show. If the floor is the gap you're trying to close, only fewer passes will close it.
