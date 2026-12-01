@@ -70,7 +70,7 @@ poster = "web/poster.jpg"
 film = "A line under the film."
 ```
 
-A game with no `engine/schemas` folder of its own (no engine subtree) and no `[mount]` for one gets the engine's schemas packed for it, so a lone scene in an empty folder exports as it plays. When `video` or `poster` is a path in the game rather than a URL, the file is copied next to the bundle. `--meta key=value` overrides any `[web]` key for a single export, and an empty value clears it.
+A game with no `engine/schemas` folder of its own (no engine subtree) and no `[mount]` for one gets the engine's schemas packed for it, so a lone scene in an empty folder exports as it plays. A schema layer the manifest names outside the game (`schemas = ["../schemas", "../schemas/examples", "schemas"]`, or an absolute path) is packed and listed in the same order, so it needs no `[mount]`: inside a mount that holds it (`../schemas/examples` goes to `engine/schemas/examples` once `../schemas` is at `engine/schemas`), else at `engine/schemas` when the game has none, else at `external/1`, `external/2` and so on. Each one prints where it went, and one that isn't there stops the bundle and names it. When `video` or `poster` is a path in the game rather than a URL, the file is copied next to the bundle. `--meta key=value` overrides any `[web]` key for a single export, and an empty value clears it.
 
 ## One scene: `flint bundle <scene>`
 
