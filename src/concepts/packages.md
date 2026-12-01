@@ -10,17 +10,30 @@ Each package has a manifest, `packages/<name>/package.toml`, that says what it o
 
 | Package | Tier | What it brings | Comes with |
 |---|---|---|---|
-| `engine` | kernel | The kernel: the ECS, scenes, schemas, sprites, cameras, input, UI, the renderer, scripting, the player and the CLI. It also holds, for now, the render features that have no switch yet (the ocean, grass, stylize and panels) | |
+| `engine` | kernel | The kernel: the ECS, scenes, schemas, cameras, input, UI, the renderer and its style frame (the style mask, its two views, looks, palettes, the glyph atlas and user styles), scripting, the player and the CLI | |
 | `physics` | standard | Rapier bodies, colliders and joints on the fixed step (`collider`, `rigidbody`, `joint`), and the `physics`, `physics_2d` and `nav` script modules | |
 | `first-person` | standard | A first-person walker on Rapier's character controller (`character_controller`, the `player` archetype), and the eye the camera and listener follow | `physics` |
 | `audio` | standard | Sound: the mixer and its buses, `audio_source` and `audio_trigger`, the `audio` script module, and the web's AudioWorklet | |
 | `animation` | standard | Clips on one clock: `animator`, property clips, layers, crossfades, sequences and cues, `tween`, and the `animation` and `tween` script modules | |
-| `flipbook` | standard | Sprite-sheet clips (`.sprite.toml`) played through `animator`, the `animated_sprite` archetype and the `flipbook` script module ([2D Sprites](sprites-2d.md)) | `animation` |
+| `flipbook` | standard | Sprite-sheet clips (`.sprite.toml`) played through `animator`, the `animated_sprite` archetype and the `flipbook` script module ([2D Sprites](sprites-2d.md)) | `animation`, `sprite` |
 | `particles` | standard | Particle emitters and reusable effects: `particle_emitter`, `particle_effect`, the `particle` script module, the F3 Particles panel and the effect editor | |
 | `rig` | standard | Skeletons and their clips from glTF, node clips, layers composed joint by joint, two-bone IK and bone probes (`skeleton`, `ik_two_bone`, `bone_probe`), and the model previewer, `flint edit <model>.glb` ([Animation](animation.md)) | `animation` |
 | `terrain` | standard | Heightmap ground: chunks, splat-map layers, grass, a heightfield, the `terrain` component and script module, and the terrain editor | |
+| `sprite` | standard | Sprites as billboards and 2D quads, with their 2D text, anchors, fills and parallax ([2D Sprites](sprites-2d.md)) | |
+| `grass` | standard | Compute grass: tufts scattered for each camera over a ground, drawn indirect, bent and swaying | |
+| `ocean` | standard | The sea, lakes and rivers, the foam round what floats, and `ocean_height` for scripts | |
+| `panels` | standard | Comic panels: the frame laid out as a page of views, each with its own camera and look | |
 | `procgen` | standard | Models and textures made from procgen specs, at load and with `flint gen` | |
 | `debug-hud` | standard | The player's F3/F4 debug panels | |
+| `ascii` | standard | The ASCII style: the frame in glyphs, per entity with `ascii_style`, the `edges` debug view and two looks | |
+| `pencil` | standard | The pencil style: hatching and contours on paper, per entity with `pencil_style`, and five looks | |
+| `watercolor` | standard | The watercolor style: washes on paper, per entity with `watercolor_style`, and its look | |
+| `kuwahara` | standard | The Kuwahara style: the frame painted in brush pools, and its `ink_wash` look | |
+| `contour` | standard | The contour style: ink lines from depth and luminance edges, which can boil | |
+| `reality` | standard | The reality styles (`matrix`, `blood`, `drunk`, `tron`, `underwater`) and the deprecated render modes' styles | |
+| `display-bloom` | standard | The display bloom style: a glow over the displayed picture that crosses glyph cells | |
+| `palette-style` | standard | The palette style (named `palette` in a scene): the picture in a palette's colours, flat, dithered or in blocks | |
+| `invert` | standard | The invert style: the finished picture's negative | |
 | `living` | feature | Living props and the wooze field: `living_prop`, `shallow_wooze`, `[living]`, `[wooze]`, and the `living`, `wooze` and `debug` script modules | `procgen` |
 | `music` | feature | Music sessions: `music_session`, stems on buses, the conductor and the beat, the `music` script module | `audio` |
 | `rhythm` | feature | Charts judged against the music, with 1 kHz pad capture, and the `conducted` script module | `music`, `audio` |
@@ -143,6 +156,14 @@ package-deps-check: flint-music (the `music` package) has a dependency on flint-
 ```
 
 `scripts/package-check.sh` builds what the rule allows: the player and the CLI with no package, the standard tier, each package alone with what it requires, and all of them.
+
+## The style frame and the styles
+
+Stylized rendering is split in two ([ADR 0143](https://github.com/chrischaps/Flint/blob/main/docs/adr/0143-the-style-frame-stays-the-kernels-and-the-styles-leave.md)). The **style frame** is the kernel's: the style mask and its views (`mask_view`, `edges_view`), the passes that blend, fade, reveal and tear a style in, looks, palettes, the glyph atlas and user styles (`.shader.toml`), the `style` and `style_field` script modules and `flint style`. The **styles** are values the frame draws, and each built-in family is a standard package of its own (the nine in the table above). A package registers its styles and looks on the Package API (`Registry::style`, `Registry::look`) and has no render feature and no subsystem.
+
+So a game takes the families it draws. A pixel-art game can keep `palette-style` and leave the other eight out, and the 2d template sets all nine to `false`. A scene that names a left-out style hears which package it is: `flint check` says `unlisted-package`, the player says once that the scene draws as the plain scene, and a script's `set_entity_style(e, "ascii")` is refused with ``no style named `ascii` (the `ascii` package's style, and [packages] in flint.toml leaves it out)``. The `style` and `style_field` modules keep working with no style package in: they name styles through the registry, so a game's own styles and user styles answer them.
+
+`scripts/package-names-check.py` holds the line on every pull request. Its names come from the packages, so a new family is held with no edit: every style a manifest gives a table (`post_process.styles.<name>` in `[provides] fields`), each such package's components and each look under `packages/<name>/styles/`. Such a name as a word of any name in `flint-render` fails, as a file (`tron.rs`), a Rust or WGSL identifier (`tron_step`) or a Cargo feature, and so does one as a string in any kernel crate. `register_styles!` lists the frame's two views and nothing else, and no kernel crate compiles in a look. The few words that are the frame's own say why in the script: `matrix` is a camera's, `palette` the kernel's palettes. Every golden held byte for byte through the moves.
 
 ## The kernel alone
 
