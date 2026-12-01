@@ -273,7 +273,25 @@ cargo build -p flint-launch-lantern --bin flint-player --bin flint
 
 The binaries land where the stock ones do. The stock `flint` and `flint-player` can't run the package's code, so with it listed they stop with the `unbuilt-package` error below. To take a package out, delete its folder and its `[packages]` line: the next `flint build` removes the launcher it wrote and builds the stock pair again.
 
-**Which to use.** Write a game package for anything the engine's packages could have been: components and scene subsystems, a hand in each fixed physics step, script modules, commands. A game package gets the same hooks as the engine's, `flint check` knows its components, and leaving it out takes all of it out. Keep a [game binary](#a-games-own-binary) when you need what only an embedder has: your own `main`, window or event-loop setup, or a `PlayerExtension` you already have and don't want to move yet. `PlayerExtension` gets no new hooks; new ones go on `Subsystem` ([ADR 0137](https://github.com/chrischaps/Flint/blob/main/docs/adr/0137-the-public-package-api.md), decision 7). One build doesn't do both yet: a game binary at the project root links the stock packages, not the game's own.
+**Which to use.** Write a game package for anything the engine's packages could have been: components and scene subsystems, a hand in each fixed physics step, script modules, commands. A game package gets the same hooks as the engine's, `flint check` knows its components, and leaving it out takes all of it out. Keep a [game binary](#a-games-own-binary) when you need what only an embedder has: your own `main`, window or event-loop setup, or a `PlayerExtension` you already have and don't want to move yet. `PlayerExtension` gets no new hooks; new ones go on `Subsystem` ([ADR 0137](https://github.com/chrischaps/Flint/blob/main/docs/adr/0137-the-public-package-api.md), decision 7). A build can do both.
+
+**A game binary with game packages.** Cargo can't add a crate to someone else's binary, so a game binary takes its game packages the way the launcher does: its crate depends on each package's crate, and its `main` hands their parts to the kernel first, before anything loads a scene:
+
+```rust
+fn main() -> anyhow::Result<()> {
+    // The stock list of this build, then the game's own packages
+    flint_player::packages::launch_with(&[&toy_package::player::PACKAGE]);
+    // ... PlayerApp as before
+}
+```
+
+`flint init --package <name>` adds the dependency for you when the project root is a crate on `flint-player` or `flint-cli` (`toy-package = { path = "packages/toy/crates/toy-package", features = ["player"] }`), and prints that line. `flint build` then turns on the package's `player` part in the binary's run (and its `cli` part for a crate on `flint-cli`, whose `cli::extensions()` go to `flint_cli::run_with`), and names it on the plan's game line:
+
+```text
+game      spin-game (C:/games/spin-game/Cargo.toml): its own binary, on flint-player's features, with toy
+```
+
+It refuses before anything builds, naming both lines, when the crate doesn't depend on a listed game package, and when it depends on one the list leaves out. A binary whose `main` forgot the call refuses to start before its window, and says the call to add.
 
 On Windows a running binary can't be overwritten, and the `flint.exe` running the build is one of the two it writes. So before Cargo runs, `flint build` renames each output binary that exists to `<name>.old.exe` beside it. Windows allows that while it runs. A failed build renames it back. A copy still running is deleted the next time that binary starts ([ADR 0136](https://github.com/chrischaps/Flint/blob/main/docs/adr/0136-the-package-model.md), decision 10).
 
