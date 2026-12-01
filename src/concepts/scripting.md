@@ -56,6 +56,7 @@ Scripts define behavior through callback functions. The engine detects which cal
 | `fn on_scene_exit()` | The scene is about to be left. |
 | `fn on_scene_enter()` | A scene was entered. |
 | `fn on_animation_end(clip)` | A one-shot clip finished (a flipbook's among them). |
+| `fn on_animation_event(clip, event)` | A playing clip passed one of its events: an .anim.toml's events, a .sprite.toml frame's event. |
 | `fn on_sequence_cue(sequence, cue)` | An animation sequence passed a cue event. |
 | `fn on_event(name, data)` | A game event fired by a script, the engine or a player extension. |
 | `fn on_expression(state)` | A new state arrived from outside the process (a timeline or a socket). |
@@ -71,7 +72,7 @@ warning (scripts/door.rhai): `fn on_updte` is not a callback, and nothing in thi
 
 `flint script check` reports the same two mistakes, with the line, before the game runs.
 
-More on some of them: `on_scene_enter` and `on_scene_exit` in [Scene Transition API](#scene-transition-api), `on_sequence_cue` in [Animation](animation.md#sequences), `on_animation_end` in [2D Sprites](sprites-2d.md), `on_event` in [Event API](#event-api), `on_expression` in [Expression API](#expression-api) and `on_persist_migrate` in [Versions and migration](#versions-and-migration).
+More on some of them: `on_scene_enter` and `on_scene_exit` in [Scene Transition API](#scene-transition-api), `on_sequence_cue` in [Animation](animation.md#sequences), `on_animation_end` in [2D Sprites](sprites-2d.md), `on_animation_event` in [Animation](animation.md#animation-events) and [2D Sprites](sprites-2d.md#frame-events), `on_event` in [Event API](#event-api), `on_expression` in [Expression API](#expression-api) and `on_persist_migrate` in [Versions and migration](#versions-and-migration).
 
 The `on_interact` callback is sugar for the common pattern of proximity-based interaction. It automatically checks the entity's `interactable` component for `range` (default 3.0) and `enabled` (default true) before firing.
 
