@@ -223,8 +223,8 @@ The codes are stable: a code keeps its meaning, and a new kind of problem gets a
 | `file-unreadable` | error | the scene file could not be read |
 | `bad-prefab` | error | a `[prefabs.<name>]` instance whose template is missing, doesn't parse, or collides with an entity; the rest of the scene is still checked |
 | `no-schemas` | warning | no schema is loaded at all, so nothing was checked (said once, not per entity) |
-| `needs-component` | warning | a component that does nothing without another the entity lacks: a `collider` with no `rigidbody` (written or from its archetype; a terrain or spline mesh makes its own body). Raised by `flint validate` and at load, and again [while the game runs](#diagnostics-while-the-game-runs) by the system that reads it |
-| `second-player` | warning | a `character_controller` (written or from its archetype) on an entity that is not the player. The player is the first entity by name carrying one; the others' controllers are never read, and each is told which entity is the player. Raised by `flint validate`, `flint check` and at load |
+| `needs-component` | warning | a component that does nothing without another the entity lacks, as its schema's [`scene` rules](#a-components-own-rules-scene) say: physics' `collider` with no `rigidbody` (written or from its archetype; a terrain or spline mesh makes its own body). Raised by `flint validate` and at load, and again [while the game runs](#diagnostics-while-the-game-runs) by the system that reads it |
+| `second-player` | warning | a `character_controller` (written or from its archetype) on an entity that is not the player. The player is the first entity by name carrying one; the others' controllers are never read, and each is told which entity is the player. The first-person package's rule (its schema's `[component.character_controller.scene.one]`), so a game with `first-person = false` gets `unlisted-package` instead. Raised by `flint validate`, `flint check` and at load |
 | `unknown-entity` | error | an `entity` field, or an entity's `parent`, names no entity of the scene; the hint is the nearest name. An empty string is "not set" and passes |
 | `parent-cycle` | error | the entities' `parent`s close into a loop: one parented to itself, or `a` under `b` under `a`. Said once a loop, on its first entity by name, with the chain; the scene does not load |
 | `missing-asset` | error | an `asset` field names no file the project's asset search finds; the hint lists every path tried |
@@ -479,6 +479,36 @@ camera_mode = "nothing read it: a character's camera is always first person (...
 ```
 
 A `[component.<name>.retired]` table names fields a component no longer has. A scene that still writes one gets `unknown-field`, as for any field the schema doesn't declare, but the message ends `any more` and the hint is the reason written there instead of the nearest field's name. An extension's `retired` adds to the declaring layer's.
+
+### A component's own rules: `scene`
+
+A component's schema can say what is wrong with how a scene uses it, and the [scene pass](#scene-diagnostics) says it for every entity that carries the component, written or from its archetype. The engine's pass names no component of its own: physics' and first-person's rules are their packages' schema files, so they run exactly while the package is on, and a game's component can say the same of itself.
+
+```toml
+# packages/physics/schemas/components/collider.toml (the rules only)
+[component.collider.scene]
+layers = ["layer", "mask"]          # each value names a collision layer
+
+[[component.collider.scene.needs]]
+component = "rigidbody"
+unless = ["terrain", "spline_mesh"] # these make their own body
+message = "a collider with no rigidbody collides with nothing"
+hint = "add a `rigidbody` to the entity, `body_type = \"static\"` for scenery, or remove the collider"
+```
+
+```toml
+# packages/first-person/schemas/components/character_controller.toml (the rule only)
+[component.character_controller.scene.one]
+code = "second-player"
+message = "`{first}` is the player (the first entity by name with a `character_controller`), so this one's controller is never read"
+hint = "keep one `character_controller` in the scene; to make `{entity}` the player, take it off `{first}`. A character a script walks needs none: `move_character(id, dx, dy, dz)` moves any collider"
+```
+
+- **`[[needs]]`**, any number: `needs-component` (a warning) on an entity that has this component, none of `unless`, and not `component`, with the rule's `message` and `hint`.
+- **`[one]`**: only one entity in a scene is read. Every entity after the first by name that carries the component gets the rule's `code` at the severity the [codes table](#diagnostic-codes) gives it, with `{first}` (the entity that is read) and `{entity}` (this one) filled in the message and hint. The code must be one the engine lists; a code it doesn't know refuses the schema file, naming the nearest.
+- **`layers`**: fields whose value, a string or each string of an array, must name a collision layer: `default` or one of the project's `[physics] layers`. A miss is `bad-enum-value`, with the layers there are.
+
+A rule with a key it doesn't take refuses its schema file, as a misspelt `fields` key does. An [extension](#adding-a-field-to-an-engine-component) adds its `needs` and `layers` to the declaring layer's and its `one` replaces it. A component of a package the game leaves out has no schema, so none of its rules run: the scene gets the package's `unlisted-package` line and nothing else.
 
 ### Sprite
 
