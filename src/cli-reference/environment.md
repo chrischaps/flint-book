@@ -69,3 +69,21 @@ A switch that is the alias of a flag or a quality key (`FLINT_VSYNC` of `--vsync
 | `FLINT_194_SAVE_DIR` | a path | none | gen_preview's spec-save test writes the old and new saves to this folder (#194) |
 | `FLINT_LIVING_PRINT_DIGEST` | 1\|on\|true\|yes or 0\|off\|false\|no | off | Set by Living Props' determinism test for the copy of itself it runs |
 | `FLINT_FORM_PRINT_DIGEST` | 1\|on\|true\|yes or 0\|off\|false\|no | off | Set by the form generator's determinism test for the copy of itself it runs |
+
+## wgpu's own variables
+
+Flint hands these to wgpu, which reads them by its own rule: the instance flags are `0` for off and any other value for on. `flint env` lists them with their values too. `WGPU_STRICT_WEBGPU_COMPLIANCE=1` is the web player's check on a native run: the device gets only WebGPU's features and limits, so a feature only native GPUs have fails natively too (`flint render` says `strict WebGPU` in its adapter line).
+
+| Variable | Accepts | What it does |
+|---|---|---|
+| `WGPU_BACKEND` | vulkan, dx12, metal, gl, or a comma list | The backends to look for adapters on; unset, all |
+| `WGPU_ADAPTER_NAME` | part of an adapter's name, any case | The adapter to draw on (`--gpu` wins); under FLINT_REQUIRE_GPU a name nothing matches finds none |
+| `WGPU_POWER_PREF` | high, low, none | Which adapter to prefer when none is named; unset, high (the discrete GPU) |
+| `WGPU_DX12_COMPILER` | fxc, dxc, dynamicdxc, staticdxc, auto | DX12's shader compiler; unset, the linked DXC (`flint dxc status` says which) |
+| `WGPU_STRICT_WEBGPU_COMPLIANCE` | 0 off, anything else on | Hold the native device to WebGPU's features and limits, as the web player is: a native-only feature fails here, not in a browser. CI's GPU job runs under it |
+| `WGPU_VALIDATION` | 0 off, anything else on | The backend's validation layer (Vulkan's, DX12's debug layer); unset, on in a debug build |
+| `WGPU_GPU_BASED_VALIDATION` | 0 off, anything else on | GPU-based validation, where the backend has it (slow) |
+| `WGPU_VALIDATION_INDIRECT_CALL` | 0 off, anything else on | wgpu's checks of indirect draw and dispatch arguments; unset, on |
+| `WGPU_DEBUG` | 0 off, anything else on | Debug labels and shader debug info for the driver; unset, on in a debug build. Flint adds it whenever draws are named (FLINT_GPU_LABELS) |
+| `WGPU_DISCARD_HAL_LABELS` | 0 off, anything else on | Hand the driver no object labels |
+| `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER` | 0 off, anything else on | List adapters that fall short of WebGPU's baseline |
