@@ -62,6 +62,8 @@ flint/
 │   │   └── flint-first-person/ # The first-person walker on Rapier's character controller, and its eye in the player view
 │   ├── particles/crates/
 │   │   └── flint-particles/    # Particles: emitters and effects on a fixed seeded step, and the package's player, panel and editor parts
+│   ├── invert/crates/
+│   │   └── flint-invert/       # The invert style, the first style family out of the kernel (ADR 0143)
 │   └── engine/             # The kernel's manifest and schemas
 ├── tools/
 │   ├── arch-analyzer/      # syn-based workspace analyzer that emits crate/dependency/metrics JSON
@@ -265,6 +267,13 @@ The `first-person` package's crate (`packages/first-person/crates/flint-first-pe
 - `CharacterController` --- kinematic first-person movement with gravity, jumping, sprint, stepping and ground snap, swept through physics' world; `ACTIONS`, the six action names it reads, and `find_player`, the first `character_controller` by name
 - `player` feature: `player::PACKAGE`, whose subsystem (built for a scene with a player, after physics' builder) writes the kernel's `PlayerView` at the entry, takes the look and the jump press at `Stage::Scripts`, walks at the step's `Control` stage and places the eye at `Stage::View`
 - Depends on `flint-core`, `flint-ecs`, `flint-runtime`, `flint-physics` and, with `player`, `flint-package`: the kernel and the package it requires
+
+### flint-invert
+
+The `invert` package's crate (`packages/invert/crates/flint-invert`, [ADR 0143](https://github.com/chrischaps/Flint/blob/main/docs/adr/0143-the-style-frame-stays-the-kernels-and-the-styles-leave.md), #1915): the first style family to leave the renderer, and the shape the others follow. Book: [Invert](../concepts/invert.md).
+- `STYLE` --- the invert style's descriptor, its pass, and its shader composed from the frame's public prelude and its own `invert.wgsl` (`stylize::kit::Wgsl::compose`), with the chain place it had as a built-in
+- `player` feature: `player::PACKAGE`, which registers the style on the Package API (`Registry::style`) and says what a scene loses when `[packages]` leaves it out
+- Depends on `flint-render` and, with `player`, `flint-package`: the kernel only
 
 ### flint-vehicle
 
