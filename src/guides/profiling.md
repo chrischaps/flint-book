@@ -462,7 +462,33 @@ REGRESSION gpu.passes.ASCII.p50_ms: 0.166 -> 0.218 (+31.5%), past the 10% tolera
 
 At 600 fps that scene's frame is the CPU's, so `frame.p50_ms` didn't move (`within noise`): a GPU change is gated on a GPU metric. A whole-screen Kuwahara in the same place took the frame from 1.25 to 3.18 ms p50 and failed the default gate.
 
-**The noise floor** is the largest of `--noise` (5%), 0.01 ms (or one hitch, for a count), each metric's run-to-run range over the quieter half of a set's runs, and the change of `--control <metric>`, a metric the change can't touch (a pass it doesn't draw): a change under it is said `within noise`. The 5% is measured: two sets of five runs of one binary on that scene read frame p50 1.254 and 1.318 ms, 5.1% apart, while each set's quiet runs agreed to 0.04 ms. A set drifts more than a run does, so take the base and the change in turns (base, change, base) when the difference you're after is small. A run whose pick metric reads 1.5x its set's least was disturbed (another build, a sleep): it is left out of every metric and named in a warning. A worst frame (`max_ms`) is one frame, listed only with `--all`. Each value is the least of its set's runs (the most, for fps), metric by metric, as the method below takes the least of five.
+**The noise floor** is the largest of `--noise` (5%), 0.01 ms (or one hitch, for a count), each metric's run-to-run range over the quieter half of a set's runs, and the change of `--control <metric>`, a metric the change can't touch (a pass it doesn't draw): a change under it is said `within noise`. The 5% is measured: two sets of five runs of one binary on that scene read frame p50 1.254 and 1.318 ms, 5.1% apart, while each set's quiet runs agreed to 0.04 ms. A set drifts more than a run does, so when the difference you're after is small, take the base and the change in turns (below). A run whose pick metric reads 1.5x its set's least was disturbed (another build, a sleep): it is left out of every metric and named in a warning. A worst frame (`max_ms`) is one frame, listed only with `--all`. Each value is the least of its set's runs (the most, for fps), metric by metric, as the method below takes the least of five.
+
+**The base and the change in turns.** `--against <base player>` takes both in one session (#1408): one warm-up run of the base, kept by nobody, then `--runs` pairs, each swapping who goes first (base then change, change then base, ...), so whatever the machine drifts by falls on both alike. It writes two merged reports, `--out` (the `--player`'s) and `--out-base`. Keep the base's player before building the change:
+
+```bash
+cp target/release/flint-player.exe base-player.exe     # on main
+# (make the change, cargo build --release -p flint-player)
+bash scripts/perf-run.sh tests/fixtures/scenes/ascii_entities.scene.toml \
+    --player target/release/flint-player.exe --against base-player.exe \
+    --out new.json --out-base base.json -- --width 1280 --height 720
+python scripts/perf-compare.py base.json new.json
+```
+
+Both reports name their session, and the compare reads the two as pairs: run *i* of each set was taken one after the other, so each pair is an A/B of its own minute. Given three quiet pairs, it lowers `--noise` to 2%, adds half the pairs' spread to the floor, and believes a change only when the pairs' median makes it too. The same binary against a copy of itself, on the RTX 5070 laptop while other builds ran:
+
+```text
+one session in turns (20261201T115523-53447, 5 pairs, each swapping who goes first): the machine's drift is shared, so --noise defaults to 2%, not 5%
+noise floor: the largest of 2% (--noise), 0.01 ms or one hitch, 0.1 MB of memory, each metric's run-to-run range, half the pairs' spread
+  metric             base        new     change        %
+  frame.p50_ms      1.666      1.787     +0.120    +7.2%  within noise *
+  ... and 105 within noise or a single worst frame (--all shows them)
+  frame.p50_ms pair by pair (new/base, in session order): +7.5% -3.6% +1.3% +2.0% +3.9%; median +2.0%, spread 11.1%
+
+ok frame.p50_ms: within noise (0.233, from base runs)
+```
+
+Each set's least read the two copies 7.2% apart, and the pairs' median 2.0%. Over nine sessions in turns on that machine, the sets' least read one binary up to 22% apart and the pairs' median at most 6.9% (under 2% in five), and no metric of 106 was past the floor in any of them. Two sets of five taken minutes apart, the old way, put 12 past it, GPU passes 10 to 20% "slower". The floor there is still the machine's own spread (each set's runs moved 7 to 28%); on a quiet machine, whose runs agree to 0.04 ms, the 2% is what's left.
 
 **GPU memory** (`gpu_memory.*`) is compared too, but it isn't timing: the same scene at the same size holds the same bytes whatever else the machine is doing, so `--noise` and `--control` leave it alone. Its floor is 0.1 MB, the exit line's grain (or the runs' range, for a merged set), and a change past it is listed as `grew` or `shrank`, so a render target or a cache that grew shows though no frame got slower.
 
