@@ -27,6 +27,7 @@ A switch that is the alias of a flag or a quality key (`FLINT_VSYNC` of `--vsync
 | `FLINT_STYLE_SCISSOR` | 1\|on\|true\|yes or 0\|off\|false\|no | on | Per-entity styles scissor their passes to their entities; 0 draws them full-frame, to check the two match byte for byte |
 | `FLINT_STYLE_SHADER_DIR` | a path | the built-in shaders | Read the style shaders from this folder (crates/flint-render/src/stylize) and rebuild on save, without a rebuild of the engine |
 | `FLINT_SHADER_CHECKS` | all\|default | every check but loop bounding | all also keeps loop bounding in the engine's own shaders (it costs ASCII's pass 2.6x GPU) |
+| `FLINT_DXIL_CACHE` | a folder, or 0\|off\|false for none | <OS cache dir>/flint/dxil-cache | Where DX12 keeps the DXIL its linked DXC compiled, so a later launch skips DXC; 0 compiles every shader each launch |
 | `FLINT_GPU_LABELS` | 0\|off\|groups\|1\|on\|draws | draws under a capture tool, else groups | How much of a frame is named for GPU debuggers (RenderDoc, PIX): off, groups (each part of the frame) or draws (a marker per draw too) |
 | `FLINT_GPU_WAIT_TIMEOUT` | a number of at least 0 | no limit | Seconds any wait for the GPU may take before the process panics naming a hung device; 0 is no limit |
 
