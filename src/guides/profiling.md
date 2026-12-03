@@ -332,7 +332,7 @@ One frame's time snaps to whole refreshes under vsync: a frame whose GPU work ta
 … | frame p50 33.4 p90 50.0 p99 50.1 max 50.1 ms (260 frames/10s) | mean 38.40 ms a frame, GPU-bound (guess: unpaced, player 2.48 ms, refresh 16.67 ms) | …
 ```
 
-It is a guess from the CPU side, so it names its inputs. All three must hold:
+It is a guess from the CPU side, so it names its inputs. All three must hold, and where the GPU's timestamps can be read, a fourth: the GPU was busy at least half the frame (#1414: a frame that idles the GPU isn't the GPU's, however the CPU side reads):
 
 - **unpaced**: the web player has no `?fps=` pacer (`fps=native`). A paced frame waits for the pacer, so `?fps=60` or the phone's default `auto` never says GPU-bound.
 - **the player's work**, every phase but the swapchain's `acquire` and `present` waits, is under half the frame. A GPU-bound desktop frame spends its time in `acquire`, waiting for a free image, and that wait isn't counted as work.
@@ -377,7 +377,7 @@ Some GPUs write timestamps that carry no time. On the Pixel 8 Pro (Mali-G715, Ch
 … | worst scripts: … | GPU pass times unavailable on this adapter (5 of 7 scopes read 0 ticks for 60 frames) | 8 draws 90.9K tris
 ```
 
-A trace's `gpu` track then holds one mark of that name instead of the zero spans, and its header a `gpu_pass_times` line; `--exit-after` adds a warning under its `[perf] avg GPU` line, since that total counts only the scopes that read. A real pass is never exactly zero ticks for a whole window: an empty one is about 2 µs, and a browser that rounds timestamps to 100 µs still reads a small pass as a step on some frames, so desktop GPUs and browsers keep their lists. Each window is judged afresh. To cost passes on such a GPU, count GPU-bound frames instead: the perf line's `GPU-bound` mean ([The mean frame](#the-mean-frame-and-when-it-is-the-gpus)), or `tools/phone-perf/submits.mjs` at `?scale=1` (#568).
+A trace's `gpu` track then holds one mark of that name instead of the zero spans, and its header a `gpu_pass_times` line; `--exit-after` adds a warning under its `[perf] avg GPU` line, since that total counts only the scopes that read. A real pass is never exactly zero ticks for a whole window: an empty one is about 2 µs, and a browser that rounds timestamps to 100 µs still reads a small pass as a step on some frames, so desktop GPUs and browsers keep their lists. Each window is judged afresh. To cost passes on such a GPU, count GPU-bound frames instead: the perf line's `GPU-bound` mean ([The mean frame](#the-mean-frame-and-when-it-is-the-gpus)), a `--perf-report`'s `throughput` over a whole run, which the compare reads as `gpu.throughput.mean_ms` ([Comparing two runs](#comparing-two-runs)), or `tools/phone-perf/submits.mjs` at `?scale=1` (#568).
 
 ### From a game
 
@@ -450,6 +450,26 @@ At 600 fps that scene's frame is the CPU's, so `frame.p50_ms` didn't move (`with
 **The noise floor** is the largest of `--noise` (5%), 0.01 ms (or one hitch, for a count), each metric's run-to-run range over the quieter half of a set's runs, and the change of `--control <metric>`, a metric the change can't touch (a pass it doesn't draw): a change under it is said `within noise`. The 5% is measured: two sets of five runs of one binary on that scene read frame p50 1.254 and 1.318 ms, 5.1% apart, while each set's quiet runs agreed to 0.04 ms. A set drifts more than a run does, so take the base and the change in turns (base, change, base) when the difference you're after is small. A run whose pick metric reads 1.5x its set's least was disturbed (another build, a sleep): it is left out of every metric and named in a warning. A worst frame (`max_ms`) is one frame, listed only with `--all`. Each value is the least of its set's runs (the most, for fps), metric by metric, as the method below takes the least of five.
 
 **GPU memory** (`gpu_memory.*`) is compared too, but it isn't timing: the same scene at the same size holds the same bytes whatever else the machine is doing, so `--noise` and `--control` leave it alone. Its floor is 0.1 MB, the exit line's grain (or the runs' range, for a merged set), and a change past it is listed as `grew` or `shrank`, so a render target or a cache that grew shows though no frame got slower.
+
+**The mean frame, as the GPU's** (#1414). A report's `throughput` is the perf line's `mean` part ([The mean frame](#the-mean-frame-and-when-it-is-the-gpus)) over the whole run instead of ten seconds: `mean_ms`, the wall time between frames over every frame after the first 2 s; `steady_ms`, the same without the frames judged hitches (`hitch_frames` of them); and `gpu_bound`, the line's guess made over the run with the run's `cpu.work_ms`, or `null`:
+
+```json
+"throughput": {
+  "mean_ms": 44.73, "frames": 134, "steady_ms": 44.73, "hitch_frames": 0, "held_by_os": false,
+  "gpu_bound": { "guess": "unpaced, player 14.68 ms, no vsync", "work_ms": 14.68, "refresh_ms": null, "gpu_ms": 44.13 }
+}
+```
+
+That run's GPU timestamps read 44.13 ms a frame. Where a report reads GPU-bound, the compare reads its means twice: as `throughput.mean_ms` / `steady_ms`, and as the GPU metrics `gpu.throughput.mean_ms` / `steady_ms`, which a pair has only when both reports read GPU-bound. So a scripted A/B on an adapter whose timestamps read zero still has a GPU number to compare and gate on (`--metric gpu.throughput.mean_ms`). Each header names the guess (`..., GPU-bound (guess: unpaced, player 14.68 ms, no vsync)`), and a pair where only one side read GPU-bound is warned of, since its frames were held by different things. A run whose presents the OS held (a window hidden or behind others under vsync: the exit report's `frames held by the OS` line) has `held_by_os: true` and no flag, since its long frames with little work in them would read GPU-bound to the guess alone. Measured on an RTX 5070 laptop, a debug build, the watercolor fixture at 2560x1440 with `--vsync off`:
+
+| run | mean | steady | player | GPU timestamps | flag |
+|---|---|---|---|---|---|
+| `--repeat-pass Scene:40 --frame-latency 3` | 44.73 | 44.73 | 14.68 | 44.13 | GPU-bound |
+| `--repeat-pass Scene:40` | 45.87 | 45.50 | 30.30 | 45.87 | none (player's, see below) |
+| the plain scene | 18.09 | 17.39 | 16.46 | 6.50 | none (player's) |
+| `pbr_test` under vsync, a busy machine | 38.35 | 23.02 | 18.01 | 0.25 | none (the GPU idled) |
+
+The last run's frames waited in `acquire` (31 hitches `elsewhere`, up to 100 ms): long frames with little work in them, which the CPU side alone took for the GPU's. So where the adapter's timestamps read, a GPU busy under half the frame vetoes the flag, in the perf line and the report alike, and `gpu_bound.gpu_ms` carries the timestamps' mean when they agreed. The second run shows the guess's other limit: the GPU held that frame too (45.9 of 45.9 ms), but at the default frame latency of 2 the driver's back-pressure lands in `submit` (a scope trace of an 80-repeat run put 28 ms a frame there), which falls in the `hud` phase and so counts as the player's work. At `--frame-latency 3` the same wait is `acquire`, a wait, and the frame reads GPU-bound. The guess is a guess: read it beside the GPU times where there are any.
 
 It refuses (exit 2) reports whose adapter, backend, resolution, build profile or pass knobs differ, and a player report against a `--gpu-time-json` file, which time different frames; `--force` compares them anyway. A report from a `--repeat-pass SSAO:4` run is not the game's frame, and kept as somebody's `base.json` it would read as a slow build, so the refusal names the difference (`pass knobs: none against repeating SSAO x4`) and, forced past it, each report's header line ends with its knobs. It reads `--gpu-time-json` files too, so two headless timings compare the same way (the run above read +6.7% for the frame and +48% for ASCII that way, in a debug build). `--json` prints one document. It is not a CI gate: CI has only WARP, and wall-clock numbers there are noise.
 
