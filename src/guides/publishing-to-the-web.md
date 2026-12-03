@@ -18,7 +18,8 @@ The folder it writes plays in any browser with WebGPU (Chrome and Edge 113+, Saf
 dist/web/
   index.html                    the page: gate, doorway, film fallback
   flint-web-<hash>.js, flint-web-<hash>_bg.wasm
-                                the player, the same for every game (11.3 MB, 4.4 MB gzipped)
+                                the player, one for every game here (11.3 MB, 4.4 MB gzipped)
+  player.json                   the packages the player holds, when flint built it
   flint_audio_worklet.wasm      the sound mixer, on the audio thread
   manifest.webmanifest, icons/  for adding the page to a home screen
   scenes/                       First Light, what a page with no game plays
@@ -32,9 +33,9 @@ A folder holding one game plays it at its bare address. A folder holding several
 
 ## The three steps
 
-1. **The player.** Without `--player`, the command builds the web player with [trunk](https://trunkrs.dev) (`trunk build --release --cargo-profile web-release`) from the Flint tree the CLI was built from, into `target/web-player/`. Because the packer and the player come from one tree, they agree on the bundle format. A player and bundle that disagree say so at load (`bundle format N; this build reads format M`) instead of showing a blank page. To skip the build, pass `--player <dir>` with a trunk build you already have, or use `--engine <dir>` to build from a different Flint checkout.
-2. **The bundle.** `flint bundle` packs the game into `games/<id>/`. It follows the game's `bundle.toml` rules and checks the bundle before it writes anything, with the checks [`flint check`](../cli-reference/overview.md#the-check-command) runs on the disk, here run over the packed files: every scene must load from the bundle with its archetypes known, every asset and file a scene, prefab, script, particle effect, glyph set or user style names must be packed, and the user styles and looks must load. Anything else stops the export, and the error lists each problem with its file, its entity and the paths tried. Run `flint check` first: it finds the same holes without packing, and it also reports what a bundle lets through because the game still plays (a field of the wrong type, a constraint).
-3. **The listing.** This game's entry goes into `games.json`. It replaces any entry with the same id and keeps every other game, so several exports into one `--out` folder make one site:
+1. **The bundle.** `flint bundle` packs the game into `games/<id>/`. It follows the game's `bundle.toml` rules and checks the bundle before it writes anything, with the checks [`flint check`](../cli-reference/overview.md#the-check-command) runs on the disk, here run over the packed files: every scene must load from the bundle with its archetypes known, every asset and file a scene, prefab, script, particle effect, glyph set or user style names must be packed, and the user styles and looks must load. Anything else stops the export, and the error lists each problem with its file, its entity and the paths tried. Run `flint check` first: it finds the same holes without packing, and it also reports what a bundle lets through because the game still plays (a field of the wrong type, a constraint).
+2. **The player.** A folder has one player, so it must play every game the folder lists. Without `--player`, the command builds one with [trunk](https://trunkrs.dev), the plan [`flint build --web`](../cli-reference/overview.md#the-build-command) makes: `trunk build --release --cargo-profile web-release`, with only the packages the games' [`[packages]`](building-a-game-project.md#packages-a-game-uses) lists let in. That is the union of their lists, or every package when one of them has no list. It builds from the Flint tree the CLI was built from, into `target/web-player/` (every package) or `target/web-player-<key>/`. Because the packer and the player come from one tree, they agree on the bundle format. A player and bundle that disagree say so at load (`bundle format N; this build reads format M`) instead of showing a blank page. To skip the build, pass `--player <dir>` with a trunk build you already have, or use `--engine <dir>` to build from a different Flint checkout. Either way the player is held to every game's list: its `player.json` says which packages it lacks (a player with none, such as a plain `trunk build`, has every package), and a player that lacks one a game needs is refused, naming the game, before anything is written.
+3. **The listing.** This game's entry goes into `games.json`. It carries `packages`, what the game's list lets in, so a later export into the folder knows what this game needs (an entry without it needs every package). It replaces any entry with the same id and keeps every other game, so several exports into one `--out` folder make one site:
 
 ```bash
 flint export web ../Float     --out site --player play-dist
@@ -98,7 +99,7 @@ A project-root `bundle.toml` still applies: its `exclude` keeps a file out even 
 |---|---|---|
 | `<game>` | `.` | the game's root folder |
 | `--out <dir>` | `<game>/dist/web` | the folder to write |
-| `--player <dir>` | build one | a trunk build of `crates/flint-player` to copy |
+| `--player <dir>` | build one for the folder's games | a trunk build of `crates/flint-player` to copy |
 | `--engine <dir>` | the CLI's own tree | the Flint checkout trunk builds the player from |
 | `--name <id>` | `bundle.toml`'s, else `flint.toml`'s `id`, else the folder's | lowercase letters, digits, `-` and `_` |
 | `--scene <file>` | `bundle.toml`'s, else `flint.toml`'s `scene` | the start scene |
