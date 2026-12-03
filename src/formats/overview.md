@@ -216,9 +216,10 @@ duration = 0.8
 interpolation = "Linear"           # "Step", "Linear", or "CubicSpline"
 
 [tracks.target]
-type = "Rotation"                  # "Position", "Rotation", "Scale", or "CustomFloat"
-# component = "material"           # Required for CustomFloat
-# field = "emissive_strength"      # Required for CustomFloat
+type = "Rotation"                  # "Position", "Rotation", "Scale", "CustomFloat" or "Field"
+# component = "material"           # Required for CustomFloat and Field
+# field = "emissive_strength"      # Required for CustomFloat and Field
+# kind = "float"                   # Required for Field: float, vec2, vec3, vec4, int, bool or string
 
 [[tracks.keyframes]]
 time = 0.0
@@ -235,7 +236,9 @@ time = 0.0
 event_name = "door_start"
 ```
 
-`CubicSpline` tracks read `in_tangent` / `out_tangent` on each keyframe; the glTF importer fills them from `CUBICSPLINE` samplers.
+`CubicSpline` tracks read `in_tangent` / `out_tangent` on each keyframe (a key without them is flat there); the glTF importer fills them from `CUBICSPLINE` samplers.
+
+A `Field` track writes its field in the type `kind` names, and each key's `value` must be one (a number, an array of 2, 3 or 4 numbers, an integer, `true`/`false` or a string), or the clip fails to load, naming the key. `float` and the vectors blend between keys; `int`, `bool` and `string` step whatever the `interpolation`: `kind = "int"` on `sprite.layer` is a draw-order track, `kind = "string"` on `sprite.texture` an attachment swap. `CustomFloat` keys may be numbers or `[v, 0, 0]`. See [Animation](../concepts/animation.md#track-targets).
 
 ## Animation Sequences (`animations/*.sequence.toml`)
 
