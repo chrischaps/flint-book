@@ -126,7 +126,7 @@ living     feature   0.1.0  Props that hold and glide, and the wooze field
 
 `engine` is the engine API range a package builds against, `requires` the packages that come with it, and `features` the Cargo features of `flint-player` and `flint-cli` that build it. The folder read is the project's engine: `engine/packages` in a game that carries the engine as a subtree, `packages/` in an engine checkout, else the tree this `flint` was built from.
 
-Under `--json` it is one document: `dir`, `valid`, `packages` (each with `name`, `tier`, `version`, `summary`, `engine`, `api`, `requires`, `features`, `file`, and the lists `crates`, `components`, `archetypes`, `scene_tables`, `script_modules`, `commands`, `flags`, `specs` under the manifest's own keys) and `problems`. A manifest with a mistake is left out of the list and named among the problems as a `bad-package` diagnostic with its file and key, and the command exits 1:
+Under `--json` it is one document: `dir`, `valid`, `packages` (each with `name`, `tier`, `version`, `summary`, `engine`, `api`, `requires`, `features`, `file`, and the lists `crates`, `components`, `archetypes`, `scene_tables`, `script_modules`, `commands`, `flags`, `specs`, `fields`, `model_parts`, `script_functions` under the manifest's own keys) and `problems`. A manifest with a mistake is left out of the list and named among the problems as a `bad-package` diagnostic with its file and key, and the command exits 1:
 
 ```text
 living/package.toml: error[bad-package] field 'package.tier': `feture` is no tier (the tiers are kernel, standard, feature, game) (did you mean `feature`?)
@@ -155,6 +155,13 @@ crates = ["flint-living", "flint-wooze"]
 components = ["living_prop", "shallow_wooze"]
 scene_tables = ["living", "wooze"]
 script_modules = ["living", "wooze", "debug"]
+# Every function those modules declare: a flint built without the package
+# names a script's call of one as the package's, with `flint build` as the fix
+script_functions = [
+    "clear_living", "commit_living", "compare_living", "flip_living", "freeze_living",
+    "load_living_preset", "remove_wooze_zone", "save_living_preset", "set_wooze", "set_wooze_zone",
+    "split_living", "step_living", "stop_comparing_living", "tune_living", "wooze_at", "wooze_beat"
+]
 commands = []              # paths below `flint`: "music chart", "asset generate"
 flags = ["render --sweep wooze.*", "render --sweep living.*"]
                            # its flags on a command it doesn't own: "render --ai-refine",

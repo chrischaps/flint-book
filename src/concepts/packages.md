@@ -187,4 +187,4 @@ The renderer's features are packages too: particles' and the terrain's draws, GP
 | `flint package used` | The packages the project's files use, by file and item (a skinned model names `rig`); `--write` lists them in `flint.toml` |
 | `flint build` | Builds the project's `flint-player` and `flint` with the listed packages; `--dry-run` prints the plan ([The `build` Command](../cli-reference/overview.md#the-build-command)) |
 | `flint script api` | The script functions the game has; in a project it ends naming the modules its list leaves out |
-| `flint check` | `unlisted-package` for a use of a left-out package, `unbuilt-package` for a binary that lacks a listed one, `bad-manifest` for a line that names no package |
+| `flint check` | `unlisted-package` for a use of a left-out package, `unbuilt-package` for a binary that lacks a listed one (and at each script call of its functions), `bad-manifest` for a line that names no package |

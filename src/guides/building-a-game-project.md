@@ -359,6 +359,18 @@ flint.toml: 1 error
       hint: run `flint build` in the project: it builds a flint, a flint-player and the game's own binary with the packages flint.toml lists (`flint build --dry-run` shows the cargo commands)
 ```
 
+A script that calls a function of the missing package hears it at the call too, as the package's rather than as a function nobody has: the manifest's `[provides] script_functions` lists every function its script modules declare, which is how a `flint` built without the package knows the name (`flint init --package` writes the list; add each function you declare to it).
+
+```text
+scripts/toy_probe.rhai: 2 errors
+  error[unbuilt-package] 2:13: `toy_spinners` is a script function of the `toy` package, which this flint was built without
+      hint: run `flint build` in the project: it builds a flint, a flint-player and the game's own binary with the packages flint.toml lists (`flint build --dry-run` shows the cargo commands)
+  error[unknown-function] 3:13: no script function `toy_spinnerz`
+      hint: `flint script api --filter <text>` lists the API; a game's own function passes with `--allow <name>` or `--api <listing.json>`
+```
+
+A name no package has, like the typo on line 3, is still `unknown-function`.
+
 When the package's folder is in the engine's `packages/` but `scripts/package-sync.py` hasn't run since it was added, `flint build` can't build it either, so the hint names the script first ([A package is a folder](../concepts/packages.md#a-package-is-a-folder)):
 
 ```text
