@@ -355,19 +355,34 @@ In the browser the page also counted 258 to 261 submissions between two reads 10
 A renderer that makes a buffer or a bind group for each entity every frame gets slow on the CPU long before the GPU is busy: removing such allocations took a 270-entity scene from about 17 ms to 4. The renderer counts every GPU object it creates and every byte it uploads (`flint_render::gpu_counts`), so a steady frame can be checked to create nothing. Two parts of the perf line say it, natively and in the browser:
 
 ```text
-… | gpu/frame create 0.0 (buffer 0.0 bindgroup 0.0 texture 0.0 pipeline 0.0) in 0 frames write 17.0 (27.4 KB) | gpu mem textures 102.1 MB (scene 8.2 style 8.5 shadow 64.0 model 21.3 glyph 0.0) meshes 6.3 MB device 9.2/114.6 MB | …
+… | gpu/frame create 0.0 (buffer 0.0 bindgroup 0.0 texture 0.0 pipeline 0.0) in 0 frames write 17.0 (27.4 KB) | gpu mem textures 141.7 MB (scene 14.6 style 25.7 shadow 80.0 model 21.3 glyph 0.0) buffers 8.7 MB (geometry 8.3 storage 0.1 uniform 0.3 staging 0.0 other 0.0) meshes 6.3 MB device 9.3/158.3 MB | …
 ```
 
-`gpu/frame` is the window's mean a frame: objects created (buffers, bind groups, textures, and pipelines with shader modules), how many frames of the window created any, and the buffer and texture writes with their bytes. Writes are expected every frame (uniforms, bones); objects are not. `gpu mem` is the texture memory the renderer knows it holds, by class: the frame's own targets (HDR, SSAO, bloom, MSAA, render scale, the water's grab), the style chain's, the shadow maps, model and material textures and glyph atlases, then mesh buffers. `device` is the device's own live buffer and texture memory, as wgpu tracks it on Vulkan and DX12 (it includes egui's and the player's targets, and drivers pad); the web has no such total, so the part ends at `meshes`. In the browser the same line also carries the page's `webgpu/frame` part, which wraps WebGPU's calls in JavaScript: two counts of the same frames, which should agree.
+`gpu/frame` is the window's mean a frame: objects created (buffers, bind groups, textures, and pipelines with shader modules), how many frames of the window created any, and the buffer and texture writes with their bytes. Writes are expected every frame (uniforms, bones); objects are not. `gpu mem` is the texture memory the renderer knows it holds, by class: the frame's own targets (HDR, SSAO, bloom, MSAA, render scale, the water's grab), the style chain's, the shadow maps, model and material textures and glyph atlases.
 
-F2's overlay shows the same under the draw counts, for the frame just ended (the overlay draws before its own frame is submitted): `Alloc/frame: 0` in grey on a steady frame and in amber with what was made (`Alloc/frame: 5 (3 buffers, 2 bind groups)`, a box spawned by a script) on one that created anything, a dim `last 1.2s ago:` row with what it made for ten seconds after, the frame's writes, and `GPU memory` by class with the device's totals. `--exit-after`'s report adds two lines:
+Then come the buffers, by class: every buffer flint-render and its packages hold (#1403). The classes are vertex and index data (`geometry`, the grass's instances among it), `storage`, `uniform`, `staging` (read-backs) and `other` (indirect arguments, query resolves). A buffer counts from when it is made until it is dropped, so they add up the same in the browser. `meshes` is the models' vertex, index and bone buffers, and is part of `geometry`.
+
+`device` is the device's own live buffer and texture memory, as wgpu tracks it on Vulkan and DX12. It includes the player's targets and egui's, and drivers pad. Its buffers also hold wgpu's own: a 512 KB zero buffer, plus 2 MB of indirect-draw validation for each frame in flight once a draw is indirect, as grass's is. So on a grass scene `device` reads about 4.5 MB over `buffers` (9.1 against 13.7 MB at two frames in flight), and on the scene above, 0.6 MB over. The web has no device total, so its part ends at `meshes`, and the panel says the buffers are flint-render's own.
+
+In the browser the same line also carries the page's `webgpu/frame` part, which wraps WebGPU's calls in JavaScript: two counts of the same frames, which should agree.
+
+F2's overlay shows the same under the draw counts, for the frame just ended (the overlay draws before its own frame is submitted):
+
+- `Alloc/frame: 0` in grey on a steady frame, and in amber with what was made on a frame that created anything (`Alloc/frame: 5 (3 buffers, 2 bind groups)`, a box spawned by a script).
+- A dim `last 1.2s ago:` row with what it made, for ten seconds after.
+- The frame's writes.
+- `GPU memory` by class.
+- `Buffers:` by class.
+- The device's totals with how much of its buffers isn't flint-render's (`4.6 MB of its buffers not flint-render's`). On the web that row is `flint-render's own; no device total`.
+
+`--exit-after`'s report adds two lines:
 
 ```text
 [perf] GPU objects a frame: 0.00 (0.00 buffers, 0.00 bind groups, 0.00 textures, 0.00 pipelines), in 0 of 600 frames; 17.0 writes (27.4 KB)
-[perf] GPU memory at exit: textures 102.1 MB (scene 8.2 style 8.5 shadow 64.0 model 21.3 glyph 0.0) meshes 6.3 MB device 9.2/114.6 MB
+[perf] GPU memory at exit: textures 141.7 MB (scene 14.6 style 25.7 shadow 80.0 model 21.3 glyph 0.0) buffers 8.7 MB (geometry 8.3 storage 0.1 uniform 0.3 staging 0.0 other 0.0) meshes 6.3 MB device 9.3/158.3 MB
 ```
 
-A frame that creates objects also leaves a `gpu objects` frame note (`2 buffers, 1 bind group`), so a hitch's line names it beside its cause (`render +60.0 ms (also: gpu objects)`). A count is evidence, not a measured time, so it never takes the blame by itself. A host reads the frame's count with `SceneRenderer::frame_gpu_calls()` and the memory with `SceneRenderer::gpu_memory()`; `RenderStats` carries both as `gpu_calls` and `gpu_memory`.
+A frame that creates objects also leaves a `gpu objects` frame note (`2 buffers, 1 bind group`), so a hitch's line names it beside its cause (`render +60.0 ms (also: gpu objects)`). A count is evidence, not a measured time, so it never takes the blame by itself. A host reads the frame's count with `SceneRenderer::frame_gpu_calls()` and the memory with `SceneRenderer::gpu_memory()`; `RenderStats` carries both as `gpu_calls` and `gpu_memory`. The buffers are the process's live totals, `flint_render::gpu_counts::live_buffers()`. Every counted `create_buffer_*` returns a `CountedBuffer`, which takes its size off the total when it drops. Rust that keeps one keeps the `CountedBuffer`, in an `Arc` to share it: a `.clone()` is the plain `wgpu::Buffer`, which isn't counted.
 
 #### When the adapter's timestamps read zero
 
