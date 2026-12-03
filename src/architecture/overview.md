@@ -64,6 +64,8 @@ flint/
 │   │   └── flint-particles/    # Particles: emitters and effects on a fixed seeded step, and the package's player, panel and editor parts
 │   ├── invert/crates/
 │   │   └── flint-invert/       # The invert style, the first style family out of the kernel (ADR 0143)
+│   ├── palette-style/crates/
+│   │   └── flint-palette-style/ # The palette style, the frame in a palette's colours, over the kernel's palettes
 │   └── engine/             # The kernel's manifest and schemas
 ├── tools/
 │   ├── arch-analyzer/      # syn-based workspace analyzer that emits crate/dependency/metrics JSON
@@ -272,6 +274,13 @@ The `first-person` package's crate (`packages/first-person/crates/flint-first-pe
 
 The `invert` package's crate (`packages/invert/crates/flint-invert`, [ADR 0143](https://github.com/chrischaps/Flint/blob/main/docs/adr/0143-the-style-frame-stays-the-kernels-and-the-styles-leave.md), #1915): the first style family to leave the renderer, and the shape the others follow. Book: [Invert](../concepts/invert.md).
 - `STYLE` --- the invert style's descriptor, its pass, and its shader composed from the frame's public prelude and its own `invert.wgsl` (`stylize::kit::Wgsl::compose`), with the chain place it had as a built-in
+- `player` feature: `player::PACKAGE`, which registers the style on the Package API (`Registry::style`) and says what a scene loses when `[packages]` leaves it out
+- Depends on `flint-render` and, with `player`, `flint-package`: the kernel only
+
+### flint-palette-style
+
+The `palette-style` package's crate (`packages/palette-style/crates/flint-palette-style`, [ADR 0143](https://github.com/chrischaps/Flint/blob/main/docs/adr/0143-the-style-frame-stays-the-kernels-and-the-styles-leave.md), #1916): the second style family out of the renderer, and the first that reads the kernel's palettes. The package is `palette-style` because the kernel keeps palettes; the style is still `palette`. Book: [Stylize Passes, Palette](../concepts/stylize-passes.md#palette).
+- `STYLE` --- the palette style's descriptor and pass, its shader composed from the frame's public prelude, its own `quantize.wgsl` and the frame's matcher (`stylize::prelude::PALETTE`), with the chain place it had as a built-in
 - `player` feature: `player::PACKAGE`, which registers the style on the Package API (`Registry::style`) and says what a scene loses when `[packages]` leaves it out
 - Depends on `flint-render` and, with `player`, `flint-package`: the kernel only
 
