@@ -37,6 +37,44 @@ draws it under the caps (`effective_post_process_config()`). A scene load
 replaces the look and keeps the caps, so a tier holds from track to track,
 and lifting a cap brings the scene's effect back.
 
+## A package's own keys
+
+A package that draws (its render feature) can put its own levers in the
+same list. A feature marks a knob of its F4 section as a quality setting,
+and the knob answers as `<feature>.<key>` beside the keys above: on the
+command line, on the page, in a dev profile, and to `set_quality` and
+`get_quality()`. A tier then reaches a feature's cost the way it reaches the
+shadow pass's. A setting is a switch, a whole number or a number, clamped to
+the knob's own range; a colour is never one.
+
+```bash
+flint render scenes/meadow.scene.toml --quality "<feature>.<key>=0.5,ssao=0"
+```
+
+Which feature keys there are depends on the packages a build has, so they
+are known only once the renderer exists. `get_quality()` lists them after
+the engine's keys, by name. A dotted key no feature here has is refused,
+and the message lists the keys there are:
+
+```text
+Error: --quality: unknown feature quality key `nope.x` (feature keys: swatch.shown)
+```
+
+A dev profile's `[quality]` writes a feature key as TOML writes a dotted
+key, or as the feature's own table:
+
+```toml
+[quality]
+shadow_cascades = 2
+"<feature>.<key>" = 0.5
+
+[quality.<feature>]
+<key> = 0.5
+```
+
+A knob turned by hand in F4 stays where it was put: settings applied again
+unchanged leave it alone, and only a new value for its key moves it.
+
 ## From a script
 
 ```rhai
@@ -56,6 +94,8 @@ set_quality("msaa", 4);
 let q = get_quality();
 log("scale " + q.render_scale + ", " + q.shadow_cascades + " cascades");
 let samples = get_quality("msaa");     // () for a key that doesn't exist
+// A package's key is quoted: it has a dot in it
+// set_quality(#{ "<feature>.<key>": 0.5 });
 
 // What the GPU is, to pick a starting tier
 let gpu = gpu_info();
@@ -99,7 +139,8 @@ flint render scenes/track.scene.toml --output low.png \
   and the four keys' environment aliases, `FLINT_SHADOWS`, `FLINT_SHADOW_RES`,
   `FLINT_LOD_SCALE` and `FLINT_DRAW_DISTANCE_SCALE`, which are read only for
   a key `--quality` doesn't give. A key it doesn't know stops the player at
-  start rather than run with the setting dropped.
+  start rather than run with the setting dropped. A feature key is judged
+  once the renderer is made, and one it doesn't know is a warning.
 - **flint render**: `--quality` is applied after every other flag, so a
   headless snapshot can render a tier.
 - **The web player**: `?quality=shadow_cascades=1,ssao=0`, over `?msaa=` and
