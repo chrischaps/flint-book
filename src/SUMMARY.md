@@ -49,6 +49,7 @@
 - [Vehicles](concepts/vehicles.md)
 - [Scripting](concepts/scripting.md)
 - [2D Sprites](concepts/sprites-2d.md)
+- [2D Skeletal Animation](concepts/skeletal-2d.md)
 - [Touch Input](concepts/touch-input.md)
 - [On-Screen Touch Controls](concepts/touch-controls.md)
 - [Cursor Capture and Input Gates](concepts/input-gates.md)

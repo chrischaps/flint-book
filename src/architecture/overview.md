@@ -36,6 +36,8 @@ flint/
 │   │   └── flint-flipbook/     # Sprite-sheet clips (.sprite.toml) as a clip kind on animation's clock
 │   ├── rig/crates/
 │   │   └── flint-rig/          # Skeletons, node clips, blending, two-bone IK and bone probes as clip kinds; the model previewer
+│   ├── rig-2d/crates/
+│   │   └── flint-rig-2d/       # 2D rigs on the rig's skeleton: cutout clips (.cutout.toml) as a clip kind, sprite_mesh deform
 │   ├── ai/crates/
 │   │   ├── flint-asset-gen/    # AI asset generation: providers, style guides, batch resolution
 │   │   ├── flint-procgen-ai/   # AI-assisted procgen: ProcGenAgent trait, spec creation/refinement
@@ -382,6 +384,14 @@ The `rig` package's crate (`packages/rig/crates/flint-rig`, ADR 0139, #1621): wh
 - **Two-bone IK and bone probes** --- `IkPass` (ADR 0070) and `publish_bone_probes`, the skeletal kind's pose
 - `SkeletalKind`, `NodeKind` and `Rig`, the rig's calls on an `AnimationSystem`
 - `player` feature: both kinds on animation's `ClipKinds` point, a spawned model's skeleton, the still's IK (`StillPose`); `cli` feature: the model previewer, `flint edit <model>.glb`, through the viewer's `ModelEditors` point
+
+### flint-rig-2d
+
+The `rig-2d` package's crate (`packages/rig-2d/crates/flint-rig-2d`, ADR 0139 section 13, #1625): 2D skeletal animation on the rig package's skeleton of `bone` entities.
+- **Cutout clips** --- `.cutout.toml` bone tracks (rotate in degrees about Z, translate, scale, all from the setup pose) and events, folded into the rig's `SkeletalClip`s, so crossfades and layers blend a cutout joint by joint
+- `CutoutKind` --- a clip kind at slot 15 on animation's clock: one skeleton a `cutout` root, its composed pose written onto the bones, its base clip's passed events to `on_animation_event`
+- **Mesh deform** --- `sprite_mesh`: a sprite on a grid, each vertex weighted to two bones at most with a smoothstep across each joint, skinned on the GPU with the core's `skin_transform`
+- `player` feature: the kind on animation's `ClipKinds` point, and the deform draw (`DeformDraw`) on the sprite package's 2D-draw point, sorted among the sprites by `layer`
 
 ### flint-flipbook
 
