@@ -129,9 +129,11 @@ flint render flint-examples/comic_panels.scene.toml --scripts --time 1,3.5,6.5,9
 - **Motion on twos is the frame's.** The poses held by `[post_process]
   motion_hold` follow the scene's own setting, so a panel's look can't hold
   poses the frame doesn't (its post time does follow the panel).
-- **ASCII's `temporal = "reproject"`** remembers one last camera for the whole
-  renderer, so with two panels it reprojects from the other panel's camera.
-  Plain per-cell history is per panel.
+- **A style's history is the panel's own** (#1913). Each panel counts its own
+  frames and keeps its own copy of what a style remembers: ASCII's cells and
+  edges, the last camera `temporal = "reproject"` reads from, a user style's
+  `history` targets. So a panel's frames are the frames its camera draws
+  alone. `reset_style_history()` resets every panel at once.
 - **One submission a panel.** Each panel's uniforms have to land before the
   next panel writes its own, so N panels are N GPU submissions. A scene without
   `[panels]` is still one.
