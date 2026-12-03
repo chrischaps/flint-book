@@ -309,9 +309,22 @@ When a listed game package has Rust (`[rust] player` or `cli` in its manifest), 
 
 ```text
 launcher  flint-launch-lantern (engine/launch/lantern, written by this build): flint-player and flint with engine, debug-hud, procgen, toy
+          toy-package (toy's): player, cli
 
 cargo build -p flint-launch-lantern --bin flint-player --bin flint
 ```
+
+The line under `launcher` is each of the package's crates, with the features the launcher turns on in it. A game package's manifest can have the two tables an engine package's has ([Packages](../concepts/packages.md)), and the launcher reads them itself:
+
+```toml
+[rust.devices]
+sound = ["toy-package/device"]     # on unless the build leaves out sound
+
+[with.debug-hud]
+features = ["toy-package/debug-hud"]   # on unless flint.toml says debug-hud = false
+```
+
+A `[rust.devices]` line is on when the build has that device, so `flint build --without sound` builds the crate without `device`. A `[with.<other>]` line is on when the build has `<other>`: a standard package unless `[packages]` sets it to `false`, a feature package only when `[packages]` lists it, and any package when there is no `[packages]` table. Both name `crate/feature`, and the crate must be one of the package's `[provides] crates`. A crate that only such a line names joins the launcher while the line is on. `flint build --dry-run` shows the result before anything is built (`launcher.crates` in its JSON).
 
 The binaries land where the stock ones do. The stock `flint` and `flint-player` can't run the package's code, so with it listed they stop with the `unbuilt-package` error below. Nor can the web player, which is the engine's own page: `flint export web` of a game whose list lets in a game package with `[rust] player` stops before writing anything, naming the package. To take a package out, delete its folder and its `[packages]` line: the next `flint build` removes the launcher it wrote and builds the stock pair again.
 
