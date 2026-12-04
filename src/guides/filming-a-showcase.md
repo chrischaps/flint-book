@@ -191,6 +191,13 @@ flint play flint-examples/film/02_type.scene.toml \
   same take would differ between a 100% and a 125% display. With
   `--scale` the canvas stays the list's: a 4K take and a 1080p preview frame
   the same.
+- A take that should open mid-scene (a flock already in flight, a sky
+  already full) needs no lead-in: `args = ["--prewarm", "14"]` on the shot
+  or take, or `prewarm = 14` in the scene's `[scene]`, runs the game 14 s
+  before frame 1. `seconds`, the frame count and an input script's times
+  still count from frame 1, and the take's frames are the frames a cold
+  take draws from 14 s on, byte for byte ([Warming a moving
+  emitter](../concepts/particles.md#warming-a-moving-emitter)).
 - `--no-activate` opens each take's window without taking the keyboard. A
   capture hears only its script, never the real mouse or keys.
 - A shot's `input` is an input script, the timed keys, pad and pointer of

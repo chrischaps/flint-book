@@ -97,12 +97,9 @@ jobs:
         run: python3 scripts/docs-check.py --flint target/debug/flint
 
       # The scene tables the schemas page lists, against the engine's (the
-      # one test in the file that reads the book). Red on Flint's main since
-      # before the move: `[field]` is a table the page doesn't name (Flint
-      # #1574). It reports without failing the run until that is fixed; then
-      # delete `continue-on-error`.
+      # one test in the file that reads the book): a new table needs its name
+      # in the page's sentence (Flint #1574 added `[field]`)
       - name: scene tables
-        continue-on-error: true
         working-directory: flint
         run: cargo test -p flint-schema --test scene_tables -- --exact schemas_components_holds_only_components
 

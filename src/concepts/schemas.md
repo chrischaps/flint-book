@@ -115,7 +115,7 @@ A component schema with a name and **no fields** is open: the component is known
 
 ## Scene-level tables
 
-A scene file has tables that belong to no entity: `[camera]`, `[environment]`, `[post_process]`, `[living]`, `[wooze]`, `[panels]`. Each is declared the way a component is, as a `[table.<name>]` in a file under the schema directory's `scene/`, and takes the same fields, types and constraints:
+A scene file has tables that belong to no entity: `[camera]`, `[environment]`, `[post_process]`, `[living]`, `[wooze]`, `[panels]`, `[physics]`, `[field]`. Each is declared the way a component is, as a `[table.<name>]` in a file under the schema directory's `scene/`, and takes the same fields, types and constraints:
 
 ```toml
 # schemas/scene/camera.toml
@@ -127,6 +127,8 @@ projection = { type = "enum", values = ["perspective", "orthographic"], default 
 position = { type = "vec3", description = "Where the camera is, [x, y, z]" }
 fov = { type = "f32", description = "Field of view in degrees (perspective only)" }
 ```
+
+`[table.field]` alone declares no fields: each field under it is a table whose name the scene chooses (`[field.weather]`), so its schema is open, and `flint check` holds a field's keys and zones to their rules as `bad-field` instead ([Fields a Scene Declares](scripting.md#fields-a-scene-declares)).
 
 `flint schema --list` names them under **Scene tables**, and `flint schema post_process` prints one. A `[[wooze.zone]]` entry is the `zone` field of `[table.wooze]`: an array of tables with fields of their own.
 

@@ -710,9 +710,11 @@ adapter, no window) also exits 1 now, from `flint play` too.
 | `--screenshot-every <secs>` | Keep capturing every N seconds after `--screenshot-at` until exit; files are numbered `hud_0001.png`, `hud_0002.png`, ... next to `--screenshot` |
 | `--exit-after <secs>` | Exit once game time reaches this value, printing the average frame time and the average draw calls, entity draws, culled draws and triangles per frame (both skip the first 2 s) |
 | `--frame-step <secs>` | Advance the clock exactly this much per frame, whatever the wall time. With `--screenshot-every` the same build on the same machine writes byte-identical frames run after run (grass included since #341). egui's clock steps with it, so a menu opening animates the same on every run. It seeds scripts' `random()` too (below) |
+| `--prewarm <secs>` | Open the first scene already this many game seconds in, over its `[scene] prewarm` (`0` turns that off; at most 120): scripts, physics and particles run them, silently, before the first frame, at `--frame-step`'s step (else 1/60 s), so a stepped take that prewarms N s draws, frame for frame, what the same take draws N s in. `--exit-after`, `--screenshot-at`, `--screenshot-every`, `--capture-frame-at` and an input script count from the first frame. The web page takes `?prewarm=` ([Warming a moving emitter](../concepts/particles.md#warming-a-moving-emitter)) |
 | `--seed <n>` | Seed scripts' `random()` and `random_range()`: one sequence, shared by every script in the order they run, the same every run. `--frame-step` seeds it on its own with the seed `flint render --scripts` uses, so a stepped player run and a scripted render draw the same numbers; `--seed` names another. Without either the sequence starts from the clock, once, so runs differ but no two draws repeat (#580). A script can reseed it itself with `seed_random(n)`. The web page takes `?seed=` |
 | `--pixels-per-point <f32>` | Draw point-sized things (ASCII cells, egui panels, the HUD) at this scale instead of the window's, so a capture is the same on any display. `2` at 3840x2160 lays the frame out as 1920x1080 points |
 | `--look <name\|path>` | Play every scene under a look, merged over its `[post_process]` (and over the look the scene names) as `flint render --look` merges it: a built-in (`flint render --look help` lists them) or a `styles/<name>.look.toml` |
+| `--debug-mode <name>` | A debug view from the first frame, as `flint render --debug-mode` takes it: a shading mode (`wireframe`, `normals`, `depth`, ...) or a package's view, `physics` drawing [every collider, joint and contact](../concepts/physics-and-runtime.md#seeing-the-colliders), which the F3 Physics panel turns off and on. The web page takes `?debug_mode=` |
 | `--input-script <file>` | Play timed keys, typed text, axes, gamepad buttons, the wheel and the mouse, one event per line (below). Scripted keys reach egui and the debug keys too, so `2.0 tap F2` opens the stats overlay |
 | `--stats` | Open the F2 rendering stats overlay from the first frame. F2 still closes it |
 | `--perf` | Print a perf line every 10 s: frame p50/p99/max, each phase's CPU time (mean/max), each pass's GPU time where the adapter can time, draws and triangles. The same line the web page's `?perf=1` copies, so a desktop and a browser can be set side by side |
@@ -746,6 +748,8 @@ An input script plays its events at set game times. `#` starts a comment:
 2.5   up      KeyW
 3.0   tap     KeyF 0.4           # down now, up 0.4 s later (default 0.06)
 3.0   axis    LeftStickX -0.35   # stick value on the script pad
+3.2   stick   LeftStick 0.4 0.7  # both of a stick's axes at once (#1820)
+3.5   stick   LeftStick -0.7 0 2 # gliding there over 2 s: a sweep
 4.0   press   South              # gamepad button down
 4.2   release South
 4.5   pull    RightTrigger2 0.6  # a trigger pulled part-way (0 lets go)
@@ -962,6 +966,7 @@ Built-in panels:
 | Ocean Debug | `ocean` | Wave spectrum, colors, foam, contact foam, cel band edges, clarity/turbidity, grid, CPU/GPU parity probe |
 | Camera | `camera_tuning` | Vertical FOV |
 | Grass Debug | `grass` | Density, height, wind, LOD distances |
+| Physics | `rigidbody` or `collider` | Bodies by type, awake and asleep, colliders, joints, contacts, the step's time and the gravity; the switch for the physics view (`--debug-mode physics`) |
 | (its schema's title) | any component whose schema puts a field on a panel (`panel = "status"`, `"tune"`, `"trigger"`) | A status line, trigger buttons and tune fields, from the schema alone ([A Panel From a Schema](../guides/debug-panels.md#a-panel-from-a-schema)) |
 | Rendering & Effects | (always, when a renderer is active) | Post chain, SSAO, depth of field, fog, bloom, grade/grain/FXAA, Kuwahara, contour, shading boil, tear, dither/volumetric, shadows and resolution, lighting levers, camera FOV, debug shading mode. Owned by **F4**, not F3 |
 | Music Guide | `music_session` | Upcoming pulse/press/flick windows with countdown, per-channel targets beside the live stick and trigger state (`` ` ``) |
@@ -1028,12 +1033,14 @@ flint playtest scenes/level1.scene.toml --timeout 30 --strict --dump player --js
 flint playtest scenes/level1.scene.toml --test-script playtests/coins.rhai --timeout 30
 flint playtest scenes/level1.scene.toml --render --screenshot shots/t2.png --screenshot-at 2
 flint playtest scenes/menu.scene.toml --save-from saves/v1_halfway.toml --json
+flint playtest scenes/show.scene.toml --render --expression-timeline shots/06.timeline.json --screenshot shots/06.png --screenshot-at 9
 ```
 
 | Flag | Description |
 |------|-------------|
 | `--input-script <file>` | Keys, pads and the pointer, and `expect` / `wait` lines that check the game |
 | `--test-script <file>` | A Rhai file of the playtest's own checks, attached to an entity the run spawns in every scene (`playtest`; repeatable, `playtest_2` ...): the whole script API and `test_*`, with nothing added to the scene |
+| `--expression-timeline <file>` | Feed the scripts' `on_expression` from this timeline (the player's `--expression-timeline` format) on the run's stepped clock |
 | `--exit-after <s>` | End at this game time, passing if nothing failed (10 when neither this nor `--timeout` is given) |
 | `--timeout <s>` | End at this game time as a failure: the run should have ended itself (`test_pass()`, `test_fail()`, `quit_game()`) |
 | `--frame-step <s>` | Game seconds a frame (default 1/60) |
@@ -1111,7 +1118,7 @@ flint render scene.toml -o shot.png --distance 20 --pitch 30 --yaw 45 --target 0
 | `--fov <deg>` | (auto) | Field of view |
 | `--no-grid` | `false` | Disable ground grid |
 | `--select <entity>` | (none) | Outline this entity (by name) and its descendants as `flint edit` does when it is picked |
-| `--debug-mode <mode>` | (none) | `wireframe`, `wireframe-overlay`, `normals`, `depth`, `uv`, `unlit`, `metalrough`, `style`, `edges` |
+| `--debug-mode <mode>` | (none) | `wireframe`, `wireframe-overlay`, `normals`, `depth`, `uv`, `unlit`, `metalrough`, `style`, `edges`; or `physics`, every collider, joint and contact as lines over the picture ([Seeing the colliders](../concepts/physics-and-runtime.md#seeing-the-colliders)) |
 | `--wireframe-overlay` | `false` | Wireframe edges on solid geometry |
 | `--show-normals` | `false` | Normal direction arrows |
 | `--no-tonemapping` | `false` | Raw linear output |

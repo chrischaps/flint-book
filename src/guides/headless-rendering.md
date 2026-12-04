@@ -170,6 +170,9 @@ flint render scene.toml --debug-mode normals --output normals.png
 # Other modes: depth, uv, unlit, metalrough, style, edges
 flint render scene.toml --debug-mode depth --output depth.png
 
+# Every collider, joint and contact, in its body's colour
+flint render scene.toml --debug-mode physics --output colliders.png
+
 # Wireframe overlay on solid geometry
 flint render scene.toml --wireframe-overlay --output overlay.png
 
@@ -182,7 +185,7 @@ flint render scene.toml --no-tonemapping --output linear.png
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--debug-mode <mode>` | (none) | `wireframe`, `wireframe-overlay`, `normals`, `depth`, `uv`, `unlit`, `metalrough`, `style`, `edges` |
+| `--debug-mode <mode>` | (none) | `wireframe`, `wireframe-overlay`, `normals`, `depth`, `uv`, `unlit`, `metalrough`, `style`, `edges`; or `physics`, every collider, joint and contact as lines over the picture ([Seeing the colliders](../concepts/physics-and-runtime.md#seeing-the-colliders)) |
 | `--wireframe-overlay` | `false` | Draw wireframe edges over solid shading |
 | `--show-normals` | `false` | Draw face-normal direction arrows |
 | `--no-tonemapping` | `false` | Disable tonemapping for raw linear output |
