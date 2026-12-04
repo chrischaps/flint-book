@@ -141,6 +141,16 @@ The playtest spawns an entity named `playtest` in the scene and attaches the fil
 
 A file that isn't there stops the run before it starts (`start_failed`). One that doesn't compile is a script error at its line, and so is a scene that already has an entity named `playtest`. `--strict` holds the test scripts to the script API before the run, as it holds the scene's, so a misspelt function is a `preflight` failure even on a line the run never reaches.
 
+## Steering it with a timeline: `--expression-timeline`
+
+A scene a timeline steers (a showcase's director that takes `{"station": 6, "cut": true}` and moves the camera there) is played headless with the same file the player takes:
+
+```bash
+flint playtest demos/cascade/cascade.scene.toml --render     --expression-timeline demos/cascade/shots/timelines/06_dominoes.timeline.json     --screenshot shots/dominoes.png --screenshot-at 9
+```
+
+Each state reaches the scripts' `on_expression(state)` on the frame its `t` falls in, on the playtest's stepped clock, exactly as `flint-player --expression-timeline` delivers it on the game clock; an input script's `expect` lines and the scripts' `test_*` calls see what it did. Physics steps in a playtest, which `flint render --expression-timeline` doesn't, so this is the headless way to look at a station whose bodies have to fall first. A timeline that is missing or doesn't parse is a run that didn't start (`start_failed`), naming the file. There is no `--expression-listen`: a playtest runs as fast as it steps, so nothing outside the process could time a state to it.
+
 ## Starting from a save: `--save-from`
 
 A playtest begins with an empty `persist_*` store, which tests a new player. To test a returning one, a save from an older version of the game, or a save that got corrupted, start it from a file:
@@ -228,6 +238,7 @@ A playtest is the player without the presentation. Without `--render` there's no
 |------|--|
 | `--input-script <file>` | Keys, pads, the pointer, and `expect` / `wait` lines |
 | `--test-script <file>` | The playtest's own Rhai checks, on an entity named `playtest` (repeatable: `playtest_2` ...) |
+| `--expression-timeline <file>` | Feed `on_expression` from this timeline at its game times |
 | `--exit-after <s>` | End here, passing if nothing failed (default 10, a timeout when a test script calls `test_pass()`) |
 | `--timeout <s>` | End here as a failure |
 | `--frame-step <s>` | Game seconds a frame (default 1/60) |
