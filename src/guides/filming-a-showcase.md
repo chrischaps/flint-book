@@ -175,7 +175,7 @@ prints each; the film's `02_type` is:
 flint play flint-examples/film/02_type.scene.toml \
   --width 3840 --height 2160 --pixels-per-point 2 \
   --frame-step 0.016666667 --screenshot out/frame.png --screenshot-every 0.016666667 \
-  --exit-after 13.991666667 --music-volume 0 --sfx-volume 0 --no-activate
+  --exit-after 13.991666667 --mute --no-activate
 ```
 
 - `--frame-step 1/fps` advances game time exactly one frame per frame, and
@@ -185,6 +185,11 @@ flint play flint-examples/film/02_type.scene.toml \
   numbers (`--seed N` for another sequence). `--exit-after` stops half a
   step short of `seconds`, so float sums of the step neither drop the last
   frame nor add one past it.
+- `--mute` keeps the take off the speakers: frames are stepped, so the
+  game's sound would play on the wall clock at the wrong speed. The main
+  track stays silent over every bus the game declares, whatever its
+  scripts set, and the sounds still play, so a game that waits on one
+  runs as it would.
 - `--pixels-per-point width/points_wide` lays every frame out on one point
   canvas (the film's is 1920 wide). ASCII cells, pencil spacing and egui are
   sized in points, which otherwise follow the window's scale factor, so the
