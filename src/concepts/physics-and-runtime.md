@@ -182,6 +182,22 @@ Rules that follow from the implementation:
   parent's scaled frame. A joint's `anchor` stays metres along the entity's
   axes, its scale not applied; a scaled jointed body is warned about once.
   See [Scaled colliders](#scaled-colliders).
+- **A round body needs no model.** Since a jointed body keeps unit scale, give
+  it a `bounds` the size of its collider with the same `shape`, and it is drawn
+  as its collider ([Shapes drawn from bounds](rendering.md#shapes-drawn-from-bounds)).
+  A capsule link of a chain:
+
+  ```toml
+  [entities.link_1.bounds]
+  min = [-0.08, -0.3, -0.08]
+  max = [0.08, 0.3, 0.08]
+  shape = "capsule"
+  [entities.link_1.collider]
+  shape = "capsule"
+  size = [0.16, 0.6, 0.16]
+  ```
+
+  ![A chain of three capsule links and a sphere bob on spherical joints, let go level and swinging down, at 0, 0.3, 0.6 and 0.9 s, drawn from their bounds with no model](../images/bounds-shapes-pendulum.png)
 - **Units are degrees and metres in TOML.** Hinge and spherical targets and
   limits are degrees, prismatic ones metres; the engine converts to Rapier's
   radians internally. `motor_target = 0` is the rest pose the joint was

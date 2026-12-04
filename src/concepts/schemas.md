@@ -416,7 +416,8 @@ description = "Axis-aligned bounding box"
 
 [component.bounds.fields]
 min = { type = "vec3", default = [0, 0, 0] }
-max = { type = "vec3", default = [10, 4, 10] }
+max = { type = "vec3", default = [1, 1, 1] }
+shape = { type = "enum", values = ["box", "sphere", "capsule", "cylinder"] }
 ```
 
 ### Material
