@@ -36,13 +36,21 @@ flowchart LR
 
 ## Visual Showcase
 
-![PBR rendering with shadows, materials, and models](images/pbr-showcase.png)
+![The Rusty Flint tavern at night: beamed ceiling, candlelit tables, moonlight in shafts through leaded windows, two figures standing by a table](images/showcase-tavern.png)
 
-*The Luminarium showcase scene: Cook-Torrance PBR shading with cascaded shadows, textured walls and floors, glTF models, and emissive materials.*
+*The Rusty Flint tavern, from the examples. Moonlight comes through the west windows as volumetric shafts, every flame is a point light, and the two figures stand in their idle clip. Every model and texture in the room is made from code. The picture is `flint render phase4_runtime.scene.toml --anim-time 2.5 --time 3 --no-grid`: no window was opened to make it.*
 
-![Wireframe debug visualization](images/debug-wireframe.png)
+![The same tavern frame six times: as a watercolor, in coloured pencil, as an ink wash, in graphite hatching, as a white-on-blue blueprint, and in green characters](images/showcase-looks.jpg)
 
-*Wireframe debug mode reveals mesh topology. It is one of the built-in debug views (chosen from the F4 Rendering & Effects menu, or `--debug-mode` headlessly) for inspecting geometry, normals, depth, UVs, and material properties.*
+*The same frame in six of the built-in looks: watercolor and coloured pencil, ink wash and graphite, blueprint and matrix. A look is a `.look.toml` file laid over the scene's post-processing. `--look watercolor` picks one on the command line, and a script switches live with `set_look("watercolor")`. See [Stylize Passes](concepts/stylize-passes.md).*
+
+![An autumn grove: leafy trees over a field of pale grass, a bench and a lamp post on a path between them](images/showcase-grove.png)
+
+*The Woozy Grove grown over with grass. The trees are living props grown from procedural specs, and the grass is scattered on the GPU and combed by the wooze field. See [Procedural Generation](concepts/procgen.md) and [Grass on Any Ground](concepts/grass-ground.md).*
+
+![The tavern drawn as dark wireframe lines on a flat ground: beams, tables, benches and the two figures](images/debug-wireframe.png)
+
+*The tavern in the wireframe debug view. It is one of the built-in debug views (chosen from the F4 Rendering & Effects menu, or `--debug-mode` headlessly) for inspecting geometry, normals, depth, UVs, and material properties.*
 
 ## What It Looks Like
 
