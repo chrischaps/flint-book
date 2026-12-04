@@ -21,19 +21,20 @@ ffmpeg on the PATH for `--encode mp4`.
 | [Music on the same clock](#music-on-the-same-clock) | A score that lands on the same frames every run |
 
 A shot list is the one input. `flint capture` plays each take of each shot
-as a stepped `flint play` run that writes every frame, so a take is a folder
-of numbered PNGs with a `take.json` and the player's log beside them. With
-`--verify` each take is captured a second time and compared frame by frame,
+as a stepped `flint play` run that writes every frame and the sound it
+mixed, so a take is a folder of numbered PNGs and a `sound.wav`, with a
+`take.json` and the player's log beside them. With `--verify` each take is
+captured a second time and compared frame by frame and sample by sample,
 and a difference fails the command. With `--encode mp4` ffmpeg turns each
-take's frames into a video.
+take's frames and sound into a video.
 
 ```mermaid
 flowchart TB
     shots["the shot list<br/>NAME.shots.toml<br/>shots and their takes"] --> cap["flint capture"]
     cap --> take["for each take:<br/>one stepped flint play run<br/>that writes every frame"]
-    take --> frames["OUT/SHOT/TAKE/<br/>frame_0001.png and on<br/>take.json, player.log"]
-    frames -- "--verify" --> again["capture the take again<br/>compare frame by frame"]
-    again --> vj["verify.json<br/>exit 1 when a frame differs"]
+    take --> frames["OUT/SHOT/TAKE/<br/>frame_0001.png and on, sound.wav<br/>take.json, player.log"]
+    frames -- "--verify" --> again["capture the take again<br/>compare frame by frame<br/>and sample by sample"]
+    again --> vj["verify.json<br/>exit 1 when a frame or a sample differs"]
     frames -- "--encode mp4" --> ff["ffmpeg"]
     ff --> mp4["OUT/SHOT/TAKE.mp4"]
     class shots,frames,vj,mp4 file
@@ -104,7 +105,8 @@ an error, fails the run (exit 1) and names its log.
 | `--out DIR` | Somewhere other than the list's `out` (default `captures/<list name>/` beside it) |
 | `--verify` | Capture each take twice and compare the runs ([Two runs, one film](#two-runs-one-film)) |
 | `--tolerance N` | With `--verify`: how many 8-bit levels still count as the same frame (default 0) |
-| `--encode mp4` | Also `<shot>/<take>.mp4` from each take: H.264, BT.709, no sound (needs ffmpeg on `PATH`) |
+| `--encode mp4` | Also `<shot>/<take>.mp4` from each take: H.264, BT.709, the take's sound as AAC (needs ffmpeg on `PATH`) |
+| `--no-sound` | No `sound.wav` beside the frames, and an mp4 with no audio |
 | `--dry-run` | Print the takes, their frames and each command line; capture nothing |
 | `--no-disk-check` | Capture even when the estimate passes 90% of the disk's free space |
 | `--strict` | Fail a take whose player found no schemas or had a script error |
@@ -175,7 +177,7 @@ prints each; the film's `02_type` is:
 flint play flint-examples/film/02_type.scene.toml \
   --width 3840 --height 2160 --pixels-per-point 2 \
   --frame-step 0.016666667 --screenshot out/frame.png --screenshot-every 0.016666667 \
-  --exit-after 13.991666667 --music-volume 0 --sfx-volume 0 --no-activate
+  --exit-after 13.991666667 --no-activate --sound-out out/sound.wav
 ```
 
 - `--frame-step 1/fps` advances game time exactly one frame per frame, and
@@ -185,6 +187,14 @@ flint play flint-examples/film/02_type.scene.toml \
   numbers (`--seed N` for another sequence). `--exit-after` stops half a
   step short of `seconds`, so float sums of the step neither drop the last
   frame nor add one past it.
+- The sound is mixed on that clock too, with no sound device: each frame
+  mixes exactly its step, so nothing plays through the speakers, a sound
+  started on a frame is heard from that frame, and `audio_position`,
+  `is_sound_playing` and a sound's end are game time. A script needs no
+  filmed mode to keep its lights with its sounds. `--sound-out` writes the
+  mix at the end, heard from the camera: 32-bit float stereo at 48 kHz,
+  its first sample at the same moment as frame 1, so ffmpeg needs no
+  offset to put them together.
 - `--pixels-per-point width/points_wide` lays every frame out on one point
   canvas (the film's is 1920 wide). ASCII cells, pencil spacing and egui are
   sized in points, which otherwise follow the window's scale factor, so the
@@ -430,6 +440,17 @@ flint capture showcase_game/trailer.shots.toml --verify
     identical: all 121 frames byte for byte
   ...
 captured 4 takes, each the same twice
+```
+
+Each take's sound is compared too, sample for sample with no tolerance, since a
+stepped mix is arithmetic on the game clock alone. Soundings' carillon station,
+16 s of eight bells at 960x540 (RTX 4070 laptop, debug, 2026-12-04):
+
+```text
+  05_carillon/main: 481 frames (481 expected), sound 16.000 s, peak 0.0 dB in 36 s  ok
+  05_carillon/main.again: 481 frames (481 expected), sound 16.000 s, peak 0.0 dB in 36 s  ok
+    identical: all 481 frames byte for byte
+    sound: the same, 1535998 samples
 ```
 
 A run whose frames differ names each one (`<frame>: <n> pixels (<share>%), up
