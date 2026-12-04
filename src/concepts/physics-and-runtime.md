@@ -51,6 +51,7 @@ Three component schemas define physics properties:
 - `friction`, `restitution`: surface response (0.5 and 0 unsaid), combined with the other collider's at each contact; see [How two surfaces combine](#how-two-surfaces-combine)
 - `friction_combine`, `restitution_combine`: how they combine, `"average"` (the default), `"min"`, `"multiply"` or `"max"`
 - `is_sensor`: detect overlaps without producing contacts
+- `double_sided`: a `mesh` whose faces meet things from both sides; see [Mesh and convex colliders](#mesh-and-convex-colliders)
 - `offset`, `rotation`: collider pose relative to the entity (added to the `bounds` centre; `rotation = [0, 0, 90]` lays a cylinder on its side as a wheel)
 - `layer`, `mask`: the collision layer it is on and the layers it meets; see [Collision layers](#collision-layers)
 
@@ -262,6 +263,21 @@ mesh node's triangles where they draw, takes only the nearest level of
 detail, and hands them to physics before the bodies are made. A model of
 several nodes, which the renderer expands into children, gives all of them.
 Several entities of one model and one scale share one shape.
+
+- **Edges between triangles are smooth.** A ball rolling over a mesh crosses
+  the edges between its triangles as if the surface were one piece, however
+  finely it is cut: a marble down an 8 m trough cut every 6 cm takes 5.8 s,
+  the same as down the trough built from boxes (it took 10.4 s before
+  #1767). Triangles with two corners at one point, such as a lathed bowl's
+  pole, are left out.
+- **A face meets things from its front only.** The front is the side its
+  triangle winds counter-clockwise, the side the renderer draws. A model
+  you can see from where things touch it is right as it is. One drawn
+  inside out lets things through from behind. So does an open sweep whose
+  profile is listed the wrong way round, since it faces the left of the
+  way it is listed. Reverse its winding or its profile, or say
+  `double_sided = true`: the faces then meet things from both sides, and a
+  ball bumps at every edge, as all meshes did before.
 
 - **`convex`** is the triangles' hull: what a dynamic body should use.
   Rapier makes no contacts between two triangle meshes, so a dynamic body's
