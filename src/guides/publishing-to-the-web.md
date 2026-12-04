@@ -44,6 +44,18 @@ flint export web ../FlintKart --out site --player play-dist --name kart
 
 The command writes only into an empty folder or an earlier export (one with a `games.json`), and never into the game's own folder. `--clean` empties an earlier export first.
 
+## A site with its own front page: `--home`
+
+The player's own chooser is a plain list. A site that wants a front page of its own can export the player into a subfolder and name the front page with `--home`:
+
+```bash
+flint export web ../Float     --out site/play --player play-dist --home ../
+flint export web ../FlintKart --out site/play --player play-dist --name kart --home ../
+# site/index.html is your page; it links to play/?game=float and play/?game=kart
+```
+
+`--home` takes a path from the export folder or an http(s) URL. It is stored in `games.json` as `home`, so later exports into the same folder keep it, and `--home ""` removes it. With several games listed and none named in the address, the player's page goes to `home` instead of drawing its list, and a script's `quit_game()` returns there. Inside an iframe (`?embed=1`) the player keeps its own list. [play.chaps.dev](https://play.chaps.dev) is built this way, from [its own repository](https://github.com/chrischaps/play.chaps.dev): it pins a Flint commit and each game's, and reads `games.json` to draw its cards.
+
 ## What gets packed: `bundle.toml`
 
 Every key is optional. `bundle.toml` holds the packing rules; what the project's [manifest](building-a-game-project.md#the-project-manifest) already says it need not repeat: `name`, `scene` and `schemas` default to `flint.toml`'s `[project] id`, `scene` and `schemas`. With neither file, the folder's name (lowercased) is the id, the single scene is the start scene, and tooling, docs, source art and the engine's source tree are left out. `flint.toml` is packed with the game, so the player finds the same project in the bundle.
@@ -104,6 +116,7 @@ A project-root `bundle.toml` still applies: its `exclude` keeps a file out even 
 | `--name <id>` | `bundle.toml`'s, else `flint.toml`'s `id`, else the folder's | lowercase letters, digits, `-` and `_` |
 | `--scene <file>` | `bundle.toml`'s, else `flint.toml`'s `scene` | the start scene |
 | `--meta key=value` | | a `[web]` key, repeatable |
+| `--home <url>` | | the site's own front page, kept in `games.json`: a bare address goes there instead of to the list ([above](#a-site-with-its-own-front-page---home)) |
 | `--clean` | | empty an earlier export first |
 
 Building the player requires trunk (`cargo install trunk --locked`) and the wasm target (`rustup target add wasm32-unknown-unknown`).
