@@ -1569,6 +1569,7 @@ fn on_update() {
 | Function | Returns | Description |
 |---|---|---|
 | `set_audio_lowpass(cutoff_hz: num)` | — | The master bus low-pass cutoff in Hz (20000 for none), held until changed. |
+| `set_audio_lowpass(cutoff_hz: num, fade: num)` | — | Glide the master bus low-pass to a cutoff in Hz (20000 for none) over seconds, evenly in pitch, held until changed. |
 
 <!-- script-api:end -->
 
