@@ -7,10 +7,12 @@ Flint's architecture follows six principles that guide every design decision. Th
 Every operation is expressible as a composable command. There is no operation that *requires* a GUI. The CLI is the source of truth for what the engine can do.
 
 This means:
-- All commands accept flags for output format (`--format json`, `--format toml`)
+- Every command that opens no window takes the global `--json`: one JSON document on stdout, everything else on stderr ([Machine-readable output](../cli-reference/overview.md#machine-readable-output))
 - Commands compose via pipes and standard shell tooling
 - Batch operations are first-class, not afterthoughts
 - The viewer is a *consumer* of state, not a *producer* of it
+
+The [CLI-First Workflow](cli-first.md) page shows the loop this makes.
 
 ## 2. Introspectable
 
@@ -26,6 +28,8 @@ flint schema door
 # What would this change break?
 flint validate levels/tavern.scene.toml --fix --dry-run
 ```
+
+The `room`, `door` and `wall` archetypes here belong to the examples' schema layer (`schemas/examples/`), not to the engine: a project made by `flint init` doesn't have them. In this checkout the root `flint.toml` lists the layer; elsewhere add `--schemas schemas --schemas schemas/examples`.
 
 The query language is the same whether you're exploring interactively or writing constraint rules. Learn it once, use it everywhere.
 

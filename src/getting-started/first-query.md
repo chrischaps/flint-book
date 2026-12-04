@@ -13,7 +13,7 @@ entities where <condition>
 The simplest query returns all entities:
 
 ```bash
-flint query "entities" --scene levels/tavern.scene.toml
+flint query "entities" --scene scenes/tavern.scene.toml
 ```
 
 ## Filtering by Archetype
@@ -22,10 +22,10 @@ The most common filter --- find entities of a specific type:
 
 ```bash
 # Find all doors
-flint query "entities where archetype == 'door'" --scene levels/tavern.scene.toml
+flint query "entities where archetype == 'door'" --scene scenes/tavern.scene.toml
 
 # Find all rooms
-flint query "entities where archetype == 'room'" --scene levels/tavern.scene.toml
+flint query "entities where archetype == 'room'" --scene scenes/tavern.scene.toml
 ```
 
 ## Comparison Operators
@@ -46,13 +46,13 @@ Access component fields with dot notation:
 
 ```bash
 # Find locked doors
-flint query "entities where door.locked == true" --scene levels/tavern.scene.toml
+flint query "entities where door.locked == true" --scene scenes/tavern.scene.toml
 
 # Find entities above a certain height
-flint query "entities where transform.position.y > 2.0" --scene levels/tavern.scene.toml
+flint query "entities where transform.position.y > 2.0" --scene scenes/tavern.scene.toml
 
 # Find loud audio sources
-flint query "entities where audio_source.volume > 0.8" --scene levels/tavern.scene.toml
+flint query "entities where audio_source.volume > 0.8" --scene scenes/tavern.scene.toml
 ```
 
 ## Output Formats
@@ -60,14 +60,14 @@ flint query "entities where audio_source.volume > 0.8" --scene levels/tavern.sce
 Query results can be formatted for different consumers:
 
 ```bash
-# Human-readable (default)
-flint query "entities where archetype == 'door'" --scene levels/tavern.scene.toml
+# JSON (the default)
+flint query "entities where archetype == 'door'" --scene scenes/tavern.scene.toml
 
-# JSON for scripting and AI agents
-flint query "entities where archetype == 'door'" --scene levels/tavern.scene.toml --format json
+# JSON, spelled out, for scripting and AI agents
+flint query "entities where archetype == 'door'" --scene scenes/tavern.scene.toml --format json
 
 # TOML for configuration workflows
-flint query "entities where archetype == 'door'" --scene levels/tavern.scene.toml --format toml
+flint query "entities where archetype == 'door'" --scene scenes/tavern.scene.toml --format toml
 ```
 
 ## Combining with Shell Tools
@@ -76,13 +76,13 @@ JSON output composes with standard tools:
 
 ```bash
 # Count doors
-flint query "entities where archetype == 'door'" --scene levels/tavern.scene.toml --format json | jq length
+flint query "entities where archetype == 'door'" --scene scenes/tavern.scene.toml --format json | jq length
 
 # Get just the names
-flint query "entities where archetype == 'door'" --scene levels/tavern.scene.toml --format json | jq '.[].name'
+flint query "entities where archetype == 'door'" --scene scenes/tavern.scene.toml --format json | jq '.[].name'
 
 # Find entities with a specific parent
-flint query "entities" --scene levels/tavern.scene.toml --format json | jq '.[] | select(.parent == "main_hall")'
+flint query "entities" --scene scenes/tavern.scene.toml --format json | jq '.[] | select(.parent == "main_hall")'
 ```
 
 ## Further Reading

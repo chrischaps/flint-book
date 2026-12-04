@@ -6,17 +6,33 @@ Flint is a general-purpose 3D game engine designed from the ground up to provide
 
 ## The Core Idea
 
-Current game engines are built around visual editors, drag-and-drop workflows, and GUI-heavy tooling. These become friction points when AI agents attempt to make changes programmatically --- the agent ends up fighting against abstractions designed for human spatial reasoning and visual feedback loops.
+Current game engines are built around visual editors, drag-and-drop workflows, and GUI-heavy tooling. These become friction points when AI agents attempt to make changes programmatically: the agent ends up fighting against abstractions designed for human spatial reasoning and visual feedback loops.
 
 Flint inverts this: **the primary interface is CLI and code**, with visual tools focused on *validating* results rather than *creating* them.
 
 Every scene is a TOML file you can read, diff, and version. Every operation is a composable CLI command. Every piece of engine state is queryable as structured data. The viewer exists to answer one question: *"Did the agent do what I asked?"*
 
+That gives every change the same short loop, and each step of it is one command that needs no window:
+
+```mermaid
+flowchart LR
+    you(["you, or a<br/>coding agent"]) -- "edit" --> files["the game's files<br/>scenes, scripts,<br/>schemas, assets"]
+    files --> check["flint check<br/>is it valid?"]
+    check --> render["flint render<br/>does it look right?"]
+    render --> playtest["flint playtest<br/>does it play right?"]
+    playtest -- "a report, a picture,<br/>a list of problems" --> you
+    class you you
+    class files file
+    class check,render,playtest host
+```
+
+`flint check` names every problem in a project with its file, entity and field. `flint render` writes a picture of a scene. `flint playtest` plays it on a fixed clock with scripted input and fails on what didn't happen. `flint play` and `flint edit` open a window when a person wants to look for themselves.
+
 ## Built with Flint
 
-![FlintKart — a low-poly kart racer built with Flint](images/flintkart.png)
+![FlintKart, a low-poly kart racer built with Flint](images/flintkart.png)
 
-*FlintKart: a kart racing game built as a standalone project using Flint's game project architecture — custom schemas, scripts, and assets layered on top of the engine via git subtree.*
+*FlintKart: a kart racing game built as a standalone project. Its own schemas, scripts and assets sit in its own repository, with the engine carried inside it as a git subtree.*
 
 ## Visual Showcase
 
@@ -26,67 +42,50 @@ Every scene is a TOML file you can read, diff, and version. Every operation is a
 
 ![Wireframe debug visualization](images/debug-wireframe.png)
 
-*Wireframe debug mode reveals mesh topology — one of eight built-in shading modes (chosen from the F4 Rendering & Effects menu, or `--debug-mode` headlessly) for inspecting geometry, normals, depth, UVs, and material properties.*
+*Wireframe debug mode reveals mesh topology. It is one of the built-in debug views (chosen from the F4 Rendering & Effects menu, or `--debug-mode` headlessly) for inspecting geometry, normals, depth, UVs, and material properties.*
 
 ## What It Looks Like
 
-Create a scene, add entities, query them, and view the result --- all from the command line:
+Start a project, change it, check it and see it, all from the command line:
 
 ```bash
 # Start a project: a manifest, a lit scene, a HUD script, ready to play
 flint init my-game
 cd my-game
+
+# Add an entity, then ask the scene what it holds
+flint entity create --archetype character --name guide --scene scenes/main.scene.toml
+flint query "entities where archetype == 'character'" --scene scenes/main.scene.toml
+
+# Check the whole project: scenes, schemas, scripts, assets
+flint check
+
+# See it without opening a window
+flint render scenes/main.scene.toml --output renders/main.png
+
+# Walk around in it, or open it in the scene editor
 flint play
-
-# Create a scene and populate it
-flint scene create levels/tavern.scene.toml --name "The Tavern"
-flint entity create --archetype room --name "main_hall" --scene levels/tavern.scene.toml
-flint entity create --archetype door --name "front_door" --parent "main_hall" --scene levels/tavern.scene.toml
-
-# Query what you've built
-flint query "entities where archetype == 'door'" --scene levels/tavern.scene.toml
-
-# Validate against constraints
-flint validate levels/tavern.scene.toml --fix --dry-run
-
-# See it in 3D with PBR rendering
-flint edit levels/tavern.scene.toml --watch
-
-# Walk around in first person
-flint play levels/tavern.scene.toml
+flint edit scenes/main.scene.toml
 ```
 
-## Current Status
+Every command that opens no window also takes `--json`, and then prints exactly one JSON document, so an agent reads answers as data rather than as text. [Your First Project](getting-started/first-project.md) walks through these steps one at a time.
 
-The engine supports:
+## What's in the Engine
 
-- **Entity CRUD** via CLI with archetype-based creation
-- **Scene serialization** in human-readable TOML
-- **Query language** for filtering and inspecting entities
-- **Schema system** for component and archetype definitions
-- **Constraint validation** with auto-fix capabilities
-- **Asset management** with content-addressed storage and glTF import
-- **PBR renderer** with Cook-Torrance shading, cascaded shadow mapping, and glTF mesh rendering
-- **GPU skeletal animation** with glTF skin/joint import, vertex skinning, and crossfade blending
-- **egui inspector** with entity tree, component editing, and constraint overlay
-- **Hot-reload viewer** that watches for file changes
-- **Headless rendering** for CI and automated screenshots
-- **Physics simulation** via Rapier 3D with kinematic character controller
-- **First-person gameplay** with WASD movement, mouse look, jumping, and sprinting
-- **Game loop** with fixed-timestep accumulator for deterministic physics
-- **Spatial audio** via Kira with 3D positioned sounds, ambient loops, and event-driven triggers
-- **Property animation** with TOML-defined keyframe clips (Step, Linear, CubicSpline interpolation)
-- **Skeletal animation** with glTF skin import, GPU bone matrix skinning, and crossfade blending
-- **Rhai scripting** with entity/input/audio/animation APIs, event callbacks, and hot-reload
-- **Interactable entities** with HUD prompts, proximity detection, and scripted behaviors
-- **AI asset generation** with pluggable providers (Flux textures, Meshy 3D models, ElevenLabs audio), style guides, batch scene resolution, model validation, and build manifests
-- **Billboard sprites** with camera-facing quads and sprite sheet animation
-- **GPU particle system** with instanced rendering, reusable `*.particles.toml` effects (curves, forces, bursts, sub-emitters), four blend modes, a dedicated editor and deterministic headless snapshots
-- **Extensible input system** with config-driven bindings for keyboard, mouse, and gamepad with runtime rebinding
-- **Data-driven UI system** with TOML-defined layouts, style classes, anchor-based positioning, flow layouts, and runtime scripting API
-- **Game project architecture** for standalone games that include the engine as a git subtree
+Flint is a small **kernel** that every game has, and **packages** a game lists in its `flint.toml`. Leaving a package out leaves out its components, its script functions and its code. [Packages](concepts/packages.md) has the list, and the [Architecture Overview](architecture/overview.md) draws how the parts fit.
 
-See the [Roadmap](roadmap.md) for the full development history.
+| Area | What you get | Read |
+|---|---|---|
+| **The world** | Entities with stable ids, components as TOML data, schemas and archetypes defined in files, scenes in readable TOML, a query language, constraints with auto-fix | [Entities](concepts/entities-and-ecs.md), [Schemas](concepts/schemas.md), [Scenes](concepts/scenes.md), [Queries](concepts/queries.md), [Constraints](concepts/constraints.md) |
+| **Rendering** | A wgpu PBR renderer: cascaded shadows, glTF models, GPU skinning, HDR post-processing, a sky, terrain, grass, an ocean, particles, 2D sprites | [Rendering](concepts/rendering.md), [Lighting](concepts/lighting.md), [Post-Processing](concepts/post-processing.md) |
+| **Stylized rendering** | ASCII, pencil, watercolor and more as styles a scene, an entity or a script can turn on and blend, plus comic panels | [Stylize Passes](concepts/stylize-passes.md), [Comic Panels](concepts/comic-panels.md) |
+| **Play** | Rapier physics on a fixed step, a first-person controller, vehicles, property and skeletal animation, spatial audio, music sessions, keyboard, mouse, gamepad and touch input | [Physics and Runtime](concepts/physics-and-runtime.md), [Animation](concepts/animation.md), [Audio](concepts/audio.md) |
+| **Scripting and UI** | Rhai scripts with hot reload, event callbacks, and a script-driven UI: draw calls for a HUD, UI documents for menus | [Scripting](concepts/scripting.md), [Script API Reference](reference/script-api.md) |
+| **Making content** | Procedural meshes and textures from spec files, and AI asset generation with pluggable providers and a cost ledger | [Procedural Generation](concepts/procgen.md), [AI Asset Generation](concepts/ai-generation.md) |
+| **Seeing and testing** | Headless renders, deterministic playtests, frame captures, a profiler, a scene editor with hot reload | [Headless Rendering](guides/headless-rendering.md), [Playtesting](guides/playtesting.md), [Profiling](guides/profiling.md) |
+| **Shipping** | Games in their own repositories with the engine as a git subtree, `flint build` for the game's binaries, the web player, Android | [Building a Game Project](guides/building-a-game-project.md), [Publishing to the Web](guides/publishing-to-the-web.md), [Deploying to Android](guides/android.md) |
+
+The [Roadmap](roadmap.md) says what is finished, what is partly there and what is planned.
 
 ## Who Is This For?
 
@@ -97,8 +96,14 @@ See the [Roadmap](roadmap.md) for the full development history.
 
 ## Reading This Guide
 
-- Start with [Why Flint?](philosophy/why-flint.md) to understand the motivation
-- Follow the [Getting Started](getting-started/installation.md) guide to build from source and create your first project
-- Explore [Core Concepts](concepts/entities-and-ecs.md) to learn about the engine's systems
-- Check the [Architecture](architecture/overview.md) section if you want to understand the codebase
-- Browse the [API Reference](/flint/api/flint_core/) for per-crate Rust documentation
+| If you want to | Start at |
+|---|---|
+| Understand the motivation | [Why Flint?](philosophy/why-flint.md) |
+| Build the engine and make a first project | [Installation](getting-started/installation.md), then [Your First Project](getting-started/first-project.md) |
+| Learn one of the engine's systems | The Concepts chapters, beginning with [Entities and ECS](concepts/entities-and-ecs.md) |
+| Make a whole game | [Building a Game Project](guides/building-a-game-project.md) |
+| Drive Flint from an agent | [AI Agent Interface](philosophy/ai-agent.md) and the [AI Agent Workflow](guides/ai-agent-workflow.md) |
+| Look something up | The [Quick Reference](quick-reference.md), the [CLI Reference](cli-reference/overview.md), the [Script API Reference](reference/script-api.md) |
+| Understand the codebase | The [Architecture Overview](architecture/overview.md), then [A Frame, Start to Finish](architecture/frame.md) |
+| Change the engine | [Contributing](contributing.md) |
+| Read a crate's Rust API | The [API Reference](https://docs.chaps.dev/flint/api/flint_core/) |

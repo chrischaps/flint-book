@@ -1,6 +1,14 @@
 # Headless Rendering
 
-Flint can render scenes to PNG images without opening a window. This enables automated screenshots, visual regression testing, and CI pipeline integration.
+Flint can render scenes to PNG images without opening a window. This enables automated screenshots, visual regression testing, and CI pipeline integration. All you need is a scene that loads and a GPU adapter (a software one such as WARP or lavapipe will do).
+
+| On this page | What it covers |
+|---|---|
+| [Camera Options](#camera-options), [Post-Processing Flags](#post-processing-flags), [Lighting Flags](#lighting-flags), [Debug Rendering Flags](#debug-rendering-flags) | The flags that set up one frame |
+| [Determinism and the Gates](#determinism-and-the-gates) | Why two renders of a scene match |
+| [Frame sequences](#frame-sequences), [A Chosen Moment](#a-chosen-moment), [Posed Characters](#posed-characters), [Scripts and an Expression Timeline](#scripts-and-an-expression-timeline) | A frame at a time other than zero, and many frames |
+| [Sweeping a Knob](#sweeping-a-knob), [Variants Side by Side](#variants-side-by-side), [A Span of Time as a GIF](#a-span-of-time-as-a-gif) | Contact sheets and animations for comparing |
+| [Golden Suites](#golden-suites), [Visual Regression Testing](#visual-regression-testing), [CI Pipeline Integration](#ci-pipeline-integration) | Renders as a gate |
 
 ## The `flint render` Command
 
@@ -9,6 +17,25 @@ flint render levels/tavern.scene.toml --output preview.png
 ```
 
 This loads the scene, renders a single frame with PBR shading and shadows, applies the scene's `[post_process]` block, and writes the result to a PNG file.
+
+Most of the flags fall into four groups, and the diagram names the main ones of each. The scene file supplies a starting point for the first two: its `[camera]` and its `[post_process]`. Camera flags place the camera, look flags change the post-processing and styles, time flags pick the moment that is drawn, and output flags say what is written and how large.
+
+```mermaid
+flowchart TB
+    scene["the scene file<br/>its [camera] and [post_process]"] --> r
+    cam["the camera<br/>--distance, --yaw, --pitch,<br/>--target, --fov"] --> r
+    look["the look<br/>--look, --set, --style,<br/>--no-postprocess"] --> r
+    time["the moment<br/>--time, --anim-time, --scripts"] --> r
+    r["flint render"]
+    r --> png["the picture<br/>--output, --width, --height"]
+    r --> more["or more than one picture<br/>--frames a numbered sequence<br/>--sweep a contact sheet"]
+    r --> data["data beside it<br/>--report measures as JSON<br/>--frame-capture a capture folder"]
+    class scene,png,more,data file
+    class cam,look,time you
+    class r kernel
+```
+
+<p class="diagram-key"><span class="you">flags you give</span><span class="kernel">the command</span><span class="file">files</span></p>
 
 ## Camera Options
 
@@ -552,7 +579,27 @@ Headless rendering works on machines without a display. On one without a GPU, it
 
 ## Golden Suites
 
-`flint goldens` renders a `*.goldens.toml`, a list of cases, as `flint render` would and compares each with a golden PNG (#271). Before #327 this was `render-suite <x>.goldens.toml`; that spelling ran for a release more and is gone since #1141 (#709 moved the music half of `render-suite` to `flint music render`). It exits non-zero when any case moves past its tolerance, so it works as a gate in a script or a test:
+`flint goldens` renders a `*.goldens.toml`, a list of cases, as `flint render` would and compares each with a golden PNG (#271). Before #327 this was `render-suite <x>.goldens.toml`; that spelling ran for a release more and is gone since #1141 (#709 moved the music half of `render-suite` to `flint music render`). It exits non-zero when any case moves past its tolerance, so it works as a gate in a script or a test.
+
+The loop is render, compare, bless. Each case is rendered and compared with its golden under the case's tolerance. A case that matches byte for byte is a PASS, one that differs within the tolerance passes too with a DRIFT line under its PASS, and one past it is a FAIL, which makes the command exit non-zero. The renders, a diff image for each case that moved, `report.json` and a contact sheet (`index.html`) go to `--out-dir`. When a change was meant, look at the sheet and then run again with `--bless`, which writes the renders over the goldens for you to commit.
+
+```mermaid
+flowchart TB
+    list["NAME.goldens.toml<br/>the cases: a scene, flint render flags,<br/>a tolerance"] --> run["flint goldens<br/>renders each case as flint render would"]
+    gold["the golden PNGs<br/>checked in beside the list"] --> cmp
+    run --> cmp{"compare each render<br/>with its golden"}
+    cmp -- "the same bytes" --> pass(["PASS"])
+    cmp -- "differs, within the tolerance" --> drift(["PASS, with a DRIFT line"])
+    cmp -- "past the tolerance" --> fail(["FAIL<br/>exit non-zero"])
+    cmp --> out["--out-dir<br/>renders, diff images,<br/>report.json, index.html"]
+    out --> person["you look at the contact sheet"]
+    person -- "the change was meant, so<br/>run again with --bless" --> gold
+    class list,gold,out file
+    class run,cmp kernel
+    class person you
+```
+
+<p class="diagram-key"><span class="file">files</span><span class="kernel">flint goldens</span><span class="you">you</span></p>
 
 ```bash
 flint goldens crates/flint-cli/tests/golden/stylize.goldens.toml
@@ -754,7 +801,7 @@ Headless rendering uses the same wgpu PBR pipeline as the interactive viewer:
 - **Cook-Torrance BRDF** with roughness/metallic workflow and the `[environment]` shading levers
 - **Cascaded shadow mapping** for directional light shadows, with PCSS when the light has an `angular_size`
 - **glTF mesh rendering** with full material support
-- **Skinned mesh rendering** at bind pose (no animation is evaluated headlessly)
+- **Skinned mesh rendering**, at bind pose unless `--anim-time` runs the scene's animation first ([Posed Characters](#posed-characters))
 - **The full post-processing chain**, including Kuwahara, contour and FXAA when enabled
 
 The only difference from interactive rendering is that the output goes to a texture-to-buffer copy instead of a swapchain surface.

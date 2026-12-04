@@ -4,6 +4,23 @@
 
 Flint's scripting system provides runtime game logic through [Rhai](https://rhai.rs/), a lightweight embedded scripting language. Scripts can read and write entity data, respond to game events, control animation and audio, and hot-reload while the game is running.
 
+This page is the scripting chapter and its reference in one: how a script is attached and when each of its callbacks runs, then every function a script can call, by subject, then how to check, debug and reload scripts. It is long. Use the table to jump.
+
+### On this page
+
+| Section | What it answers |
+|---|---|
+| [Overview](#overview) | When a script's callbacks run, from scene entry to scene exit |
+| [Script Component](#script-component) | How to attach a script to an entity, and where the file is looked for |
+| [Event Callbacks](#event-callbacks) | Every callback and its parameters |
+| [API Reference](#api-reference) | Every function, by subject: [entities](#entity-api), [input](#input-api), [time](#time-api), [audio](#audio-api), [animation](#animation-api), [math](#math-api), [events](#event-api), [physics](#physics-api), [styles](#style-api), [tweens](#tween-api), [post-processing](#post-processing-api), [quality](#quality-settings-api) |
+| [Scene Transition API](#scene-transition-api), [Game State Machine API](#game-state-machine-api), [Persistent Data API](#persistent-data-api) | Changing scene, pausing systems, and saving |
+| [Data-Driven UI API](#data-driven-ui-api), [UI Draw API](#ui-draw-api), [Data-Driven UI System](#data-driven-ui-system) | The three ways to put UI on screen, and [which to use](#when-to-use-each-ui-system) |
+| [Checking your scripts](#checking-your-scripts), [When a script fails while running](#when-a-script-fails-while-running) | Finding mistakes before and during a run |
+| [Hot-Reload](#hot-reload) | What happens when you save a script while the game runs |
+| [Interactable System](#interactable-system) and the examples | Common patterns, worked through |
+| [Architecture](#architecture) | How a script's calls reach the engine |
+
 ## Overview
 
 The `flint-script` crate integrates Rhai into the game loop:
@@ -12,7 +29,48 @@ The `flint-script` crate integrates Rhai into the game loop:
 - **ScriptSync** --- discovers entities with `script` components, handles hot-reload by watching file timestamps
 - **ScriptSystem** --- implements `RuntimeSystem`: the player calls its `update()` once a frame (variable-rate)
 
-Scripts run each frame during the `update()` phase, after physics and before rendering. This gives them access to the latest physics state while allowing their output to affect the current frame's visuals.
+Scripts run each frame during the `update()` phase, before the frame's fixed physics steps and before rendering. They hear the contacts the last frame's steps found, what they write is what this frame's steps and this frame's picture read, and `on_draw_ui` runs later in the frame, after physics.
+
+A script's life, from the scene's entry to its exit:
+
+1. **When the scene is entered**, each script file is found and compiled. If the save file is older than the game's `save_version`, `on_persist_migrate` runs. Then `on_init` runs once for each script, and after a scene transition `on_scene_enter`.
+2. **Every frame**, in this order: files changed on disk are swapped in ([Hot-Reload](#hot-reload)); a script on an entity spawned since the last frame gets its `on_init`; the event callbacks run for the frame's events (`on_collision`, `on_trigger_enter`, `on_action`, `on_interact`, `on_event` and the rest); then `on_update`. The fixed physics steps follow, then most of what the scripts asked the engine to do takes effect, then `on_ui` and `on_draw_ui`.
+3. **In a game state that pauses scripts**, no event callback and no `on_update` runs, and the frame's events are dropped. `on_ui` and `on_draw_ui` still run, which is what lets a pause menu work.
+4. **Before the scene is unloaded** at a transition, `on_scene_exit` runs.
+
+```mermaid
+flowchart TB
+    load["The scene is entered:<br/>each script is found and compiled"]
+    migrate["on_persist_migrate<br/>only when the save is older"]
+    init["on_init<br/>once for each script"]
+    enter["on_scene_enter<br/>after a scene transition"]
+    subgraph frame["Every frame"]
+        direction TB
+        events["Event callbacks:<br/>on_collision, on_trigger_enter,<br/>on_action, on_interact, on_event"]
+        update["on_update"]
+        physics["The fixed physics steps"]
+        commands["Queued commands take effect"]
+        ui["on_ui, then on_draw_ui<br/>in a paused state too"]
+        events --> update
+        update --> physics
+        physics --> commands
+        commands --> ui
+    end
+    leave["on_scene_exit<br/>before the scene is unloaded"]
+
+    load --> migrate
+    migrate --> init
+    init --> enter
+    enter --> events
+    ui -- "next frame" --> events
+    ui -- "a scene transition" --> leave
+
+    class load,physics,commands kernel
+    class migrate,init,enter,events,update,ui,leave file
+```
+<p class="diagram-key"><span class="kernel">the engine</span><span class="file">your script's callbacks</span></p>
+
+[A Frame, Start to Finish](../architecture/frame.md#what-a-script-can-rely-on) places these among everything else a frame does.
 
 ## Script Component
 
@@ -447,6 +505,8 @@ Use the direction helpers (`forward_from_yaw`, `right_from_yaw`) to convert a ya
 Each takes ints as well as floats (`sin(1)`, `clamp(n, 0, 10)`, `random_range(1, 6)`) and answers with a float, except `abs`, `min` and `max` given only ints, which answer with Rhai's own integer result as they always have.
 
 ### Ocean API
+
+> **Package:** `ocean`, a standard package: a game has the `ocean` module unless its `[packages]` writes `ocean = false` ([Packages](packages.md)).
 
 Available when the scene has an [`ocean`](ocean.md) component. All coordinates
 are world-space; all queries are evaluated on the same clock the renderer used
@@ -1588,6 +1648,31 @@ push_state("menu");
 
 The frame always draws, under every state. `register_state` is a script error for a key no system answers to (`#{ grass: "pause" }`), a policy other than `"run"` or `"pause"`, and for `rendering`, `transparent` and `"hidden"`, which were once listed here and never did anything: leave them out.
 
+The states are a stack, and only the state on top counts: each frame asks it, system by system, whether to run or pause. A run starts with `playing` alone on the stack. `push_state` puts a registered state on top (a pause menu over play), `pop_state` takes the top off and brings back the one under it, but never removes the last state, and `replace_state` swaps the top for another.
+
+```mermaid
+flowchart TB
+    push["push_state(NAME)<br/>puts a registered state on top"]
+    pop["pop_state()<br/>takes the top off, never the last state"]
+    replace["replace_state(NAME)<br/>swaps the top for another"]
+    subgraph stack["The state stack"]
+        direction TB
+        top["The top state, for example paused"]
+        under["The states under it wait,<br/>for example playing, where a run starts"]
+        top -- "over" --> under
+    end
+    ask["Each frame asks the top state only:<br/>run or pause, for each system"]
+
+    push --> top
+    pop --> top
+    replace --> top
+    top --> ask
+
+    class push,pop,replace file
+    class top,under,ask kernel
+```
+<p class="diagram-key"><span class="file">your script's calls</span><span class="kernel">the engine</span></p>
+
 Built-in state templates:
 - **`"playing"`** --- all systems run (default)
 - **`"paused"`** --- every system paused, living props too; the frame draws and `on_draw_ui()` still fires (for pause menus)
@@ -1880,6 +1965,10 @@ Load and manipulate TOML-defined UI documents at runtime:
 | `ui_get_rect(element_id: str)` | `map`: `#{x, y, w, h}`, or () for an element no document has | An element's laid-out rectangle, in points. |
 
 <!-- script-api:end -->
+
+#### HUD elements as entities
+
+> **Package:** `sprite`, a standard package: a game has the `screen_ui` module unless its `[packages]` writes `sprite = false` ([Packages](packages.md)).
 
 Older scenes place HUD elements as entities with `screen_anchor`, `ui_text` and `ui_fill` components instead of a UI document. Those are driven with entity-level setters:
 
@@ -2195,6 +2284,8 @@ Coordinates are in **egui logical points**, not physical pixels. On high-DPI dis
 A sprite name is an image's file name, extension included (`"heart.png"`, `"ui/coin.png"`), found in `sprites/` or loose beside the scene, then the same beside each directory above it up to the project root ([where the engine looks](assets.md#where-the-engine-looks-for-a-file)). A name that isn't found is warned about once, with every path tried. Supported formats: PNG, JPG, BMP, TGA. Textures are lazy-loaded on first use and cached for subsequent frames.
 
 ### Sprite API
+
+> **Package:** `sprite`, a standard package: a game has the `sprite` module unless its `[packages]` writes `sprite = false` ([Packages](packages.md)).
 
 Runtime control of the `sprite` component on 2D entities (see [2D Sprites](sprites-2d.md) for the component and clip formats):
 
@@ -2579,6 +2670,27 @@ A script has three ways to put UI on the screen. They draw into the same HUD pas
 | **Immediate drawing** (`draw_*` in `on_draw_ui`) | What is computed each frame: crosshairs, damage flashes, minimaps, speed lines, meters that bend, debug overlays, a fade. Nothing persists between frames and nothing takes input | Menus: every game would rebuild focus and navigation by hand |
 | **Entity screen UI** (`screen_anchor`, `ui_text`, `ui_fill` components; `set_text`, `set_text_color`, `set_anchor`, `set_anchor_offset`, `set_fill`) | A label or bar that belongs to an entity in a scene file and is authored there: a sprite game's score, a health bar drawn in the scene's own sprite font (`ui_text.font`, the [glyph atlas](glyph-atlas.md)) | Anything interactive |
 
+The same choice as two questions: something a player navigates, or reads as a layout, is a UI document; a label or bar that belongs to an entity and is authored in the scene file is entity screen UI; anything else, which is what a script computes each frame, is immediate drawing.
+
+```mermaid
+flowchart TB
+    q1{"Does the player navigate it,<br/>or read it as a layout?<br/>a menu, settings, a dialog, a HUD panel"}
+    doc["A UI document<br/>a .ui.toml and a .style.toml,<br/>load_ui and on_ui"]
+    q2{"Is it a label or bar that belongs<br/>to an entity in the scene file?"}
+    ent["Entity screen UI<br/>the screen_anchor, ui_text<br/>and ui_fill components"]
+    draw["Immediate drawing<br/>draw calls in on_draw_ui:<br/>a crosshair, a flash, a minimap"]
+
+    q1 -- "yes" --> doc
+    q1 -- "no" --> q2
+    q2 -- "yes" --> ent
+    q2 -- "no" --> draw
+
+    class q1,q2 you
+    class doc,draw kernel
+    class ent pkg
+```
+<p class="diagram-key"><span class="you">your question</span><span class="kernel">the kernel</span><span class="pkg">the sprite package</span></p>
+
 A HUD is often two of them: a document for its frame and labels, `draw_*` for the needle that moves. A menu is a document, always. The entity setters were the `ui_` family's until #731: `ui_set_value(id, v)` is now `set_fill(id, v)` (the old name works for one release, deprecated), so every `ui_` function is a UI document's.
 
 ## Checking your scripts
@@ -2675,6 +2787,33 @@ Shared modules under `scripts/lib/` are watched as well, in every `scripts/` fol
 Hot reload follows the search. A script or module of the same name written **nearer** to the scene than the one loaded (a new `scripts/hud.rhai` beside the scene, say, when the project's was running) takes over, as it would on the next launch; the log says `[script] hud.rhai is now <path>`.
 
 In the player none of this waits on the disk in a frame (#633). A watcher thread (`flint_core::file_watch`) stats the files every quarter second and passes a change on only once the file has held still for two of its looks, so a change lands a quarter to half a second after the last write. A second thread reads and compiles the changed script, checking that the file didn't move while it read it, and compiles a changed `scripts/lib` module by module; the frame only swaps finished ASTs in. Before this, a frame could wait seconds on a file another process was writing, and a script half-written when it was read could be compiled as a shorter one. UI documents, user styles, glyph sets, palettes and style images ask the same watcher. Tools such as `flint render --scripts` poll the disk directly, as they always did.
+
+The whole path of one save, in the player:
+
+```mermaid
+flowchart TB
+    save["You save a .rhai file"]
+    watch["The watcher thread looks every quarter second<br/>and waits until the file has held still for two looks"]
+    lib{"Is it a shared module<br/>under scripts/lib?"}
+    all["The module cache is cleared<br/>and every script in the scene is compiled again"]
+    one["A second thread reads<br/>and compiles the changed script"]
+    ok{"Did it compile?"}
+    swap["A frame swaps in the new code:<br/>the scope keeps its values,<br/>new top-level names are added"]
+    keep["The old code keeps running<br/>and the error is logged"]
+
+    save --> watch
+    watch --> lib
+    lib -- "yes" --> all
+    lib -- "no" --> one
+    all --> ok
+    one --> ok
+    ok -- "yes" --> swap
+    ok -- "no" --> keep
+
+    class save you
+    class watch,lib,all,one,ok,swap,keep kernel
+```
+<p class="diagram-key"><span class="you">you</span><span class="kernel">the engine</span></p>
 
 `flint-player --no-hot-reload` (and `flint play --no-hot-reload`) turns all of it off: everything loads once and nothing polls the disk, which is what a capture or a shipped build wants. A game that embeds `PlayerApp` calls `flint_core::file_watch::disable()` before its event loop starts.
 
@@ -2776,36 +2915,25 @@ fn on_interact() {
 
 ## Architecture
 
+Each frame the script system makes its calls in one order, and a call reaches the game in one of three ways: it reads or writes the world at once, it queues a command the host applies later in the frame, or (in `on_draw_ui`) it queues a draw.
+
+```mermaid
+flowchart TB
+    subgraph calls["one frame's calls, in order"]
+        direction TB
+        c1["on_init<br/>once, for a script that just loaded"] --> c2["the event callbacks<br/>on_collision, on_trigger_enter, on_action,<br/>on_interact, on_event"] --> c3["on_update"] --> c4["on_draw_ui<br/>after physics and the camera"]
+    end
+    calls -- "reads and writes,<br/>during the call" --> world["the world<br/>through ScriptCallContext"]
+    calls -- "queues" --> cmds["ScriptCommands<br/>PlaySound, FireEvent, LoadScene, ..."]
+    cmds --> apply["host::apply<br/>one match over ScriptCommand"]
+    apply --> host["ScriptHost:<br/>the player, or a headless capture"]
+    c4 -- "queues" --> draws["DrawCommands<br/>Text, Rect, Circle, Line, Sprite"]
+    draws --> egui["drawn as a 2D layer<br/>over the frame"]
+    class c1,c2,c3,c4,world,cmds,apply,draws kernel
+    class host,egui host
 ```
-on_init ──► ScriptEngine.call_inits()
-                │
-                ▼
-            per-entity Scope + AST
-                │
-                ▼
-on_update ──► ScriptEngine.call_updates()
-                │
-                ▼
-events ────► ScriptEngine.process_events()
-                │                    │
-                ▼                    ▼
-        ECS reads/writes      ScriptCommands
-        (via ScriptCallContext)  (PlaySound, FireEvent, Log,
-                                  LoadScene, LoadChunk, SetVelocity2D, ...)
-                                     │
-on_draw_ui ► ScriptEngine            ▼
-                │              host::apply (one match)
-                ▼                    │
-                               ScriptHost: the player,
-                               or a headless capture
-          DrawCommands
-          (Text, Rect, Circle,
-           Line, Sprite)
-                │
-                ▼
-          egui layer_painter()
-          renders 2D overlay
-```
+
+[A Frame, Start to Finish](../architecture/frame.md) places these calls among everything else a frame does.
 
 Each entity gets its own Rhai `Scope`, preserving persistent variables between frames. The `Engine` is shared across all entities. World access happens through a `ScriptCallContext` that holds a raw pointer to the `FlintWorld` --- valid only during the call batch, cleared immediately after.
 

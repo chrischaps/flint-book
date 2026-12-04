@@ -4,9 +4,34 @@
 
 A scene in Flint is a TOML file that describes a collection of entities and their data. Scenes are the primary unit of content --- they're what you load, save, query, validate, and render.
 
+This page is for anyone who writes or reads a scene file: what its sections are, what the loader does with each, and how prefabs and splines fit in.
+
+A scene file has four kinds of section, and each becomes something different when the scene loads. `[scene]` is metadata. A scene-level table is a setting the host reads for the scene as a whole. A `[prefabs.NAME]` instance is expanded into entities from a template file. An `[entities.NAME]` table becomes one entity of the world, with a component for each table under it.
+
+```mermaid
+flowchart LR
+    subgraph scn["a .scene.toml"]
+        direction TB
+        s["scene<br/>name, version"]
+        t["scene-level tables<br/>camera, environment, post_process"]
+        p["prefabs.INSTANCE<br/>template, prefix, overrides"]
+        e["entities.NAME<br/>archetype, parent,<br/>a table for each component"]
+    end
+    tpl["prefabs/TEMPLATE.prefab.toml"] --> x["prefab expansion"]
+    p --> x
+    x -- "entities named PREFIX_NAME" --> w(["the entities of the world"])
+    e --> w
+    t --> h(["settings for the whole scene:<br/>the view, the sky, the post chain"])
+    s --> m(["the scene's name and version"])
+    class s,t,p,e,tpl file
+    class x kernel
+```
+
+<p class="diagram-key"><span class="file">a file, or part of one</span><span class="kernel">the scene loader</span></p>
+
 ## File Format
 
-Scene files use the `.scene.toml` extension and have three kinds of section:
+Scene files use the `.scene.toml` extension. This one has three of the four kinds of section ([Prefabs](#prefabs) has the fourth):
 
 ```toml
 # Metadata
@@ -29,6 +54,8 @@ archetype = "room"
 # ...
 ```
 
+The `room`, `door` and `furniture` archetypes in this page's examples are the [examples' layer](schemas.md#the-examples-layer), `schemas/examples/`, not the engine's own set.
+
 ### The `[scene]` Table
 
 | Field | Required | Description |
@@ -48,6 +75,9 @@ Every other top-level table is a setting of the scene as a whole. The engine's a
 | `[camera]` | the starting view: `position`, `target`, `fov`, `projection`, `ortho_height`, `near`, `far` | `flint schema camera` |
 | `[environment]` | `skybox`, ambient colours, scene-wide shading, `shadows`, `default_lights` | [Lighting](lighting.md) |
 | `[post_process]` | exposure, bloom, SSAO, fog, grading, and the stylize passes under `[post_process.styles.<name>]` | [Post-Processing](post-processing.md) |
+| `[field.<name>]` | a field the scene declares: its keys, and zones that change them by place | [Scripting](scripting.md#fields-a-scene-declares) |
+| `[physics]` | the scene's physics world settings, over the project's (the physics package) | `flint schema physics` |
+| `[panels]` | the frame as a comic page of panels (the panels package) | [Comic Panels](comic-panels.md) |
 | `[living]` | what the scene says about all its living props | [Procedural Generation](procgen.md) |
 | `[wooze]` | the wooze field and its `[[wooze.zone]]` entries | [Procedural Generation](procgen.md) |
 
@@ -180,15 +210,18 @@ The `flint-scene` crate handles serialization. Scenes are loaded into the ECS wo
 
 When a scene is loaded:
 1. The TOML is parsed into a scene structure. A file that is not TOML is an error that names the file as well as the line
-2. Each entity definition creates an ECS entity with a stable `EntityId`, in name order, so the ids are the same every load
-3. If the entity names an archetype, the archetype's `defaults` are written in first for every component the entity did not author itself
-4. Every entity is checked against the schemas in one pass: its archetype, each component and each field (see [Scene Diagnostics](schemas.md#scene-diagnostics)). Nothing found here stops the load: the loader logs one summary line and the first five problems through `tracing`, as warnings, and keeps going. An unknown archetype gives the entity no defaults. A scene that loads is not necessarily a scene that validates: `flint validate` prints the whole list and fails on an error.
-5. The authored data is merged field-by-field into whatever the archetype put there (see [Schemas](schemas.md))
-6. For every component the entity explicitly lists, any field that has a `default` in its component schema and is still unset is filled in. Defaults are applied only to components the entity wrote a table for, not to archetype-required components it left out entirely. Step 4 knows about them: a `required` field that an archetype default or the field's own `default` will fill is not reported as missing.
-7. Parent-child relationships are established
-8. The world's id counter is past every entity's id, so an entity spawned later never collides
+2. Each [prefab](#prefabs) instance is expanded into ordinary entities, so everything after this sees them under the names they load with
+3. Every entity is checked against the schemas in one pass, before any is created: its archetype, each component and each field (see [Scene Diagnostics](schemas.md#scene-diagnostics)). Nothing found here stops the load: the loader logs one summary line and the first five problems through `tracing`, as warnings, and keeps going. An unknown archetype gives the entity no defaults. A scene that loads is not necessarily a scene that validates: `flint validate` prints the whole list and fails on an error.
+4. Each entity definition creates an ECS entity with a stable `EntityId`, in name order, so the ids are the same every load. Every entity exists before any gets its components
+5. If the entity names an archetype, the archetype's `defaults` are written in first, a component for each one the archetype gives defaults for
+6. The authored data is merged field-by-field into whatever the archetype put there (see [Schemas](schemas.md))
+7. For every component the entity explicitly lists, any field that has a `default` in its component schema and is still unset is filled in. Defaults are applied only to components the entity wrote a table for, not to archetype-required components it left out entirely. Step 3 knows about them: a `required` field that an archetype default or the field's own `default` will fill is not reported as missing.
+8. Parent-child relationships are established
+9. The world's id counter is past every entity's id, so an entity spawned later never collides
 
-Step 6 is why scripts can read `get_field(id, "item", "enabled")` and get a bool rather than `()` even when the scene author never wrote the field.
+Step 7 is why scripts can read `get_field(id, "item", "enabled")` and get a bool rather than `()` even when the scene author never wrote the field.
+
+[From Files to a Frame](../architecture/files-to-frame.md#2-a-scene-file-becomes-a-world) draws these steps, and goes on to what a host does with the world.
 
 When a scene is saved:
 1. All entities are serialized to their TOML representation
@@ -297,7 +330,7 @@ position = [0, 0, 0]
 asset = "kart_body"
 
 [entities.wheel_fl]
-parent = "${PREFIX}_kart"
+parent = "kart"
 
 [entities.wheel_fl.transform]
 position = [-0.4, 0.15, 0.55]
@@ -306,7 +339,7 @@ position = [-0.4, 0.15, 0.55]
 asset = "kart_wheel"
 ```
 
-All string values containing `${PREFIX}` are substituted with the instance prefix at load time. Entity names are automatically prefixed (e.g., `kart` becomes `player_kart` when the prefix is `"player"`).
+Entity names are automatically prefixed (e.g., `kart` becomes `player_kart` when the prefix is `"player"`), and so is an entity's `parent`: a template names the parent by its name in the template, as `parent = "kart"` above. Writing `parent = "${PREFIX}_kart"` gets the prefix twice and the scene does not load. In a component's string values, `${PREFIX}` is replaced with the instance prefix at load time, which is how a component field names another entity of the same instance (`target = "${PREFIX}_kart"`).
 
 ### Using Prefabs in a Scene
 
@@ -330,8 +363,25 @@ position = [3, 0, -5]
 
 Each prefab instance specifies:
 - **`template`** --- the prefab name (matches the `.prefab.toml` filename without extension)
-- **`prefix`** --- substituted for `${PREFIX}` in all string values and prepended to entity names
+- **`prefix`** --- substituted for `${PREFIX}` in the components' string values and prepended, with a `_`, to entity names and their `parent`s
 - **`overrides`** --- per-entity component field overrides (deep-merged with the template)
+
+Expansion happens before any entity is created, so the rest of the load, `flint validate` and scripts see only ordinary entities. With the template and the `player` instance above:
+
+```mermaid
+flowchart TB
+    tpl["prefabs/kart.prefab.toml<br/>kart<br/>wheel_fl, parent kart"] --> n
+    inst["the scene's prefabs.player<br/>template kart, prefix player<br/>overrides for kart.transform"] --> n["each name gets the prefix<br/>kart becomes player_kart<br/>a parent is renamed the same way"]
+    n --> c{"is there already an entity<br/>of that name in the scene?"}
+    c -- "yes" --> bad(["an error: the scene does not load"])
+    c -- "no" --> v["PREFIX in a component's strings<br/>becomes player"]
+    v --> o["the instance's overrides are merged in<br/>field by field"]
+    o --> out(["ordinary entities of the scene<br/>player_kart<br/>player_wheel_fl, parent player_kart"])
+    class tpl,inst file
+    class n,v,o kernel
+```
+
+<p class="diagram-key"><span class="file">a file, or part of one</span><span class="kernel">the scene loader</span></p>
 
 ### Override Deep Merge
 

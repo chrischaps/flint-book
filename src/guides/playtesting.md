@@ -14,6 +14,26 @@ PASS flint-examples/phase4_runtime.scene.toml: ended by exit_after at 8.000 s, 4
 
 A screenshot shows what a frame looked like. A playtest shows what the game *did*: whether the player reached the bar, whether the bartender answered, whether the door opened. It says so in words a test can read, and the same run gives the same bytes every time.
 
+To follow this guide you need a scene that loads (`flint check` says so). An input script or a test script is what turns the run from a smoke test into a test.
+
+The run takes a scene, an input script and any test scripts, and plays the player's own frames with no window, GPU or sound device, each frame a fixed step of game time (1/60 s unless `--frame-step` says otherwise). It ends at the first of a script's verdict, `quit_game()`, a failed transition, `--exit-after` or `--timeout`, then writes its report and exits 0 or 1. The sections below take each part in turn.
+
+```mermaid
+flowchart TB
+    scene["the scene<br/>and its project"] --> run
+    inp["--input-script<br/>keys, pads, the pointer,<br/>expect and wait lines"] --> run
+    ts["--test-script<br/>Rhai checks on an entity<br/>named playtest"] --> run
+    run["the player's own frames<br/>no window, no GPU, no sound device<br/>a fixed step of game time a frame"]
+    run --> ends{"ends at the first of:<br/>test_pass or test_fail, quit_game,<br/>a failed transition,<br/>--exit-after, --timeout"}
+    ends --> rep["the report<br/>JSON with --json or --report"]
+    rep --> ok(["exit 0<br/>nothing failed"])
+    rep --> bad(["exit 1<br/>a check or assertion that failed, test_fail,<br/>any script error, a failed transition, a timeout,<br/>with --strict a load warning or a flint check finding"])
+    class scene,inp,ts,rep file
+    class run,ends kernel
+```
+
+<p class="diagram-key"><span class="file">files in and out</span><span class="kernel">the run</span></p>
+
 ## A playtest is an input script that asks questions
 
 The input script `flint-player --input-script` plays (keys, pads, the mouse, touch; [the format](../cli-reference/overview.md#player-screenshots-hud-included)) takes two more verbs, `expect` and `wait`. Here is the tavern's, checked in beside the scene and run by `cargo test`:
@@ -242,4 +262,5 @@ A playtest is the player without the presentation. Without `--render` there's no
 | `--screenshot-at <s>` | When (default 0) |
 | `--screenshot-every <s>` | Numbered frames every so many seconds from then |
 | `--save-from <file>` | Start from this save, loaded as the player loads one; the file is left as it is |
+| `--expression-timeline <file>` | Feed the scripts' `on_expression` from this timeline on the run's game clock (the format is `flint-player --expression-timeline`'s) |
 | `--schemas <dir>` | As for every command |

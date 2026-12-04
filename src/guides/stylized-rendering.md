@@ -1,8 +1,10 @@
 # Stylized Rendering
 
-Flint can draw some or all of a scene in a style of its own: ASCII glyphs, the pencil sketch (#273) and watercolor (#272) today, with user-written shaders (#274) to come on the same framework. This guide is about choosing. Should a style cover the whole frame or only chosen entities? Which grid should glyphs sit on? Where in the frame does a style run? It shows the captures the decision was made from. The keys and flags are in the reference, [Stylize Passes](../concepts/stylize-passes.md). The decision record is [ADR 0111](https://github.com/chrischaps/flint/blob/main/docs/adr/0111-stylized-rendering.md).
+Flint can draw some or all of a scene in a style of its own: ASCII glyphs, the pencil sketch (#273) and watercolor (#272) among others, and shaders you write yourself (`flint style new`, #274) on the same framework. This guide is about choosing. Should a style cover the whole frame or only chosen entities? Which grid should glyphs sit on? Where in the frame does a style run? It shows the captures the decision was made from. The keys and flags are in the reference, [Stylize Passes](../concepts/stylize-passes.md). The decision record is [ADR 0111](https://github.com/chrischaps/flint/blob/main/docs/adr/0111-stylized-rendering.md).
 
 Every image here was made with `flint render` from the commands beside it, at 1280x720 on an RTX 4070, and cropped at 1:1 unless it says it was zoomed.
+
+To follow along you need a scene that renders and a `flint` built with the style's package (`flint render --list-styles` lists the styles a scene can use).
 
 ## Three ways to style one frame
 
@@ -78,6 +80,32 @@ The difference shows under a render scale. Here is [`flint-examples/pbr_test.sce
 
 At the HDR stage the glyphs are drawn at half resolution and upscaled: each 8 px cell becomes a soft 16 px glyph, and bloom haloes the bright ones. At the Display stage the cells are drawn after the upscale, so they stay 8 px and sharp at any render scale. Cells are sized in points, so they keep their size on a high-DPI display too.
 
+## Where a style's settings come from
+
+A style's settings for a frame are built in layers, and each layer overrides the ones before it. The style's own defaults come first. A look the scene names (`look = "<name>"` in `[post_process]`) goes over them, and the scene's own `[post_process.styles.<name>]` keys go over the look. On the command line, `--look` goes over the scene's keys, then `--set` and `--style` words go over everything. While the game plays, F4 and a script (`set_look`, the style functions) change the same settings.
+
+An entity that carries the style's component (`ascii_style`, `pencil_style`, `watercolor_style`) is the last layer, for that entity alone: its fields win, the frame's settings fill in the rest, and `enabled = false` keeps it smooth. The component also switches the style on for that entity when the scene has no table for it.
+
+```mermaid
+flowchart TB
+    d["1. the style's own defaults"] --> l["2. a look the scene names<br/>look = NAME in [post_process]"]
+    l --> s["3. the scene's own keys<br/>the style's table under [post_process.styles]"]
+    s --> cl["4. --look on the command line"]
+    cl --> fl["5. --set words, then --style words"]
+    fl --> frame(["the frame's settings for the style"])
+    rt["while playing:<br/>F4, set_look and the style<br/>functions from a script"] -.-> frame
+    frame --> ent{"does the entity carry<br/>the style's component?"}
+    ent -- "no" --> a["the frame's settings<br/>where the style covers the whole frame"]
+    ent -- "yes" --> b["its own fields win, for that entity<br/>the frame's settings fill in the rest<br/>enabled = false keeps it smooth"]
+    class d,cl,fl,frame,ent kernel
+    class l,s,a,b file
+    class rt you
+```
+
+<p class="diagram-key"><span class="kernel">the engine and its command line</span><span class="file">what the scene's file says</span><span class="you">you, while it runs</span></p>
+
+The reference has each layer's rules: [Looks](../concepts/stylize-passes.md#looks-in-scenes-f4-and-scripts) and [Looks and sweeps](../concepts/stylize-passes.md#looks-and-sweeps).
+
 ## Choosing, in short
 
 | You want | Use |
@@ -109,4 +137,6 @@ Then confirm the winner with one render at the final size, since cells are in po
 
 ## Adding a style
 
-A style is a module in `crates/flint-render/src/stylize/` exporting a `StyleDescriptor` and a `StylePass`, plus its name in `register_styles!`. The scene table, the F4 editor, `--style`, `--sweep` and the goldens all come from the descriptor. A style that should apply per entity names a component and reads `frame.variants()`. The walkthrough is the reference's [Writing a style](../concepts/stylize-passes.md#writing-a-style). Start from `invert`, the 140-line template. Add a golden case to `crates/flint-cli/tests/golden/stylize.goldens.toml`, and a capture here.
+A style written in a shader alone needs no Rust: `flint style new <name>` writes a `<name>.shader.toml` and `<name>.wgsl` to start from ([User-authored styles](../concepts/stylize-passes.md#user-authored-styles)).
+
+A style written in Rust is a `StyleDescriptor` and a `StylePass`. An engine style lives in a package: `packages/invert/` is the template, a `package.toml` and one crate whose `style.rs` holds the descriptor and the pass and whose `player.rs` registers it (`registry.style(&STYLE)`). A game's own Rust style is handed over from its [player extension](player-extensions.md#styles). The scene table, the F4 editor, `--style`, `--sweep` and the goldens all come from the descriptor. A style that should apply per entity names a component and reads `frame.variants()`. The walkthrough is the reference's [Writing a style](../concepts/stylize-passes.md#writing-a-style). Add a golden case in the package's `goldens/` folder, and a capture here.

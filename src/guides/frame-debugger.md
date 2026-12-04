@@ -4,6 +4,27 @@ A frame is usually seen as one picture. Underneath it are a dozen passes or more
 
 ![The frame debugger on the stylize_props capture: the pass tree on the left with the Scene pass selected and its draw-list layers under it, the HDR scene tonemapped in the middle with a texel read under the cursor, the barrel's draws from every pass on the right, and the frame's GPU time by pass along the bottom](../images/frame-debugger-overview.jpg)
 
+This guide covers the window. To follow it you need a capture, and the next section says how to take one.
+
+A capture is one folder, and every `flint frame` command reads it. `flint render` or the running player writes the folder. `show` prints it as text or JSON, `image` writes a picture of one of its targets, `diff` compares two captures, and `open` is the window this page describes. Those four read only the folder. `replay` is the one that draws the frame again, so it also needs the scene, its assets and a GPU, and it writes what it drew as a new capture the others can read.
+
+```mermaid
+flowchart TB
+    r["flint render --frame-capture"] --> cap
+    p["the player<br/>--capture-frame-at, --capture-on-hitch,<br/>Shift+F2, an input script's capture frame line"] --> cap
+    cap["NAME.flintframe<br/>manifest.json, the targets' images,<br/>replay inputs, a trace when one was recording"]
+    cap --> show["flint frame show<br/>the frame as text or JSON"]
+    cap --> img["flint frame image<br/>one target as a picture"]
+    cap --> diff["flint frame diff A B<br/>what differs between two captures"]
+    cap --> win["flint frame open<br/>the window on this page"]
+    cap --> rep["flint frame replay<br/>draws the frame again<br/>needs the scene, its assets and a GPU"]
+    rep -. "writes a new capture" .-> cap
+    class r,p,show,img,diff,win,rep kernel
+    class cap file
+```
+
+<p class="diagram-key"><span class="kernel">a command</span><span class="file">the capture on disk</span></p>
+
 ## Opening a capture
 
 A capture is the folder `flint render --frame-capture` writes, or the player's `--capture-frame-at`, Shift+F2 and `--capture-on-hitch` ([Profiling: a frame's images](profiling.md#a-frames-images)). Open one with:

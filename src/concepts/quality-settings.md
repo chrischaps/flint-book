@@ -37,6 +37,39 @@ draws it under the caps (`effective_post_process_config()`). A scene load
 replaces the look and keeps the caps, so a tier holds from track to track,
 and lifting a cap brings the scene's effect back.
 
+So a frame is drawn from two things that never overwrite each other. In
+the desktop player the settings in force start from the four environment
+aliases ([below](#from-the-command-line-a-page-and-a-phone)), then `--msaa`
+and `--render-scale`, then `--quality`, each over the one before; a
+script's `set_quality` merges its keys into them later. The look is the
+scene's. The post keys of the settings cap the look, and the frame draws
+the result.
+
+```mermaid
+flowchart TB
+    env["Environment aliases<br/>FLINT_SHADOWS, FLINT_SHADOW_RES,<br/>FLINT_LOD_SCALE, FLINT_DRAW_DISTANCE_SCALE"]
+    flags["--msaa and --render-scale"]
+    quality["--quality key=value,..."]
+    script["A script's set_quality"]
+    settings["The quality settings in force"]
+    look["The scene's look, kept whole"]
+    drawn["The look under the caps:<br/>what the frame draws"]
+    rest["Render scale, MSAA, shadows,<br/>distance levers, a package's keys"]
+
+    env -- "then" --> flags
+    flags -- "then" --> quality
+    quality -- "at startup" --> settings
+    script -- "merged in, between frames" --> settings
+    look --> drawn
+    settings -- "post keys cap it" --> drawn
+    settings -- "the other keys" --> rest
+
+    class env,flags,quality you
+    class script,look file
+    class settings,drawn,rest kernel
+```
+<p class="diagram-key"><span class="you">you, at launch</span><span class="file">the game's files</span><span class="kernel">the kernel</span></p>
+
 ## A package's own keys
 
 A package that draws (its render feature) can put its own levers in the

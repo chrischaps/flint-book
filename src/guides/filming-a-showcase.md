@@ -8,6 +8,41 @@ trailer, review footage, a regression run of a scripted level. The stylize
 showcase film (#434) is made this way, and the second half of this page is
 how.
 
+To follow the first half you need a project with a scene that plays, and
+ffmpeg on the PATH for `--encode mp4`.
+
+| On this page | What it covers |
+|---|---|
+| [One command](#one-command) | `flint capture`, the shot list and its flags |
+| [What a take is](#what-a-take-is) | The stepped `flint play` run behind each take |
+| [The showcase film](#the-showcase-film), [A beat](#a-beat), [A cut](#a-cut) | How the stylize film's scenes and cameras are written |
+| [Two runs, one film](#two-runs-one-film) | Checking that two captures agree |
+| [Cutting the film](#cutting-the-film) | Joining takes, and checking every frame |
+| [Music on the same clock](#music-on-the-same-clock) | A score that lands on the same frames every run |
+
+A shot list is the one input. `flint capture` plays each take of each shot
+as a stepped `flint play` run that writes every frame, so a take is a folder
+of numbered PNGs with a `take.json` and the player's log beside them. With
+`--verify` each take is captured a second time and compared frame by frame,
+and a difference fails the command. With `--encode mp4` ffmpeg turns each
+take's frames into a video.
+
+```mermaid
+flowchart TB
+    shots["the shot list<br/>NAME.shots.toml<br/>shots and their takes"] --> cap["flint capture"]
+    cap --> take["for each take:<br/>one stepped flint play run<br/>that writes every frame"]
+    take --> frames["OUT/SHOT/TAKE/<br/>frame_0001.png and on<br/>take.json, player.log"]
+    frames -- "--verify" --> again["capture the take again<br/>compare frame by frame"]
+    again --> vj["verify.json<br/>exit 1 when a frame differs"]
+    frames -- "--encode mp4" --> ff["ffmpeg"]
+    ff --> mp4["OUT/SHOT/TAKE.mp4"]
+    class shots,frames,vj,mp4 file
+    class cap,take,again kernel
+    class ff host
+```
+
+<p class="diagram-key"><span class="file">files</span><span class="kernel">flint's work</span><span class="host">another program</span></p>
+
 ## One command
 
 ```bash

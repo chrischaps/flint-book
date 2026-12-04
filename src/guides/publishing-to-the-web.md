@@ -12,6 +12,30 @@ python -m http.server -d flint-examples/dist/web      # any static server will d
 
 The folder it writes plays in any browser with WebGPU (Chrome and Edge 113+, Safari 26+, Firefox on Windows). It has no server code and needs no special headers, so GitHub Pages, Netlify, an S3 bucket or `python -m http.server` can all serve it. [play.chaps.dev](https://play.chaps.dev) is built with this same command.
 
+This guide gets a game that plays on the desktop into a folder a static server serves. You need a project that passes `flint check`, and either a web player you already built or the tools to build one (the last line of this page).
+
+The command does three things, each covered below: it packs the game into a bundle, gets a web player that can play it, and lists the game in `games.json`.
+
+```mermaid
+flowchart TB
+    game["the game's folder<br/>flint.toml, bundle.toml, scenes, assets"] --> exp["flint export web"]
+    exp --> s1["1. pack the game<br/>as flint bundle does, checked first"]
+    exp --> s2["2. get the player<br/>copy the --player folder,<br/>or build one with trunk"]
+    exp --> s3["3. add the game's entry<br/>to the listing"]
+    s1 --> pack["games/ID/ID.flintpack<br/>and its late parts"]
+    s2 --> player["index.html<br/>the player's js and wasm<br/>player.json"]
+    s3 --> list["games.json"]
+    pack --> site["the output folder<br/>dist/web unless --out names another"]
+    player --> site
+    list --> site
+    site --> srv["any static server"]
+    class game,pack,player,list,site file
+    class exp,s1,s2,s3 kernel
+    class srv host
+```
+
+<p class="diagram-key"><span class="kernel">flint's work</span><span class="file">files</span><span class="host">what serves them</span></p>
+
 ## What's in the folder
 
 ```text
@@ -30,6 +54,24 @@ dist/web/
 ```
 
 A folder holding one game plays it at its bare address. A folder holding several shows a chooser there, and `?game=<id>` plays one of them. Other packed scenes are a query away: `?scene=pencil_sketch.scene.toml`. The [web design notes](https://github.com/chrischaps/flint/blob/main/docs/design/web.md#try-it) list every query key.
+
+A visit fetches those files in this order. The page comes first, and it reads `games.json` to learn which games the folder holds. The player then fetches the chosen game's `.flintpack` (with a progress bar), uses its files as the game's file system and loads the scene the pack's manifest names. Parts the game marked `[late]`, its sound for one, are fetched once the game is running.
+
+```mermaid
+sequenceDiagram
+    participant B as the browser
+    participant S as the static server
+    B->>S: index.html
+    S-->>B: the page
+    B->>S: games.json, and the player's js and wasm
+    S-->>B: the games listed, and the player
+    Note over B: one game, or ?game=ID, picks the game
+    B->>S: games/ID/ID.flintpack
+    S-->>B: scenes, models, scripts, schemas
+    Note over B: the player loads the start scene and draws
+    B->>S: games/ID/ID.audio.flintpack
+    S-->>B: the late part, here the game's sound
+```
 
 ## The three steps
 
@@ -97,13 +139,14 @@ A project-root `bundle.toml` still applies: its `exclude` keeps a file out even 
 
 | Flag | Default | |
 |---|---|---|
-| `<game>` | `.` | the game's root folder |
+| `<game>` | `.` | the game's root folder, or one `.scene.toml` of a project: that scene and what it reaches |
 | `--out <dir>` | `<game>/dist/web` | the folder to write |
 | `--player <dir>` | build one for the folder's games | a trunk build of `crates/flint-player` to copy |
 | `--engine <dir>` | the CLI's own tree | the Flint checkout trunk builds the player from |
 | `--name <id>` | `bundle.toml`'s, else `flint.toml`'s `id`, else the folder's | lowercase letters, digits, `-` and `_` |
 | `--scene <file>` | `bundle.toml`'s, else `flint.toml`'s `scene` | the start scene |
 | `--meta key=value` | | a `[web]` key, repeatable |
+| `--home <url>` | | the site's front page, a URL or a path from this folder: the player's bare address goes there instead of listing the games, and `quit_game()` goes back to it. Kept in `games.json`; an empty value clears it |
 | `--clean` | | empty an earlier export first |
 
 Building the player requires trunk (`cargo install trunk --locked`) and the wasm target (`rustup target add wasm32-unknown-unknown`).

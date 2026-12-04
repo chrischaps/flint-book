@@ -4,6 +4,17 @@ Most Flint games are scenes, schemas and Rhai scripts that the stock `flint-play
 
 An extension is a type that implements `flint_player::PlayerExtension`. Every method has a no-op default, so you implement only what you need. A player with no extensions behaves exactly as `flint-player` does.
 
+This guide gets you from a game project to a binary of your own with Rust in the frame. You need a project with the engine at `engine/` ([Building a Game Project](building-a-game-project.md)) and a Rust toolchain.
+
+| On this page | What it covers |
+|---|---|
+| [A Game Binary](#a-game-binary) | The crate, its `Cargo.toml`, `main` and the features the player links |
+| [The Hooks](#the-hooks) | Every method of `PlayerExtension` and when it runs |
+| [The frame](#the-frame) and [Stages](#stages) | Where each hook falls in a frame |
+| [A script module of the game's own](#a-script-module-of-the-games-own) | Functions for scripts, and the commands they queue |
+| [Game UI with egui](#game-ui-with-egui) | Panels and windows, input order, fonts |
+| [Commands of the Game's Own](#commands-of-the-games-own) | Running the game's Rust from the command line |
+
 ## A Game Binary
 
 The game crate depends on the engine crates by path, usually through a subtree at `engine/` (see [Building a Game Project](building-a-game-project.md)). Any third-party crate that crosses the engine boundary (`egui`, `winit`, `wgpu`, `rhai`, `glam`) must use the **same version as `engine/Cargo.toml`**. Otherwise two copies get linked and an `egui::Context` from one isn't the other's type. `rhai` needs its `sync` feature, as the engine uses it.
@@ -207,6 +218,33 @@ Only the game's binary knows these styles: the stock `flint-player`, `flint rend
 
 Each frame the player ticks the clock, applies any input script, advances a scene transition, then calls every extension's `pre_update`. Game events are collected next, and then scripts' `on_update` runs. Whatever an extension writes to the world is visible to scripts **in the same frame**.
 
+The diagram shows one frame from top to bottom, with the engine's work on the left of each step and the hook an extension hears there on the right. `update` is called at each stage right after the engine's own subsystems hear it, and `script_command` each time the frame's script commands are handed out. When the game's step is done the frame is drawn, and `ui` and `debug_panel_ui` run inside the egui pass of that draw. [A Frame, Start to Finish](../architecture/frame.md) has the engine's side in full.
+
+```mermaid
+flowchart TB
+    a["the frame starts"] --> a1["update at Clock"]
+    a1 --> b["the clock ticks<br/>scripted input plays"]
+    b --> b1["update at Input"]
+    b1 --> c["a scene transition advances"]
+    c --> c1["pre_update<br/>then update at PreScripts"]
+    c1 --> d["scripts run on_update"]
+    d --> d1["update at Scripts"]
+    d1 --> e["fixed physics steps"]
+    e --> e1["update at View, Physics, Tweens"]
+    e1 --> f["script commands are handed out<br/>camera overrides: the camera is final"]
+    f --> f1["script_command<br/>then update at PostPhysics"]
+    f1 --> g["scripts run on_draw_ui<br/>their commands are handed out"]
+    g --> g1["script_command<br/>then update at ScriptUi"]
+    g1 --> h["sound, animation, particles,<br/>made assets, the renderer's sync"]
+    h --> h1["update at Sound, Animate, Pose,<br/>Animation, MadeAssets, Sync"]
+    h1 --> i["the frame is drawn"]
+    i --> i1["ui and debug_panel_ui<br/>in the egui pass"]
+    class a,b,c,d,e,f,g,h,i kernel
+    class a1,b1,c1,d1,e1,f1,g1,h1,i1 host
+```
+
+<p class="diagram-key"><span class="kernel">the engine's frame</span><span class="host">your extension's hooks</span></p>
+
 `ExtensionCtx` gives `pre_update`:
 
 - `world`: the ECS world, mutable.
@@ -231,8 +269,12 @@ Each frame the player ticks the clock, applies any input script, advances a scen
 | `Scripts` | After `on_update`, before the fixed physics steps |
 | `View` | After the physics steps, where a controller places the frame's eye (`PlayerView::eye`: the first-person one is in, the vehicle package's chase camera writes its own); the camera follows it straight after |
 | `Physics` | After the camera followed the frame's eye |
+| `Tweens` | After the style tweens move on with game time, before the frame's script commands: where the animation package moves its field tweens |
 | `PostPhysics` | After script commands and camera overrides: the camera is final for the frame |
 | `ScriptUi` | After `on_draw_ui` and the draw commands |
+| `Sound` | Where the audio package plays the frame's sound triggers |
+| `Animate` | Where the animation package moves its clock on and tells scripts of clip ends and cues |
+| `Pose` | After the bones go to the GPU: bone probes, then IK |
 | `Animation` | After audio triggers, animation and particles |
 | `MadeAssets` | After the asset makers' frame (the procgen queue) and living props |
 | `Sync` | After the renderer's sync, the frame's post overrides and quality; before the frame's input is cleared |

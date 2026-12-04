@@ -4,6 +4,32 @@
 
 Flint's query language is a simple filter: one resource, and at most one condition on it. `entities where archetype == 'door'` is a whole query. It is parsed by a PEG grammar (pest) and run against the ECS world. Three things use it: `flint query`, the `query` of a [constraint](constraints.md), and the viewer, which evaluates the same constraints.
 
+This page is the whole language. Read it before you write a query on the command line or in a constraint.
+
+## How a query is answered
+
+A query is parsed whole, then every entity of the loaded world is tested against its one condition, in name order. The world is a scene file loaded the usual way, or a running game's world as it stands (`--attach`).
+
+```mermaid
+flowchart TB
+    q(["entities where door.locked == true"]) --> p["parse the whole string<br/>one resource, at most one condition"]
+    p -- "anything left over" --> bad(["a parse error"])
+    p --> w["take every entity of the loaded world<br/>in name order"]
+    w --> f{"what does the<br/>field name?"}
+    f -- "archetype, name or parent" --> s["the entity's archetype, its name,<br/>or its parent's name"]
+    f -- "anything else" --> c["a path from a component:<br/>tables by key,<br/>arrays by index or x, y, z, w"]
+    s --> cmp{"a string, number or boolean there,<br/>the same kind as the query's value,<br/>and the comparison holds?"}
+    c --> cmp
+    cmp -- "yes" --> keep(["the entity is in the answer"])
+    cmp -- "no, or nothing there" --> skip(["the entity is left out"])
+    class q you
+    class p,w,s,c kernel
+```
+
+<p class="diagram-key"><span class="you">what you write</span><span class="kernel">the kernel</span></p>
+
+Nothing in this is an error except a string that does not parse. A field the entity lacks, a path that runs off the end of an array, and a value of another kind (a number compared with a string) all leave the entity out. With no condition, every entity is in the answer.
+
 ## Grammar
 
 The query language is defined in `crates/flint-query/src/grammar.pest`:
@@ -30,7 +56,7 @@ Two resource types can be queried:
 | Resource | Description |
 |----------|-------------|
 | `entities` | Returns entity data (name, archetype, components) |
-| `components` | Returns component definitions from the schema registry |
+| `components` | Returns the names of the components the scene's entities carry, sorted, each once. A condition is ignored |
 
 ## Operators
 
@@ -52,6 +78,8 @@ Fields use dot notation to access nested values, and step into an array by an ax
 |---------|---------|
 | `archetype` | The entity's archetype name |
 | `name` | The entity's name |
+| `parent` | The name of the entity's parent. An entity with no parent has no value here, so it matches nothing |
+| `door` | A component's name alone reads as `true` on an entity that carries it: `entities where door == true` |
 | `door.locked` | The `locked` field of the `door` component |
 | `transform.position.z` | The third element of `transform.position`: `x`, `y`, `z` and `w` name an array's first four |
 | `transform.position[2]` | The same element by its index, counted from 0 |
@@ -144,8 +172,8 @@ See [Asking a running game](../cli-reference/overview.md#asking-a-running-game).
 The language is one resource and one `field operator value` comparison. It has:
 
 - no `and`, `or` or `not`: a query with one is a parse error, not a query that checks half of what it says;
-- no `has <component>` test, though comparing any field of a component selects only entities that carry it;
-- no way to reach a parent or a child (`parent.archetype`, "any child where ...");
+- no `has <component>` keyword: `entities where door == true` is that test, and comparing any field of a component selects only entities that carry it;
+- no way to reach into a parent or a child (`parent.archetype`, "any child where ..."): `parent` is the parent's name and nothing more;
 - no comparison between two fields, and no arithmetic.
 
 A constraint that needs two conditions is written as two constraints, or as a `query` that selects by one and a `kind` that checks the other. A constraint whose query does not parse is an error from `flint validate`, `flint check` and the viewer, naming the constraint, its file and the parse error; it is never skipped.

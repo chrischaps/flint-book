@@ -136,7 +136,7 @@ All three approaches produce the same result. The `flint edit --watch` viewer de
 Run the constraint checker to verify your scene is well-formed:
 
 ```bash
-flint validate levels/my-scene.scene.toml
+flint validate scenes/my-scene.scene.toml
 ```
 
 This checks your scene against the rules in the `constraints/` folder of each schema directory the project names. The engine's own set has none; the examples' layer brings three about rooms and doors. See [Constraints](../concepts/constraints.md) for details.

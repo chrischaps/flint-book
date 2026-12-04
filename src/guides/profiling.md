@@ -2,6 +2,40 @@
 
 Two tools say where a frame's time goes. **GPU timing** shows how long the GPU spends on each phase of the frame, in the F2 overlay and in `RenderStats`. The **`profile` feature** sends the frame loop's CPU time to [Tracy](https://github.com/wolfpld/tracy), scope by scope. Both are off until asked for, and a build without the feature carries none of the profiler. For what a frame drew and with which GPU state, [capture it in RenderDoc or PIX](#capturing-a-frame-in-renderdoc), where Flint's frames are named part by part. Below the scopes, [a sampling profiler](#when-scopes-arent-enough) sees what no scope covers: wgpu, the driver, Rapier, Rhai. On a phone, start with [the next section](#profiling-on-a-phone): there most GPU times read zero.
 
+## Start from the question
+
+This page is long because each tool answers a different question. Start from the question you have. You need a scene that plays, and for the GPU's side an adapter that reports timestamps (most desktop ones do).
+
+Three chains run from cheap to costly. For a slow frame, the F2 graph, the `--perf` line and the hitch log say which phase or script took the time, a scope trace says which scope inside it, and a sampling profiler says which function. For the GPU, its timing says what each pass cost, a frame capture says what each pass drew and left behind, and RenderDoc or PIX shows the GPU's state call by call. For a change, two perf reports compared say whether it helped. Load time has its own report.
+
+```mermaid
+flowchart TB
+    q0{"what do you want to know?"}
+    q0 -- "was a frame slow,<br/>and whose time was it?" --> t1["the F2 graph, the --perf line,<br/>--hitch-log"]
+    t1 -- "which scope<br/>inside that phase?" --> t2["a scope trace<br/>--trace or Shift+F3, read by flint profile<br/>or Tracy with the profile feature"]
+    t2 -- "which function<br/>inside that scope?" --> t3["a sampling profiler<br/>on the profiling build"]
+    q0 -- "what does each pass<br/>cost on the GPU?" --> g1["GPU timing<br/>F2, or flint render --gpu-time"]
+    g1 -- "what did a pass draw,<br/>and into what?" --> g2["a frame capture<br/>--frame-capture or Shift+F2,<br/>read by flint frame"]
+    g2 -- "with which GPU state,<br/>call by call?" --> g3["RenderDoc or PIX"]
+    q0 -- "did my change make it<br/>faster or slower?" --> c1["--perf-report from both builds<br/>scripts/perf-compare.py"]
+    q0 -- "why does it take<br/>so long to load?" --> l1["--load-report"]
+    class t1,t2,g1,g2,c1,l1 kernel
+    class t3,g3 host
+```
+
+<p class="diagram-key"><span class="kernel">Flint's own tools</span><span class="host">another program</span></p>
+
+| The question | Where on this page |
+|---|---|
+| Is it a phone or a tablet? | [Profiling on a phone](#profiling-on-a-phone) |
+| What does each pass cost on the GPU? | [GPU timing](#gpu-timing), [Timing headless](#timing-headless), [Costing a part without timestamps](#costing-a-part-without-timestamps) |
+| What did the frame draw? | [A frame's description](#a-frames-description), [A frame's images](#a-frames-images), [Capturing from the running player](#capturing-from-the-running-player), [Capturing a frame in RenderDoc](#capturing-a-frame-in-renderdoc) |
+| Where does a frame's CPU time go? | [The perf line](#the-perf-line), [The `profile` feature](#the-profile-feature), [Recording a trace](#recording-a-trace), [Reading a trace from the CLI](#reading-a-trace-from-the-cli), [The flame view](#the-flame-view) |
+| Why did it stutter? | [Frame pacing](#frame-pacing), [Hitches](#hitches), [The frame-time graph](#the-frame-time-graph), [Finding a hitch](#finding-a-hitch) |
+| Did a change help? | [Comparing two runs](#comparing-two-runs) |
+| Why is loading slow? | [Load time](#load-time) |
+| Which function, below what Flint times? | [When scopes aren't enough](#when-scopes-arent-enough) |
+
 ## Profiling on a phone
 
 On a phone most of this page reads wrong or not at all, and the two obvious fallbacks measure nothing. This is what works in the web player on a Pixel 8 Pro (Mali-G715, Chrome), learned in #378 and #568. The drivers are in [`tools/phone-perf/`](https://github.com/chrischaps/Flint/blob/main/tools/phone-perf/README.md), which says how to build the site and bundle and reach the phone over adb.

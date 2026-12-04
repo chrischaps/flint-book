@@ -15,6 +15,9 @@ create-missing = false
 default-theme = "coal"
 preferred-dark-theme = "coal"
 additional-css = ["theme/css/custom.css"]
+# Diagrams: a ```mermaid block is drawn by theme/js/flint-diagrams.js with the
+# Mermaid build vendored beside it (no preprocessor, so plain `mdbook build` works)
+additional-js = ["theme/js/mermaid.min.js", "theme/js/flint-diagrams.js"]
 git-repository-url = "https://github.com/chrischaps/flint-book"
 site-url = "/flint/"
 no-section-label = false

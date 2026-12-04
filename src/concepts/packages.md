@@ -6,6 +6,24 @@ A game should carry only the engine it uses. A kart racer has no reason to link 
 
 Each package has a manifest, `packages/<name>/package.toml`, that says what it owns. So a tool or an agent can ask what exists without compiling anything, and a test in the engine holds every crate, schema, script module and command of the tree to exactly one manifest. The design is [ADR 0136](https://github.com/chrischaps/Flint/blob/main/docs/adr/0136-the-package-model.md).
 
+This page is for anyone who decides what a game is built from: which packages there are, how a game lists them, and what happens when a scene uses one the list leaves out.
+
+One line of `[packages]` reaches everything the package's manifest names. With `living` as the example:
+
+```mermaid
+flowchart LR
+    line["flint.toml, under packages<br/>the living line"] --> man["packages/living/package.toml<br/>what the package owns"]
+    man --> sch["schemas<br/>living_prop, shallow_wooze,<br/>the living and wooze scene tables"]
+    man --> mod["script modules<br/>living, wooze, debug"]
+    man --> crt["crates, linked by flint build<br/>flint-living, flint-wooze"]
+    man --> flg["command-line flags of its own"]
+    man --> req["what it requires<br/>procgen comes along"]
+    class line,man,sch file
+    class mod,crt,flg,req pkg
+```
+
+<p class="diagram-key"><span class="file">a file</span><span class="pkg">the package's part of the game</span></p>
+
 ## The packages
 
 | Package | Tier | What it brings | Comes with |
@@ -37,6 +55,7 @@ Each package has a manifest, `packages/<name>/package.toml`, that says what it o
 | `living` | feature | Living props and the wooze field: `living_prop`, `shallow_wooze`, `[living]`, `[wooze]`, and the `living`, `wooze` and `debug` script modules | `procgen` |
 | `music` | feature | Music sessions: `music_session`, stems on buses, the conductor and the beat, the `music` script module | `audio` |
 | `rhythm` | feature | Charts judged against the music, with 1 kHz pad capture, and the `conducted` script module | `music`, `audio` |
+| `rig-2d` | feature | Cutout and mesh-deform 2D rigs: bone clips with events and blending, and skinned sprites (`cutout`, `sprite_mesh`) ([2D Skeletal Animation](skeletal-2d.md)) | `animation`, `rig`, `sprite` |
 | `vehicle` | feature | Raycast-wheel vehicles on a Rapier body, with arcade assists, and the `vehicle` script module | `physics` |
 | `ai` | feature | AI asset generation, AI-written procgen specs and the cost ledger | `procgen` |
 
@@ -50,7 +69,7 @@ The **tier** says who has a package without asking:
 
 ## A game lists what it uses
 
-`[packages]` in `flint.toml` lists the packages the game uses. `flint init` writes it empty, with a comment, so a new game is the kernel and the standard packages. The 2d template writes eight `= false` lines instead (`physics`, `first-person`, `rig`, `particles`, `terrain`, `grass`, `panels` and `ocean`), each with a comment saying what deleting it brings back, and lists `sprite = "*"`, so a 2D game starts without what a flat game has no use for and keeps its sprites, sound, animation, flipbooks, procgen and the F3 panels:
+`[packages]` in `flint.toml` lists the packages the game uses. `flint init` writes it empty, with a comment, so a new game is the kernel and the standard packages. The 2d template writes seventeen `= false` lines instead (`physics`, `first-person`, `rig`, `particles`, `terrain`, `grass`, `panels` and `ocean`, and the nine [style packages](#the-style-frame-and-the-styles)), each with a comment saying what deleting it brings back, and lists `sprite = "*"`, so a 2D game starts without what a flat game has no use for and keeps its sprites, sound, animation, flipbooks, procgen and the F3 panels:
 
 ```toml
 [packages]
@@ -89,7 +108,22 @@ flint build --dry-run
 
 ## Adding a package, start to finish
 
-Say a game wants living props. Its scene gains a `living_prop` entity, and then:
+Say a game wants living props. Its scene gains a `living_prop` entity, and then `flint check` leads the rest: each error it reports names the next step, until it reports none.
+
+```mermaid
+flowchart TB
+    start(["a scene gains a living_prop"]) --> chk["flint check"]
+    chk --> q{"what does<br/>it report?"}
+    q -- "unlisted-package" --> l["list the package in flint.toml<br/>by hand, or flint package used --write"]
+    l --> chk
+    q -- "unbuilt-package" --> b["flint build<br/>a flint-player and a flint with living"]
+    b --> chk
+    q -- "no problems" --> p(["flint play and flint render<br/>draw the props"])
+    class start,l,b you
+    class chk kernel
+```
+
+<p class="diagram-key"><span class="you">what you do</span><span class="kernel">the kernel</span></p>
 
 1. **`flint check` says what's missing.** The new entity is an `unlisted-package` error: `the component `living_prop` is the `living` package's, and [packages] doesn't list it`, with the hint `add `living = "*"` under [packages] in flint.toml`.
 2. **List it.** Add `living = "*"` under `[packages]` in `flint.toml`, or run `flint package used --write`, which adds every package the project reaches. `procgen` comes along, since `living` needs it.
@@ -126,6 +160,24 @@ gamepad = ["flint-rhythm-game/gamepad"]
 [with.debug-hud]
 features = ["flint-rhythm-game/debug-hud"]
 ```
+
+So a stock binary learns of a package from its manifest by two roads, and neither is an edit by hand: the script's generated Cargo lines say what to compile, and each launcher's build script lists the package's player part and commands in the binary.
+
+```mermaid
+flowchart TB
+    m["packages/NAME/package.toml<br/>build features, rust, rust.devices, with.OTHER"] --> s["scripts/package-sync.py"]
+    s --> p["crates/flint-player/Cargo.toml<br/>between the package-sync markers:<br/>a feature and an optional dependency<br/>for each package"]
+    s --> c["crates/flint-cli/Cargo.toml<br/>the same two blocks"]
+    m --> br["each launcher's build script<br/>lists the package's player part<br/>and its commands"]
+    p --> bin(["the stock flint-player and flint"])
+    c --> bin
+    br --> bin
+    class m,p,c file
+    class s,br kernel
+    class bin host
+```
+
+<p class="diagram-key"><span class="file">a file</span><span class="kernel">the engine's tooling</span><span class="host">a binary</span></p>
 
 Adding a package is two steps:
 

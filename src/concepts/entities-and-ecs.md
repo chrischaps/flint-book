@@ -2,7 +2,7 @@
 
 > **Package:** `engine`, the kernel: every game has it ([Packages](packages.md)).
 
-Flint uses an Entity-Component-System (ECS) architecture, with a world of its own (`flint-ecs`). This page explains how entities, components, and IDs work in Flint.
+Flint uses an Entity-Component-System (ECS) architecture, with a world of its own (`flint-ecs`). This page explains how entities, components, and IDs work in Flint. Every other concept page uses these words, so read it before you write a scene or a script.
 
 ## What Is ECS?
 
@@ -21,6 +21,23 @@ Every entity gets a stable `EntityId` --- a 64-bit integer that:
 - Is never reused across a scene transition or an editor's reload either: the next world's ids start past the last one's, so an id a script kept names nothing in the new scene
 
 The world keys everything by `EntityId`: an entity's record (its name and components), its parent and its children. A name finds its id, and an id its name, in one map access.
+
+The picture is a world loaded from a scene of three entities, where `front_door` and `kitchen` name `main_hall` as their parent, each entity writes a `transform` and each room its `bounds`. The ids are the names' ranks: `front_door` is 1, `kitchen` 2 and `main_hall` 3. Beside the records the world keeps a map from each name to its id and an index from each component to the ids that carry it, both kept in step as entities change.
+
+```mermaid
+flowchart TB
+    subgraph world["one FlintWorld"]
+        direction TB
+        hall["id 3: main_hall<br/>archetype room<br/>transform, bounds"]
+        door["id 1: front_door<br/>archetype door<br/>transform, door, audio_trigger"]
+        kit["id 2: kitchen<br/>archetype room<br/>transform, bounds"]
+        hall -- "parent of" --> door
+        hall -- "parent of" --> kit
+        nm["the name map<br/>front_door 1<br/>kitchen 2<br/>main_hall 3"]
+        ci["the component index<br/>audio_trigger: 1<br/>bounds: 2, 3<br/>door: 1<br/>transform: 1, 2, 3"]
+    end
+    class hall,door,kit,nm,ci kernel
+```
 
 ```rust
 // From flint-core
@@ -44,6 +61,8 @@ While entity IDs are the internal identifier, entities in Flint are also **named
 archetype = "door"
 ```
 
+The `door` and `room` archetypes on this page come from the [examples' layer](schemas.md#the-examples-layer), `schemas/examples/`, not from the engine's own set. A game has them only if its `flint.toml` lists that folder.
+
 Names must be unique within a scene. They're used in:
 - CLI commands: `--name "front_door"`
 - Parent references: `parent = "main_hall"`
@@ -62,13 +81,13 @@ struct Transform { position: Vec3, rotation: Vec3 }
 In Flint, components are `toml::Value` maps, defined by schema files:
 
 ```toml
-# schemas/components/transform.toml
+# schemas/components/transform.toml (rotation_quat and shear left out)
 [component.transform]
-description = "Position and rotation in 3D space"
+description = "Spatial transform for positioning entities"
 
 [component.transform.fields]
 position = { type = "vec3", default = [0, 0, 0] }
-rotation = { type = "vec3", default = [0, 0, 0] }
+rotation = { type = "vec3", default = [0, 0, 0], description = "Euler angles in degrees" }
 scale = { type = "vec3", default = [1, 1, 1] }
 ```
 
@@ -97,16 +116,36 @@ An archetype is a named bundle of components that defines an entity "type":
 # schemas/examples/archetypes/door.toml (the examples' layer)
 [archetype.door]
 description = "A door entity"
-components = ["transform", "door"]
+components = ["transform", "door", "audio_trigger"]
 
 [archetype.door.defaults.door]
 style = "hinged"
 locked = false
+
+[archetype.door.defaults.audio_trigger]
+on_interact = "door_open.ogg"
 ```
 
-When you create an entity with `--archetype door`, Flint ensures it has the required components and fills in defaults for any missing values. The scene loader does the same at load time: archetype defaults go in first, then the authored fields, then any component-schema `default` for a field the author left out (see [Scenes](scenes.md#loading-and-saving)).
+An entity's components are filled in when its scene loads, from three places in a fixed order: the archetype's defaults go in first, then the authored fields are merged over them field by field, then any component-schema `default` fills a field the author left out (see [Scenes](scenes.md#loading-and-saving)). `flint entity create --archetype door` writes only the archetype and the `--props` you give, so the entity it makes is filled in the same way.
 
-Archetypes are not rigid types --- an entity can have components beyond what its archetype specifies. The archetype defines the *minimum* set.
+The picture follows `vault_door`, created by the command in the next section with a `transform` position and `door.locked = true`:
+
+```mermaid
+flowchart TB
+    a["first, the door archetype's defaults<br/>door: style hinged, locked false<br/>audio_trigger: on_interact door_open.ogg"] --> m["merged field by field<br/>the scene's value wins"]
+    b["second, the scene's own tables<br/>door: locked true<br/>transform: position 0, 0, 0"] --> m
+    m --> m2["fields still missing<br/>take the schema's default"]
+    c["third, the component schemas' defaults<br/>door: open_angle 90<br/>transform: rotation 0, 0, 0 and scale 1, 1, 1"] --> m2
+    m2 --> e(["vault_door in the world<br/>door: style hinged, locked true, open_angle 90<br/>audio_trigger: on_interact door_open.ogg<br/>transform: position, rotation, scale"])
+    class a,b,c file
+    class m,m2 kernel
+```
+
+<p class="diagram-key"><span class="file">from a file</span><span class="kernel">the scene loader</span></p>
+
+An archetype adds only the components it has `defaults` for. Its `components` list names what an entity of that kind is meant to carry, and nothing adds a listed component with no defaults: a door written without a `transform` has none. A [constraint](constraints.md) such as the examples' `doors_have_transform` is what holds a scene to the list.
+
+Archetypes are not rigid types --- an entity can have components beyond what its archetype specifies.
 
 ## Working with Entities via CLI
 
@@ -114,7 +153,6 @@ Archetypes are not rigid types --- an entity can have components beyond what its
 # Create an entity
 flint entity create --archetype door --name "vault_door" \
     --scene levels/dungeon.scene.toml \
-    --schemas schemas \
     --props '{"transform":{"position":[0,0,0]},"door":{"locked":true}}'
 
 # Delete an entity (refused while it has children)

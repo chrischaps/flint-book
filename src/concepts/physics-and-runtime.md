@@ -4,20 +4,63 @@
 
 Flint's runtime layer transforms static scenes into interactive, playable experiences. The `flint-runtime` crate provides the game loop infrastructure, and `flint-physics` (the physics package's crate, `packages/physics/`) integrates the Rapier 3D physics engine for collision detection. The player walks on it through the `first-person` package ([First-person walking](#first-person-walking)).
 
+This page says what runs each frame and in what order, how a scene gives an entity a body and a collider, and how keys, pads and touches become the actions a script reads.
+
+### On this page
+
+| Section | What it answers |
+|---|---|
+| [The Game Loop](#the-game-loop) | What a frame runs, in order, and how fixed physics steps fit a variable frame rate |
+| [Physics with Rapier 3D](#physics-with-rapier-3d) | The `rigidbody`, `collider` and `joint` components, and who moves each kind of body |
+| [Joints](#joints), [Scaled colliders](#scaled-colliders), [Mesh and convex colliders](#mesh-and-convex-colliders), [Collision layers](#collision-layers) | The details of each |
+| [Raycasting](#raycasting), [Navigation](#navigation) | Asking the physics world a question from a script |
+| [First-person walking](#first-person-walking) | The built-in character controller |
+| [Input System](#input-system) | Bindings, actions, the config layers, Escape, debug keys, pads and rebinding |
+| [Runtime Physics Updates](#runtime-physics-updates) | What physics syncs with the world at each fixed step |
+
 ## The Game Loop
 
 The game loop uses a **fixed-timestep accumulator** pattern. Physics simulation steps at a constant rate (1/60s by default) regardless of how fast or slow the rendering runs. This ensures deterministic behavior across different hardware.
 
-The loop structure:
+The loop structure, in the order a frame runs it ([A Frame, Start to Finish](../architecture/frame.md) has every stage):
 
-1. **Tick the clock** --- advance time, accumulate delta into the physics budget
-2. **Process input** --- read keyboard and mouse state into `InputState`
-3. **Fixed-step physics** --- while enough time has accumulated, step the physics simulation
-4. **Character controller** --- apply player movement based on input and physics state
-5. **Update audio** --- sync listener position to camera, process trigger events, update spatial tracks
-6. **Advance animation** --- tick property tweens and skeletal playback, write updated transforms to ECS, upload bone matrices to GPU
-7. **Run scripts** --- execute Rhai scripts (`on_update`, event callbacks), process deferred commands (audio, events)
-8. **Render** --- draw the frame with the current entity positions, HUD overlay (crosshair, interaction prompts)
+1. **Tick the clock** --- the wall time since the last frame, clamped to 0.25 s and multiplied by the time scale, is the frame's `delta_time`, and is added to the accumulator
+2. **Input and events** --- the frame's keys, buttons, pads and touches are in `InputState`, and the frame's events are gathered: the contacts the last frame's physics steps found, the events extensions and scripts fired, and one for each action pressed or released
+3. **Run scripts** --- `on_init` for new scripts, the event callbacks, then `on_update`
+4. **Fixed-step physics** --- while a whole step (1/60 s) is due, run one and take its time off the accumulator: the character controller walks, entity transforms are copied into Rapier, forces are applied, Rapier steps, and dynamic bodies' transforms are written back. A frame runs no step, one, or several
+5. **Camera** --- follows the player's eye
+6. **Tweens and script commands** --- property tweens advance, then what scripts asked for (a sound, a style, a scene change) is applied
+7. **Script UI** --- `on_draw_ui`
+8. **Sound, animation, particles** --- the listener follows the camera, skeletal playback writes transforms and bone matrices, particles step
+9. **Render** --- draw the frame with the current entity positions and the HUD
+
+```mermaid
+flowchart TB
+    tick["Tick the clock:<br/>wall time, clamped to 0.25 s,<br/>times the time scale"]
+    acc["Added to the accumulator"]
+    scripts["Input, events, then scripts:<br/>on_update with this frame's delta_time"]
+    due{"Is a whole step<br/>(1/60 s) due?"}
+    step["One fixed step:<br/>walk, transforms in, forces,<br/>Rapier, transforms out"]
+    take["Take one step's time<br/>off the accumulator"]
+    rest["The rest of the frame:<br/>camera, tweens, script commands,<br/>script UI, sound, animation, particles"]
+    render["Render"]
+
+    tick --> acc
+    acc --> scripts
+    scripts --> due
+    due -- "yes" --> step
+    step --> take
+    take --> due
+    due -- "no" --> rest
+    rest --> render
+
+    class tick,acc,scripts,due,take,rest kernel
+    class step pkg
+    class render gpu
+```
+<p class="diagram-key"><span class="kernel">the kernel</span><span class="pkg">the physics package</span><span class="gpu">on the GPU</span></p>
+
+Scripts run **before** the frame's physics steps, so a transform or a joint target a script writes in `on_update` is what this frame's steps read, and the contacts those steps find reach `on_collision` at the start of the next frame. A game state that pauses physics, and a headless capture, still take each due step's time off the accumulator but run nothing in it.
 
 Scripts, audio, animation and particles implement the `RuntimeSystem` trait: `initialize()` when a scene is entered and `update()` once a frame. Nothing holds a list of them: the player calls each by its type, in the order above, and skips one the game state pauses (see [Game states](scripting.md#game-state-machine-api)). Physics is stepped at the fixed rate instead, by `PhysicsSystem::fixed_update(world, dt, events)`; a subsystem that pushes bodies once a step (a raycast vehicle's suspension) runs inside each step, after the sync-in and before Rapier's step, through `PhysicsSystem::fixed_update_in` and `Subsystem::fixed_update`, which finds physics in its context's resources (`flint_physics::of_mut(ctx.resources)`, #1616) ([ADR 0137](https://github.com/chrischaps/Flint/blob/main/docs/adr/0137-the-public-package-api.md), #1551), so it acts the same at 30 frames a second as at 144. Optional parts of the player, such as living props, are its subsystems ([ADR 0117](https://github.com/chrischaps/Flint/blob/main/docs/adr/0117-player-subsystems-and-one-game-step.md)).
 
@@ -41,6 +84,27 @@ Three component schemas define physics properties:
 - `body_type`: `"static"` (immovable world geometry, the default), `"dynamic"` (simulated), or `"kinematic"` (script-controlled; `"kinematic_velocity"` for a velocity-based one). A misspelt value fails `flint validate`
 - `mass`, `gravity_scale`, `linear_damping`, `angular_damping`
 - `mode_2d`: lock to the XY plane (Z = 0, Z rotation only)
+
+The body type says who moves the body. A **static** body stays where it was made. A **kinematic** body follows its entity's transform: whatever a script, a tween or a controller wrote there is copied into Rapier at each fixed step, and the body pushes dynamic bodies out of its way. A **dynamic** body is moved by Rapier (gravity, contacts, joints), and after each fixed step its pose is written back to the entity's `position` and `rotation_quat`. A script can still place a dynamic body: a `set_position` on it is carried over at the next step, and the body keeps its velocity.
+
+```mermaid
+flowchart TB
+    writer["A script, a tween or a controller<br/>writes the entity's transform"]
+    kin["Kinematic body<br/>follows the transform"]
+    stat["Static body<br/>stays where it was made"]
+    dyn["Dynamic body<br/>moved by gravity, contacts and joints"]
+    back["The entity's position<br/>and rotation_quat"]
+
+    writer -- "copied in at each fixed step" --> kin
+    writer -- "set_position: moved there at the next step, velocity kept" --> dyn
+    kin -- "pushes" --> dyn
+    stat -- "blocks" --> dyn
+    dyn -- "written back after each fixed step" --> back
+
+    class writer,back file
+    class kin,stat,dyn pkg
+```
+<p class="diagram-key"><span class="file">the world and your scripts</span><span class="pkg">the physics package</span></p>
 
 **Collider** (`collider.toml`) --- defines the collision shape:
 - `shape`: `"box"`, `"sphere"`, `"capsule"`, `"cylinder"` (Y axis, `size = [diameter, height]`), `"sprite"` (auto-sized from the `sprite` component), `"mesh"` (the triangles of the entity's model) or `"convex"` (their hull); see [Mesh and convex colliders](#mesh-and-convex-colliders)
@@ -172,8 +236,9 @@ Rules that follow from the implementation:
   picked up on the next fixed step), and retargeted in place afterwards: field
   writes to `joint.*` are compared against the last push and only differences
   reach Rapier. Removing either entity removes the joint.
-- **Script writes land next frame.** Scripts run after the fixed-physics loop,
-  so a target written this frame is applied on the next step.
+- **Script writes land at the next step.** Scripts run before the frame's
+  fixed-physics loop, so a target written in `on_update` is applied by the
+  first step of that frame, or of a later frame when this one runs no step.
 - `flint render` and the scene viewer do not simulate physics; a `joint`
   component is inert there and the authored rest pose is what renders.
 
@@ -442,9 +507,40 @@ All input flows through a unified `Binding` model:
 - **Gamepad buttons** (`GamepadButton { button, gamepad }`) --- any gilrs button name (e.g., `"South"`, `"RightTrigger"`)
 - **Gamepad axes** (`GamepadAxis { axis, gamepad, deadzone, scale, invert, threshold, direction }`) --- analog sticks and triggers with full processing pipeline
 
-Actions have two kinds:
+- **Gamepad sticks** (`GamepadStick { stick }`) --- a whole stick as one push, for an `axis2d` action
+- **Touch** (`TouchZone { zone }`, `Swipe { direction }`) --- a finger in a screen region, or a swipe ([Touch Input](touch-input.md))
+
+Actions have three kinds:
 - **Button** --- discrete on/off (pressed/released). Any binding value >= 0.5 counts as pressed.
 - **Axis1d** --- continuous analog value. All binding values are summed.
+- **Axis2d** --- a direction and how far, from a stick; a script reads it with `action_vec2`.
+
+From a device to a script, input takes one path. A device event may be stopped before the game ([Cursor Capture and Input Gates](input-gates.md): egui, an extension, a capture run); what passes updates `InputState`. Each frame the bindings in the layered config ([Config Layering](#config-layering)) turn that state into a value for each action. A script either asks for it during `on_update` (`is_action_pressed`, `action_value`), or hears the press: an action that went down this frame calls `on_action` on every script that defines it, before `on_update`.
+
+```mermaid
+flowchart TB
+    device["A key, mouse, pad or touch event"]
+    gates{"Stopped before the game?<br/>egui, an extension, a capture run"}
+    stopped["The game never sees it"]
+    state["InputState<br/>what is held down, axes, raw mouse motion, touches"]
+    config["The input config's bindings<br/>built-in, game, user, command line"]
+    action["Each action's value this frame<br/>button, axis1d or axis2d"]
+    poll["A script asks:<br/>is_action_pressed, action_value, action_vec2"]
+    event["Just pressed:<br/>on_action, before on_update"]
+
+    device --> gates
+    gates -- "yes" --> stopped
+    gates -- "no" --> state
+    state --> action
+    config --> action
+    action --> poll
+    action --> event
+
+    class device you
+    class gates,stopped,state,action kernel
+    class config,poll,event file
+```
+<p class="diagram-key"><span class="you">the player</span><span class="kernel">the kernel</span><span class="file">the game's files</span></p>
 
 ### Input Configuration Files
 
@@ -604,7 +700,7 @@ The physics system handles several runtime updates beyond the core simulation:
 - **Sensor flag updates** --- when game logic marks an entity as dead, its collider can be set to a sensor (non-solid) so other entities pass through it
 - **Kinematic body sync** --- script-controlled transforms (world matrix, `rotation_quat` honoured) are pushed to Rapier kinematic bodies each fixed step; dynamic bodies write back both `position` and `rotation_quat`
 - **Joint retargeting** --- changed `joint.motor_target` / gains / limits are pushed into the live impulse joint each fixed step and the child body is woken
-- **Collision event drain** --- the `ChannelEventCollector` collects collision and contact events each physics step; these are drained and dispatched as script callbacks (`on_collision`, `on_trigger_enter`, `on_trigger_exit`)
+- **Collision event drain** --- the package's event handler collects collision and contact events each physics step; these are drained and dispatched as script callbacks (`on_collision`, `on_trigger_enter`, `on_trigger_exit`)
 
 ## Further Reading
 

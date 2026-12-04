@@ -2,13 +2,15 @@
 
 Flint games can be packaged as Android APKs and run on physical devices. The engine uses the same wgpu/Vulkan rendering, Rhai scripting, and TOML scene format on mobile --- no code changes needed. Touch input, orthographic cameras, and 2D sprites work identically across desktop and Android.
 
+This guide gets a game that plays on the desktop onto a phone as an APK. You need the Android SDK and NDK, the Rust Android target and `cargo-ndk`, set up as below.
+
 ## Prerequisites
 
 ### 1. Android SDK
 
 Install via [Android Studio](https://developer.android.com/studio) or the standalone `sdkmanager`:
 
-- **compileSdk**: API level 34
+- **compileSdk**: API level 35
 - **Build Tools**: 34.x
 - **NDK**: latest version
 
@@ -50,15 +52,41 @@ On Windows, `scripts\android-build.bat` runs the same script in Git for Windows'
 
 ### What the Build Does
 
-The Gradle build runs two tasks:
+The Gradle build runs three tasks before it packages the APK, and one after:
 
 1. **`cargoNdkBuild`** --- Cross-compiles the `flint-android` crate as a native shared library (`libflint_android.so`) for ARM64 (`arm64-v8a`) using `cargo ndk`. The library is placed in `app/src/main/jniLibs/`.
 
 2. **`copyGameAssets`** --- Copies your game's assets into the APK:
-   - Scene files (`*.scene.toml`, `*.sprite.toml`, `*.anim.toml`)
-   - Directories: `schemas/`, `scripts/`, `sprites/`, `textures/`, `models/`, `audio/`, `animations/`
+   - Every `.toml` file in the game (scenes, `flint.toml`, `android.toml`, sprite and animation files), except under `engine/`, `target/`, `android/`, `build/` and `.git/`
+   - Directories: `schemas/`, `scripts/`, `sprites/`, `textures/`, `models/`, `audio/`, `animations/`, `terrain/`, `fonts/`
    - Engine schemas are copied separately into `engine/schemas/`, and each package's manifest and `schemas/` into `engine/packages/`, so the packages' schemas come with the engine's as on desktop
    - Generates `asset_manifest.txt` listing every bundled file path
+
+3. **`copyGameIcons`** --- Copies the launcher icons (`mipmap-*/ic_launcher.png`) from the folder the game's `android.toml` names as `icon_dir`. It does nothing when the key is absent.
+
+4. **`copyApkToGame`** --- After the APK is assembled, copies it to `build/` in the game's folder, named after the app.
+
+```mermaid
+flowchart TB
+    cmd["scripts/android-build.sh GAME_DIR<br/>or gradlew assembleDebug -PgameDir=GAME_DIR"]
+    cmd --> t1["cargoNdkBuild<br/>cargo ndk builds flint-android<br/>for arm64-v8a"]
+    cmd --> t2["copyGameAssets<br/>the game's files, the engine's schemas,<br/>each package's manifest and schemas"]
+    cmd --> t3["copyGameIcons<br/>when android.toml names icon_dir"]
+    t1 --> so["libflint_android.so"]
+    t2 --> assets["the assets<br/>and asset_manifest.txt"]
+    t3 --> icons["launcher icons"]
+    so --> apk["the APK"]
+    assets --> apk
+    icons --> apk
+    apk --> t4["copyApkToGame<br/>a copy in GAME_DIR/build/"]
+    apk --> adb["adb install<br/>by the script, when adb is on PATH"]
+    class cmd you
+    class t1,t2,t3,t4 kernel
+    class so,assets,icons,apk file
+    class adb host
+```
+
+<p class="diagram-key"><span class="you">what you run</span><span class="kernel">the build's tasks</span><span class="file">what goes in the APK</span><span class="host">the device</span></p>
 
 ### Asset Manifest
 
@@ -72,7 +100,7 @@ When the APK launches:
 2. **Asset extraction** copies all bundled files from the APK to internal storage so that `std::fs` code works unchanged --- no virtual filesystem needed
 3. **Version marker** (`.asset_version`) prevents redundant extraction on subsequent launches
 4. **Schema loading** goes through the same resolver as desktop: the `[project] schemas` list in your packed `flint.toml` (paths from the game root, so `["engine/schemas", "engine/schemas/examples", "schemas"]` works, since Gradle copies the engine's whole `schemas/` tree to `engine/schemas`). With no list it loads `engine/schemas` then `schemas`. Logcat prints the list it loaded and where it came from; a listed directory the APK doesn't hold is an error line naming it, and the game starts on the two packed ones
-5. **Scene discovery** finds the first `*.scene.toml` file in the extracted assets
+5. **Scene discovery** takes the `scene` the game's `android.toml` names. Without one it takes `scene.toml` at the game's root, and failing that the first `*.scene.toml` in the extracted assets, by sorted path (a `dev_profile.toml` in the app's files, used for profiling runs on a device, can name another)
 6. **Player event loop** starts the game using the same `PlayerApp` as desktop, with Android surface integration
 
 ## Architecture Decisions
@@ -81,9 +109,9 @@ When the APK launches:
 
 Rather than building a virtual filesystem that intercepts all file reads, Flint extracts APK assets to internal storage at startup. This means every `std::fs::read_to_string()`, `image::open()`, `gltf::import()`, and Rhai script load works exactly as on desktop. The extraction happens once, takes a fraction of a second for typical game assets.
 
-### NativeActivity over GameActivity
+### GameActivity
 
-Flint uses Android's built-in `NativeActivity` (`hasCode = "false"` in the manifest) rather than Google's Jetpack `GameActivity`. NativeActivity has zero Java dependencies --- the entire app is Rust.
+Flint's activity is `FlintActivity`, a small Java class that extends Google's Jetpack `GameActivity` (`androidx.games:games-activity`, with `hasCode = "true"` in the manifest). It is the app's only Java: it hands the gamepad's trigger and right-stick axes to the Rust side, and everything else is Rust.
 
 ### GPU Limits
 
@@ -111,7 +139,7 @@ A typical game project targeting Android:
 ```
 my_game/
   scenes/
-    main.scene.toml       # Entry scene (first .scene.toml found)
+    main.scene.toml       # Entry scene (android.toml's scene, else the first .scene.toml found)
   schemas/
     components/           # Game-specific components
     archetypes/           # Game-specific archetypes
@@ -127,7 +155,7 @@ my_game/
   input.toml              # Touch + keyboard bindings
 ```
 
-The build copies this entire structure into the APK. Engine schemas are bundled separately, and the schema merge order (engine then game) is preserved.
+The build copies this structure into the APK (the folders and `.toml` files listed under [What the Build Does](#what-the-build-does)). Engine schemas are bundled separately, and the schema merge order (engine then game) is preserved.
 
 ## Testing on Desktop
 
@@ -135,7 +163,7 @@ Touch-zone bindings work on desktop via mouse emulation (enabled by default). Le
 
 ```bash
 # Test your touch-enabled game on desktop
-flint play scenes/main.scene.toml --schemas schemas
+flint play scenes/main.scene.toml
 ```
 
 ## Debugging

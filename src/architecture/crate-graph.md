@@ -1,52 +1,110 @@
 # Crate Dependency Graph
 
-This page shows how Flint's crates depend on each other. Dependencies flow downward --- higher crates depend on lower ones, never the reverse.
+This page shows how Flint's crates depend on each other. Dependencies run one way: a crate depends only on crates below it, never the reverse. The table further down is complete and generated from each `Cargo.toml`. The two diagrams are the reading aid.
 
-## Dependency Diagram
+## The kernel
 
+The 19 kernel crates, with only their direct edges drawn (a crate also reaches everything below the crates it points at). The [Architecture Overview](overview.md#how-the-kernels-crates-stack) explains the seams.
+
+```mermaid
+flowchart TB
+    cli["flint-cli"]
+    android["flint-android"]
+    player["flint-player"]
+    viewer["flint-viewer"]
+    widgets["flint-widgets"]
+    package["flint-package"]
+    script["flint-script"]
+    render["flint-render"]
+    constraint["flint-constraint"]
+    runtime["flint-runtime"]
+    scene["flint-scene"]
+    query["flint-query"]
+    geometry["flint-geometry"]
+    import["flint-import"]
+    ecs["flint-ecs"]
+    asset["flint-asset"]
+    schema["flint-schema"]
+    pixels["flint-pixels"]
+    core["flint-core"]
+
+    cli --> player
+    cli --> viewer
+    android --> player
+    player --> package
+    player --> query
+    viewer --> widgets
+    viewer --> constraint
+    widgets --> package
+    package --> script
+    package --> render
+    script --> runtime
+    script --> geometry
+    render --> geometry
+    render --> scene
+    render --> import
+    render --> pixels
+    constraint --> query
+    runtime --> ecs
+    geometry --> ecs
+    query --> ecs
+    scene --> ecs
+    scene --> asset
+    import --> asset
+    ecs --> schema
+    schema --> core
+    asset --> core
+    class cli,android,player host
+    class viewer,widgets,package,script,render,constraint,runtime,scene,query,geometry,import,ecs,asset,schema,pixels,core kernel
 ```
-                     ┌─────────────┐
-                     │  flint-cli  │  (binary; also embeds the player)
-                     └──────┬──────┘
-                            │
-      ┌──────┬──────┬───────┼────────┬──────────┬───────────┐
-      ▼      ▼      ▼       ▼        ▼          ▼           ▼
-  ┌──────┐┌─────┐┌──────┐┌────────┐┌────────┐┌───────┐┌────────────┐
-  │viewer││query││const ││asset-gen││procgen ││ music ││flint-player│ (binary)
-  └──┬───┘└──┬──┘└──┬───┘└───┬────┘└───┬────┘└──┬────┘└─────┬──────┘
-     │       │      │        │         │        │           │
-     ▼       │      │        │         │        ▼           │
-  ┌────────┐ │      │        │         │ ┌─────────────┐    │
-  │debug-ui│◄┼──────┼────────┼─────────┼─┤input-capture│◄───┤  (player → debug-ui is optional)
-  └──┬─────┘ │      │        │         │ └─────────────┘    │
-     │       │      │        │         │                    │
-     ▼       │      │        │         │   ┌────────┬───────┼────────┬──────────┐
-  ┌────────┐ │      │        │         │   ▼        ▼       ▼        ▼          ▼
-  │ render │◄┼──────┼────────┼─────────┼───────────────────────────────────────────┐
-  └──┬──┬──┘ │      │        │         │ ┌──────┐┌───────┐┌────────┐┌─────────┐┌─────────┐
-     │  │    │      │        │         │ │script││physics││ audio  ││animation││particles│
-     │  ▼    │      │        │         │ └──┬───┘└───┬───┘└───┬────┘└────┬────┘└────┬────┘
-  ┌────────┐ │      │        │         │    └────────┴────────┴──────────┴──────────┘
-  │terrain │ │      │        │         │                       │
-  └───┬────┘ │      │        │         │                       ▼
-      │      │      │        │         │                 ┌───────────┐
-      ▼      ▼      ▼        ▼         ▼                 │  runtime  │
-  ┌──────┐┌────────────────────────────────────────┐     └─────┬─────┘
-  │scene ││                 flint-ecs               │◄──────────┘
-  └──┬───┘│    (stable IDs, components, index)     │
-     │    └──────────────────┬──────────────────────┘
-     │                       ▼
-     │                ┌──────────────┐        ┌────────┐        ┌────────┐
-     └───────────────►│ flint-schema │        │ import │───────►│ asset  │
-                      └──────┬───────┘        └───┬────┘        └───┬────┘
-                             ▼                    ▼                 ▼
-                      ┌─────────────────────────────────────────────┐
-                      │                  flint-core                  │
-                      │       (EntityId, Vec3, Transform, Hash)      │
-                      └─────────────────────────────────────────────┘
+
+## The packages
+
+A package's crates build against the kernel through `flint-package`. Between packages, an arrow is a `[requires]` line in the package's manifest: listing the package at the tail brings the one at the head with it.
+
+```mermaid
+flowchart BT
+    subgraph kernel["the kernel"]
+        package["flint-package<br/>and the crates under it"]
+    end
+    subgraph standard["standard packages"]
+        physics["physics"]
+        firstperson["first-person"]
+        animation["animation"]
+        rig["rig"]
+        flipbook["flipbook"]
+        sprite["sprite"]
+        audio["audio"]
+        procgen["procgen"]
+        others["particles, terrain, grass, ocean, panels,<br/>debug-hud, and the nine style families"]
+    end
+    subgraph feature["feature packages"]
+        vehicle["vehicle"]
+        rig2d["rig-2d"]
+        music["music"]
+        rhythm["rhythm"]
+        living["living"]
+        ai["ai"]
+    end
+    firstperson --> physics
+    vehicle --> physics
+    rig --> animation
+    flipbook --> animation
+    flipbook --> sprite
+    rig2d --> rig
+    rig2d --> sprite
+    rig2d --> animation
+    music --> audio
+    rhythm --> music
+    rhythm --> audio
+    living --> procgen
+    ai --> procgen
+    standard --> kernel
+    class package kernel
+    class physics,firstperson,animation,rig,flipbook,sprite,audio,procgen,others,vehicle,rig2d,music,rhythm,living,ai pkg
 ```
 
-The long arrow into `render` comes from the player (top right) and from `viewer` and `debug-ui`; the systems row beneath it (`script`, `physics`, `audio`, `animation`, `particles`) does not depend on `render`. Some edges are left out for legibility (every crate reaches `flint-core`; `render`, `animation`, `viewer` and `asset-gen` reach `import`; `render` reaches `scene`; `terrain` also feeds `debug-ui`), and so are nine crates: `living` (the living props' runtime, over `procgen`, under the player and the CLI), `rhythm` (over `music`, under `input-capture`, the player and the CLI), `procgen-ai` (under the CLI), `ai-core` (under `procgen-ai`, `asset-gen` and the CLI: what every paid AI call goes through), `android` (the Android entry, over the player), the small `wooze` and `geometry` layers just above `flint-core`, `pixels` (no dependencies, under `render`), and `audio-worklet`, a separate wasm with no engine dependency at all. The table below is complete: `tools/arch-analyzer` writes it from each crate's `Cargo.toml`, and CI fails a pull request that leaves it stale.
+A package may also have a part that needs another package only when both are in a game (a manifest's `[with.<other>]` table): grass over a terrain, a package's panel in the debug HUD. Those edges are optional dependencies and are marked so in the table.
 
 ## Dependency Details
 
@@ -119,21 +177,15 @@ The workspace has 55 engine crates, 19 under `crates/` and 36 in packages (`pack
 
 ## Key Properties
 
-**Acyclic.** The dependency graph has no cycles. This is enforced by Cargo and ensures clean compilation ordering.
+**Acyclic.** The dependency graph has no cycles. Cargo enforces it.
 
-**Layered.** Crates form clear layers:
-1. **Core** --- fundamental types (`flint-core`), with the maths only some features read just above it (`flint-wooze`, `flint-geometry`, #754), so an edit there rebuilds only their readers
-2. **Schema** --- data definitions (`flint-schema`)
-3. **Storage** --- entity and asset management (`flint-ecs`, `flint-asset`)
-4. **Logic** --- query, scene, constraint, import, asset-gen, procgen, procgen-ai, music
-5. **Systems** --- render, terrain, runtime, physics, audio, input-capture, animation, particles, script
-6. **Tooling overlays** --- debug-ui (panels over the renderer), viewer
-7. **Applications** --- player, android
-8. **Interface** --- CLI binary (`flint-cli`), player binary (`flint-player`)
+**Layered.** A crate's **tier** in the table is the longest chain of engine crates beneath it. The kernel's data crates are tiers 0 to 3 (`flint-core` up to `flint-scene`, `flint-query`, `flint-runtime`), its systems tier 4 (`flint-render`, `flint-script`, `flint-constraint`), and `flint-package` tier 5. Every package crate sits above that, and the binaries at the top.
 
-**Two entry points.** The CLI binary (`flint-cli`) serves scene authoring, validation, and the rhythm-game tooling (`flint music`). The player binary (`flint-player`) serves interactive gameplay, and `flint-cli` embeds it so `flint play` and `flint-player` run the same code. Both share the same underlying crate hierarchy.
+**The kernel names no package.** `scripts/package-deps-check.py` holds the whole workspace to one rule on every pull request. A kernel crate depends on no package's crate, the one allowance being the optional lines a script writes into the two launchers (`flint-player` and `flint-cli`) from the manifests. A package's crate depends only on the kernel, its own package's crates, a package its `[requires]` names, and, optionally, one its `[with]` names. [Packages](../concepts/packages.md#one-rule-over-the-crate-graph) has the rule in full.
 
-**Mostly independent subsystems.** The constraint, asset, physics, audio, particles, asset generation, and render systems don't depend on each other. The exceptions are deliberate: `flint-script` depends on `flint-physics` (raycasts, camera direction) and `flint-animation` (layer and sequence bindings); `flint-input-capture` depends on `flint-music` for the `InputEvent` type and clock bridge, and on `flint-runtime` for the gamepad backend it shares with the player; `flint-render` depends on `flint-terrain` for the shared vertex format and on `flint-scene` for the post-process and environment definitions; and `flint-debug-ui` depends on `flint-render` because its panels mirror and write through to renderer state. Most subsystems can still be built and tested in isolation.
+**Scripts and the renderer don't know each other.** `flint-script` and `flint-render` are both tier 4 and neither depends on the other, nor on physics or sound. A script reaches them by queuing a command the host applies ([From Files to a Frame](files-to-frame.md#a-scripts-call-becomes-an-effect)), and `flint-package` is the first crate that sees both.
+
+**Two binaries, one engine.** `flint-cli` embeds `flint-player`, so `flint play` and `flint-player` run the same code. `flint-android` wraps the player too.
 
 ## External Dependencies
 

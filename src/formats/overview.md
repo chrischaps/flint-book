@@ -2,6 +2,30 @@
 
 All Flint data formats use TOML (session recordings are JSON Lines). This page is the reference for every file type the engine reads or writes. Procgen specs (`.procgen.toml`) and terrain files (`.terrain.toml`) are covered on their own pages: [Procedural Generation](../concepts/procgen.md) and [Terrain](../concepts/terrain.md).
 
+Use this page to find what a file is for, what its keys are, and which chapter has the rest. It serves anyone writing a game's files by hand, and an agent that needs a format's shape before it writes one.
+
+The files of a project name each other, and the map below follows those names. The manifest names the schema directories, the start scene and the input config. A scene names its prefabs, scripts, clips, effects, splines, models and textures, and a music session's suite and chart. A script loads a UI layout, and the layout names its style file. Each edge is labelled with the key or the call that does the naming.
+
+```mermaid
+flowchart LR
+    man["flint.toml"] -- "schemas" --> sch["schemas/<br/>components, archetypes,<br/>scene, constraints"]
+    man -- "scene" --> scn[".scene.toml"]
+    man -- "input" --> inp["config/input.toml"]
+    scn -- "input_config" --> inp
+    scn -- "prefabs.NAME template" --> pre[".prefab.toml"]
+    scn -- "script.source" --> rh[".rhai"]
+    scn -- "animator.clip<br/>animator.sequence" --> an[".anim.toml<br/>.sequence.toml"]
+    scn -- "particle_effect.effect" --> pt[".particles.toml"]
+    scn -- "spline.file" --> sp[".spline.toml"]
+    scn -- "model.asset<br/>material.texture" --> ast["a model or texture file,<br/>a .procgen.toml spec,<br/>or an .asset.toml in the catalog"]
+    scn -- "music_session<br/>manifest, chart" --> su[".suite.toml<br/>.chart.toml"]
+    rh -- "load_ui" --> ui[".ui.toml"]
+    ui -- "style" --> st[".style.toml"]
+    class man,sch,scn,inp,pre,rh,an,pt,sp,ast,su,ui,st file
+```
+
+Most of these names are short names the engine turns into a path with [one search](../concepts/assets.md#where-the-engine-looks-for-a-file), not paths.
+
 ## Scene Files (`.scene.toml`)
 
 The primary data format. Each scene file contains metadata and a collection of named entities with their component data.
@@ -167,9 +191,11 @@ description = "Human-readable description"
 field_name = { type = "<type>", default = <value>, description = "..." }
 ```
 
-Supported field types: `bool`, `i32`, `i64`, `f32`, `f64`, `string`, `vec2`, `vec3`, `vec4`, `color`, `transform`, `enum`, `entity_ref`, `array`. `vec2` and `vec4` are validated as float arrays. Schema `default` values are applied at scene load for every listed component that omits the field (see [Schemas](../concepts/schemas.md)).
+Supported field types: `bool`, `i32`, `i64`, `f32`, `f64`, `string`, `entity`, `asset`, `vec2`, `vec3`, `vec4`, `color`, `transform`, `enum`, `array`, `table`, `any` ([Schemas: Field Types](../concepts/schemas.md#field-types) says what each takes; the older spelling `entity_ref` still loads, with a warning). Schema `default` values are applied at scene load for every listed component that omits the field (see [Schemas](../concepts/schemas.md)).
 
-Key component schemas: `transform`, `material`, `door`, `bounds`, `rigidbody`, `collider`, `character_controller`, `audio_source`, `audio_trigger`, `animator`, `skeleton`, `script`, `interactable`, `sprite`, `asset_def`.
+A scene-level table such as `[camera]` is declared the same way, as `[table.<name>]` in a file under `schemas/scene/` ([Schemas: Scene-level tables](../concepts/schemas.md#scene-level-tables)).
+
+Key component schemas: `transform`, `material`, `bounds`, `rigidbody`, `collider`, `character_controller`, `audio_source`, `audio_trigger`, `animator`, `skeleton`, `script`, `interactable`, `sprite`, `asset_def`.
 
 ## Archetype Schemas (`schemas/archetypes/*.toml`)
 
@@ -186,14 +212,14 @@ field = value
 
 ## Constraint Files (`schemas/constraints/*.toml`)
 
-Declarative validation rules checked by `flint validate`. Each file can contain multiple `[[constraint]]` entries.
+Declarative validation rules checked by `flint validate`. Each file can contain multiple `[[constraint]]` entries. The `constraints/` folder of every schema directory is read. The engine's own `schemas/` has none: a game writes its own in its `schemas/constraints/`, and the three the examples use are in `schemas/examples/constraints/`, with the `door` archetype this one names.
 
 ```toml
 [[constraint]]
 name = "rule_name"
 description = "What this constraint checks"
 query = "entities where archetype == 'door'"
-severity = "error"                 # "error" or "warning"
+severity = "error"                 # "error", "warning" or "info"
 message = "Door '{name}' is missing a transform component"
 
 [constraint.kind]
@@ -202,7 +228,7 @@ archetype = "door"
 component = "transform"
 ```
 
-Constraint kinds: `required_component`, `required_child`, `value_range`, `reference_valid`, `query_rule`.
+Constraint kinds: `required_component`, `required_child`, `value_range`, `reference_valid`, `query_rule`. An optional `[constraint.auto_fix]` table (`enabled`, `strategy`) says how `flint validate --fix` repairs a violation. See [Constraints](../concepts/constraints.md).
 
 ## Animation Clips (`animations/*.anim.toml`)
 
@@ -394,13 +420,13 @@ position = [0, 0, 0]
 asset = "model_name"
 
 [entities.child]
-parent = "${PREFIX}_body"
+parent = "body"                   # the template's own name: the loader adds the prefix
 
 [entities.child.transform]
 position = [0.5, 0, 0]
 ```
 
-All string values containing `${PREFIX}` are replaced with the instance prefix. Entity names are prepended with the prefix (e.g., `body` becomes `player_body` with prefix `"player"`).
+Entity names are prepended with the prefix (e.g., `body` becomes `player_body` with prefix `"player"`), and so is each entity's `parent`. In a component's string values, `${PREFIX}` is replaced with the instance prefix.
 
 Scenes instantiate prefabs in a `[prefabs]` section:
 
@@ -489,7 +515,7 @@ name = "Race HUD"
 style = "ui/race_hud.style.toml"
 
 [elements.<id>]
-type = "panel"                     # panel, text, rect, circle, image
+type = "panel"                     # panel, text, rect, circle, image, button, list, slider, text_input
 anchor = "bottom-center"           # Screen anchor (root elements only)
 class = "hud-panel"                # Style class from .style.toml
 parent = "parent_id"               # Optional parent element
@@ -498,7 +524,7 @@ src = "logo.png"                   # For image elements
 visible = true
 ```
 
-Element types: `panel` (container with background), `text` (styled text), `rect` (filled or outlined rectangle), `circle` (filled circle), `image` (sprite).
+Element types: `panel` (container with background), `text` (styled text), `rect` (filled or outlined rectangle), `circle` (filled circle), `image` (sprite), and the controls `button`, `list`, `slider` and `text_input`.
 
 Anchor points: `top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right`.
 

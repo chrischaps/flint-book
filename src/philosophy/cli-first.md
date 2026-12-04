@@ -19,31 +19,33 @@ Flint inverts the priority: text-first, visual-second. The CLI is the engine's n
 Every command reads structured input and produces structured output. This means standard shell patterns work naturally:
 
 ```bash
-# Create a scene with several entities
+# Create a scene with several entities (room and door are the examples' schema layer, see below)
 flint scene create levels/dungeon.scene.toml --name "Dungeon Level 1"
 flint entity create --archetype room --name "entrance" --scene levels/dungeon.scene.toml
 flint entity create --archetype door --name "iron_gate" --parent "entrance" --scene levels/dungeon.scene.toml
 
 # Query and filter with standard tools
-flint query "entities where archetype == 'door'" --scene levels/dungeon.scene.toml --format json
+flint query "entities where archetype == 'door'" --scene levels/dungeon.scene.toml --json
 
 # Validate and capture results
-flint validate levels/dungeon.scene.toml --format json
+flint validate levels/dungeon.scene.toml --json
 
 # Render a preview image for review
 flint render levels/dungeon.scene.toml --output preview.png --width 1920 --height 1080
 ```
 
+The `room` and `door` archetypes belong to the examples' schema layer (`schemas/examples/`), not to the engine: a project made by `flint init` doesn't have them and `flint entity create --archetype room` fails there with `Unknown archetype: room`. In this checkout the root `flint.toml` lists the layer; elsewhere add `--schemas schemas --schemas schemas/examples`, or use an archetype your project has (`flint schema --list`).
+
 ## Structured Output
 
-Commands support `--format json` and `--format toml` output modes, making their results machine-readable. This enables pipelines like:
+Every command that opens no window takes the global `--json`: exactly one JSON document on stdout, everything else on stderr, and exit 1 on a failure with the report (or an `{"error": ...}` document) still on stdout. The contract is in [Machine-readable output](../cli-reference/overview.md#machine-readable-output). `flint query` prints JSON by default, so its `--json` and `--format json` are the same. This enables pipelines like:
 
 ```bash
 # Count entities of each archetype
-flint query "entities" --scene levels/tavern.scene.toml --format json | jq 'group_by(.archetype) | map({archetype: .[0].archetype, count: length})'
+flint query "entities" --scene levels/tavern.scene.toml --json | jq 'group_by(.archetype) | map({archetype: .[0].archetype, count: length})'
 
 # Check if validation passes (exit code 0 = clean, 1 = violations)
-flint validate levels/tavern.scene.toml --format json && echo "Scene is valid"
+flint validate levels/tavern.scene.toml --json > report.json && echo "Scene is valid"
 ```
 
 JSON output follows consistent schemas, so tools can parse results reliably across engine versions.
@@ -67,11 +69,36 @@ done
 flint entity create --archetype door --name "kitchen_door" --parent "main_hall" --scene "$SCENE"
 flint entity create --archetype door --name "storage_door" --parent "kitchen" --scene "$SCENE"
 
-# Validate the whole thing
-flint validate "$SCENE" --fix
+# Check the whole thing
+flint check "$SCENE"
 ```
 
 This script is version-controllable, reproducible, and can run in CI.
+
+## The Loop
+
+The work is a loop around files. You (or an agent) edit text files. `flint check` reads them back and lists every problem in one run. `flint render` draws the result to a PNG you can look at, and `flint play` or `flint playtest` runs it, the first in a window and the second headless on a fixed clock with a JSON report that fails on what didn't happen ([Playtesting](../guides/playtesting.md)).
+
+```mermaid
+flowchart TB
+    you(["You, or a coding agent"])
+    files["scenes, schemas, scripts<br/>TOML and Rhai files"]
+    chk["flint check<br/>flint validate<br/>every problem, as JSON"]
+    rnd["flint render<br/>a PNG to look at"]
+    run["flint play or flint playtest<br/>run it"]
+    you -- "edit" --> files
+    files -- "read by" --> chk
+    chk -- "problems to fix" --> you
+    files -- "drawn by" --> rnd
+    rnd -- "a picture" --> you
+    files -- "run by" --> run
+    run -- "a window or a report" --> you
+    class you you
+    class files file
+    class chk,rnd,run host
+```
+
+The step-by-step version for an agent is [AI Agent Workflow](../guides/ai-agent-workflow.md).
 
 ## The Viewer as Validator
 

@@ -29,6 +29,37 @@ An atlas comes from one of four sources:
 - **A bitmap grid image** (PNG or JPEG), cut into cells left to right, top to bottom.
 - **Pixel text** (`.txt`), cells drawn by hand in the built-in set's format: `== c` starts a glyph, then a row of `#` ink and `.` paper per pixel row. Give the cell, `cell = [w, h]`, under `[font]`. [`flint-examples/fonts/halftone.txt`](https://github.com/chrischaps/flint-examples/blob/main/fonts/halftone.txt) is one: a dot screen in 8x12 cells.
 
+From a source to the screen: a `*.glyphs.toml` file names a font, a grid image or pixel text, with the ramps and edge glyphs to read from it, and loads as a `GlyphSet`; the built-in set is one with no file. `GlyphSetCache` hands out each set by name. The ASCII style uploads the atlas as a one-channel texture (`GpuGlyphAtlas`, or a `GpuGlyphStack` for several fonts) and reads the ramps and edge glyphs beside it. [Sprite text](#sprite-text) draws from the same atlas.
+
+```mermaid
+flowchart TB
+    ttf["A TTF or OTF"]
+    grid["A bitmap grid image"]
+    txt["Pixel text (.txt)"]
+    toml["NAME.glyphs.toml<br/>names the source, the ramps<br/>and the edge glyphs"]
+    builtin["The built-in 8x8 set<br/>no file"]
+    set["GlyphSet<br/>a coverage atlas, its ramps,<br/>its edge glyphs"]
+    cache["GlyphSetCache<br/>each set loaded once, by name"]
+    gpu["GpuGlyphAtlas or GpuGlyphStack<br/>a one-channel texture of ink"]
+    ascii["The ASCII style"]
+    text["ui_text sprite text"]
+
+    ttf --> toml
+    grid --> toml
+    txt --> toml
+    toml --> set
+    builtin --> set
+    set --> cache
+    cache --> gpu
+    gpu --> ascii
+    set -- "its atlas" --> text
+
+    class ttf,grid,txt,toml file
+    class builtin,set,cache kernel
+    class gpu,ascii,text gpu
+```
+<p class="diagram-key"><span class="file">files</span><span class="kernel">the kernel</span><span class="gpu">on the GPU</span></p>
+
 ## Built-in ramps
 
 | Ramp | Glyphs | Order |

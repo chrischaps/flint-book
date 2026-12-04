@@ -2,6 +2,36 @@
 
 Flint's CLI is the primary interface for all engine operations. Below is a reference of available commands.
 
+## The commands by what they are for
+
+The commands fall into groups that follow a project's life. One command starts a project. A handful author its files. Three check them without drawing anything. Four show a frame, or measure one. Three play the game, with or without a window. Three build it and pack it to ship. The inspecting commands answer questions at any step, and a few tools stand apart.
+
+```mermaid
+flowchart TB
+    start["start a project<br/>init"] --> author["author<br/>entity, scene, prefab, gen,<br/>asset, style, edit"]
+    author --> check["check<br/>check, validate, script check"]
+    check --> see["see and measure<br/>render, goldens, frame, profile"]
+    see --> play["play and test<br/>play, playtest, capture"]
+    play --> ship["build and ship<br/>build, bundle, export web"]
+    play -. "fix, and go round again" .-> author
+    inspect["inspect, at any step<br/>query, schema, script api,<br/>package, examples, asset where"]
+    tools["tools<br/>env, dxc, music"]
+    class start,author,check,see,play,ship,inspect,tools kernel
+```
+
+| For | Commands |
+|---|---|
+| Starting a project | [`init`](#the-init-command) |
+| Authoring | `entity` and `scene` ([Scenes](../concepts/scenes.md)), [`prefab view`](#the-prefab-view-command), [`gen`](#the-gen-command), `asset` ([`asset generate`](#the-asset-generate-command)), `style` ([User-authored styles](../concepts/stylize-passes.md#user-authored-styles)), [`edit`](#the-edit-command) |
+| Checking | [`check`](#the-check-command), `validate` ([Scene Diagnostics](../concepts/schemas.md#scene-diagnostics)), `script check` ([Checking your scripts](../concepts/scripting.md#checking-your-scripts)) |
+| Seeing and measuring | [`render`](#the-render-command), `goldens` ([Golden Suites](../guides/headless-rendering.md#golden-suites)), [`frame`](#the-frame-command), [`profile`](#the-profile-command) |
+| Playing and testing | [`play`](#the-play-command), [`playtest`](#the-playtest-command), [`capture`](#the-capture-command) |
+| Building and shipping | [`build`](#the-build-command), `bundle` and `export web` ([Publishing to the Web](../guides/publishing-to-the-web.md)) |
+| Inspecting | `query` ([Queries](../concepts/queries.md)), `schema` ([Introspecting Schemas](../concepts/schemas.md#introspecting-schemas)), `script api`, [`package`](#the-package-command), `examples`, `asset where` ([Assets](../concepts/assets.md#where-the-engine-looks-for-a-file)) |
+| Tools | `env` ([Environment Switches](environment.md)), `dxc` ([DX12's shader compiler](#dx12s-shader-compiler)), `music` ([Music Commands](music.md)) |
+
+Every command that opens no window takes `--json` ([Machine-readable output](#machine-readable-output)), and the flags most commands share are under [Common Flags](#common-flags).
+
 ## Commands
 
 | Command | Description |

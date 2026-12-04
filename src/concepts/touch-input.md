@@ -6,14 +6,38 @@ Flint's input system extends seamlessly to touchscreens through **touch zones** 
 
 ## How It Works
 
-Touch input integrates into the existing `InputState` system in `flint-runtime`:
+Touch input integrates into the existing `InputState` system in `flint-runtime`. A finger that lands is first offered to the [on-screen touch controls](touch-controls.md): one that lands on a stick, a button or the menu button is theirs, and scripts never see it. Any other finger becomes a touch point, tracked until it lifts. While a touch point is inside a zone, a `touch_zone` binding on that zone reads its `scale`, and the action it belongs to takes that value beside its keys and pad buttons. When the finger lifts, the touch is classified as a tap (under 300 ms and under 20 pixels of travel), a swipe (under 500 ms and 40 pixels or more) or neither. Scripts read the touch points, taps and swipes directly.
 
+```mermaid
+flowchart TB
+    finger["A finger lands, moves or lifts<br/>(or the left mouse button, until a real touch arrives)"]
+    controls{"Did it land on an on-screen<br/>stick, button or menu button?"}
+    taken["The touch controls keep it<br/>scripts never see it"]
+    point["A touch point<br/>position 0 to 1, start position, start time"]
+    zone["A touch_zone binding reads its scale<br/>while a touch point is inside its zone"]
+    lift{"When it lifts:<br/>how long and how far?"}
+    tap["Tap<br/>under 300 ms and under 20 px"]
+    swipe["Swipe<br/>under 500 ms and 40 px or more"]
+    action["The action's value<br/>beside its keys and pad buttons"]
+    script["Scripts read touch points,<br/>taps and swipes"]
+
+    finger --> controls
+    controls -- "yes" --> taken
+    controls -- "no" --> point
+    point --> zone
+    zone --> action
+    point --> lift
+    lift --> tap
+    lift --> swipe
+    point --> script
+    tap --> script
+    swipe --> script
+
+    class finger you
+    class controls,taken,point,zone,lift,tap,swipe,action kernel
+    class script file
 ```
-Touch event (OS)         Normalized tracking         Action evaluation
-TouchStart(id, x, y) ──► TouchPoint { id, pos,  ──► binding_value(TouchZone)
-TouchMove(id, x, y)      start_pos, phase,          checks zone containment
-TouchEnd(id)              start_time }               produces action values
-```
+<p class="diagram-key"><span class="you">the player</span><span class="kernel">the kernel</span><span class="file">your scripts</span></p>
 
 Touch coordinates are normalized to `[0..1]` range (0,0 = top-left, 1,1 = bottom-right), making zone definitions resolution-independent. Tap detection uses physics: a touch qualifies as a tap when elapsed time < 300ms and movement distance < 20 pixels.
 

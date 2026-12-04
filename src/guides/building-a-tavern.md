@@ -1,6 +1,6 @@
 # Building a Tavern
 
-![The finished tavern — atmospheric interior with NPCs, fireplace, and furniture](../images/tavern-interior.png)
+![The finished tavern: an atmospheric interior with NPCs, fireplace, and furniture](../images/tavern-interior.png)
 
 This tutorial walks through building a complete tavern scene from scratch using Flint's CLI. By the end, you'll have a walkable tavern with physics, audio, animation, scripted NPCs, and interactive objects.
 
@@ -84,7 +84,7 @@ Repeat for all walls. Static rigidbodies are immovable world geometry that the p
 
 ## 5. Create the Player
 
-The player entity bundles a character controller, transform, and audio listener:
+The player entity bundles a transform, a collider, a rigidbody and a character controller:
 
 ```toml
 [entities.player]
@@ -97,7 +97,6 @@ position = [0.0, 1.0, 5.0]
 move_speed = 6.0
 jump_force = 7.0
 height = 1.8
-radius = 0.3
 ```
 
 ## 6. Add Furniture
@@ -127,7 +126,7 @@ position = [5.0, 0.5, -8.0]
 
 [entities.fireplace.material]
 emissive = [1.0, 0.4, 0.1]
-emissive_strength = 2.0
+emissive_scale = 2.0
 ```
 
 ## 7. Add Audio
@@ -237,7 +236,7 @@ Create NPC entities with scripts for behavior:
 
 ```toml
 [entities.bartender]
-archetype = "npc"
+archetype = "character"
 
 [entities.bartender.transform]
 position = [-3.0, 0.0, -3.0]
