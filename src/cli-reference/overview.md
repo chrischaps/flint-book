@@ -597,8 +597,9 @@ flint play scenes/body.scene.toml --width 480 --height 480 --position 1400,560  
 | `--no-activate` | Open without taking the keyboard from the window that has it, for a companion window beside a terminal. Clicking the window still focuses it. Not with `--fullscreen`, whose path takes the foreground on Windows |
 | `--input-config <path>` | Input config overlay path (highest priority, overrides all other layers) |
 | `--save-dir <dir>` | Keep this run's save data in `<dir>`, as `<dir>/<slot>.toml`, and read no other save. Without it: `<config>/<game id>/saves/` under the OS user directory, or the project's `save/` for a game with no id (see [Where saves live](../concepts/scripting.md#where-saves-live)). Also on `flint-player` |
-| `--music-volume <f32>` | Initial gain for the `music` mixer bus |
-| `--sfx-volume <f32>` | Initial gain for the `sfx` mixer bus |
+| `--music-volume <f32>` | Gain for the `music` mixer bus for the whole run, under every volume the game sets it to (0 mutes it) |
+| `--sfx-volume <f32>` | Gain for the `sfx` mixer bus for the whole run, under every volume the game sets it to (0 mutes it) |
+| `--mute` | Send no sound to the speakers: the main track stays silent over every bus, a game's own too, whatever a script sets. Sounds still play, so the game runs as it would. `flint capture` passes it (#2071) |
 | `--gpu <name>` | GPU adapter to use (case-insensitive substring, e.g. `NVIDIA`). See [GPU Selection](#gpu-selection) |
 | `--list-gpus` | Print available GPU adapters and exit |
 | `--list-keys` | Print the debug keys after the scene's input layers (each key, action, owner, what it does, when it acts, and any the game's bindings take) and exit. F1 shows the same in a running game ([Debug Keys](../concepts/physics-and-runtime.md#debug-keys)) |
@@ -616,7 +617,7 @@ flint play scenes/body.scene.toml --width 480 --height 480 --position 1400,560  
 | `--dump-query <query>` | Which entities `--dump-world` writes, in [query](../concepts/queries.md) grammar. Default `entities`, all of them |
 
 `--music-volume 0` is the quickest way to audition a scene's sound design
-without its score. See [Audio: Mixer Buses](../concepts/audio.md#mixer-buses).
+without its score; `--mute` silences the whole run. See [Audio: Mixer Buses](../concepts/audio.md#mixer-buses).
 
 ### What the player says
 
