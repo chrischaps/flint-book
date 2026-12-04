@@ -59,11 +59,13 @@ flint/
 │   ├── sprite/crates/
 │   │   └── flint-sprite/       # Sprites: billboards and 2D quads, their 2D text, the 2D sprite pass as a render feature
 │   ├── terrain/crates/
-│   │   └── flint-terrain/      # Heightmap ground: chunks, splat layers, grass, the scene binder, the terrain editor
+│   │   └── flint-terrain/      # Heightmap ground: chunks, splat layers, the scene binder, the terrain editor
 │   ├── panels/crates/
 │   │   └── flint-panels/       # Comic panels: the [panels] layout, the page's compositor, the kernel's view composer
 │   ├── ocean/crates/
 │   │   └── flint-ocean/        # The sea, lakes and rivers and the contact foam: a render feature, the `ocean` module
+│   ├── grass/crates/
+│   │   └── flint-grass/        # Compute grass: a render feature, a terrain's grass and woozy grass by its [with] parts
 │   ├── vehicle/crates/
 │   │   └── flint-vehicle/      # Vehicles: Rapier's raycast wheels with arcade assists, driven each fixed step
 │   ├── first-person/crates/
@@ -507,7 +509,7 @@ What every paid AI call in the tools goes through, shared by `flint-procgen-ai`,
 
 The `terrain` package's crate (`packages/terrain/crates/flint-terrain`, #1623): heightmap ground for outdoor 3D games.
 - Chunked mesh generation from grayscale PNG heightmaps, the spec format (`.terrain.toml`) and its one bake
-- RGBA splat-map blending for up to 4 texture layers, grass over the splat map
+- RGBA splat-map blending for up to 4 texture layers (its grass is the `grass` package's, grown on the ground it hands back)
 - The plain data it makes is the kernel's (flint-geometry): the chunk mesh, the grass settings, the height grid and `GroundField`, and the `SceneGround` it hands its host
 - `render` feature: a scene's terrain built into a renderer (`scene::bind_terrain`); with no feature it links no renderer
 - `player` feature: `player::PACKAGE`, which registers the kernel's scene binder (run after `bind_scene` in the player, the viewer and `flint render`), its ground reader (the same ground with no renderer: `flint playtest`), a subsystem and the `terrain` script module (`terrain_height`)
@@ -528,6 +530,15 @@ The `ocean` package's crate (`packages/ocean/crates/flint-ocean`, #1741): the se
 - `render` feature: `OceanFeature`, a render feature on the renderer's seam (ADR 0141): its pipelines and shader, drawn at the `Water` band, and the refraction grab it asks for, which splits the scene pass around it
 - `player` feature: `player::PACKAGE`, which registers the feature for every host's renderer, a subsystem every scene has (it lends the frame's input) and the `ocean` script module; `physics`, its `[with.physics]` part, gives a hull on a dynamic body the solver's velocity
 - A game drops it with `ocean = false`: neither launcher links it, and a scene's `ocean` is `unlisted-package`
+### flint-grass
+
+The `grass` package's crate (`packages/grass/crates/flint-grass`, Flint #1742): compute grass, tufts of blades scattered on the GPU near the camera ([Grass on Any Ground](../concepts/grass-ground.md)).
+- `render` feature: `render::GrassFeature`, a render feature ([ADR 0141](https://github.com/chrischaps/Flint/blob/main/docs/adr/0141-the-render-feature-seam.md)) whose compute runs before the shadows, whose blades cast in the sun's near cascades and whose tufts draw after the terrain; it reads a scene's `grass_ground`. A game reaches it with `renderer.feature_mut::<GrassFeature>()`
+- `player` feature: `player::PACKAGE`, which registers the feature, a subsystem (the camera as the bender) and the F3 Grass panel
+- `terrain` feature (the manifest's `[with.terrain]`): a terrain's grass, grown on the `SceneGround` the terrain's binder made, and its live `grass.*` keys
+- `living` feature (`[with.living]`): woozy grass, swayed and combed on the living package's beat at the viewer
+- The settings (`GrassConfig`) are the kernel's plain data (flint-geometry), which a terrain's recipe and component carry
+- A game drops it with `grass = false`: neither launcher links it or builds a grass pipeline, and a scene's `grass_ground` is `unlisted-package`
 
 ### flint-android
 
