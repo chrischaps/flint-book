@@ -56,6 +56,8 @@ flint/
 │   │   └── flint-wooze/        # The wooze field
 │   ├── debug-hud/crates/
 │   │   └── flint-debug-ui/     # The F3 panel roster (camera, styles, ...) and the HUD the player asks
+│   ├── sprite/crates/
+│   │   └── flint-sprite/       # Sprites: billboards and 2D quads, their 2D text, the 2D sprite pass as a render feature
 │   ├── terrain/crates/
 │   │   └── flint-terrain/      # Heightmap ground: chunks, splat layers, grass, the scene binder, the terrain editor
 │   ├── panels/crates/
@@ -405,6 +407,14 @@ The `flipbook` package's crate (`packages/flipbook/crates/flint-flipbook`, ADR 0
 - `SpriteAnimClip` --- `.sprite.toml` clips: frames on a sheet, each with its `duration_ms`, and a loop mode (`loop`, `ping_pong`, `once`)
 - `FlipbookKind` --- follows each sprite's `animator` (or the retired `sprite_animator`, for one release), steps its frames and writes `sprite.source_rect` when the frame changes
 - `player` feature: the kind on animation's `ClipKinds` point and the `flipbook` script module (`play_sprite`, `stop_sprite`, `set_sprite_speed`, `is_sprite_playing`)
+
+### flint-sprite
+
+The `sprite` package's crate (`packages/sprite/crates/flint-sprite`, Flint #1665, ADR 0141): sprites, the first render feature with no draw kind.
+- `SpriteFeature` --- the render feature: reads each `sprite` and `ui_text` in the renderer's walk of the world, hands a billboard back to the renderer as its `Billboard` kind, batches the 2D quads by layer and texture, and draws them at the scene pass's `Sprites` band
+- `Layered2d` --- the point another package's 2D draws join, between the batches by `sprite.layer`
+- `layout` --- the screen anchors, a `ui_fill`'s clip, and the components' value lists
+- `player` feature: the feature for every host's renderer and the `sprite` and `screen_ui` script modules
 
 ### flint-particles
 

@@ -1891,6 +1891,12 @@ Load and manipulate TOML-defined UI documents at runtime:
 
 <!-- script-api:end -->
 
+UI documents are defined with paired `.ui.toml` (layout) and `.style.toml` (styling) files, following an HTML/CSS/JS-like separation of concerns. See [File Formats](../formats/overview.md) for the format specification.
+
+#### HUD components on entities
+
+> **Package:** `sprite`: the `screen_ui` module, with the `screen_anchor`, `ui_text` and `ui_fill` components it sets, is the sprite package's (Flint #1665), standard ([Packages](packages.md)).
+
 Older scenes place HUD elements as entities with `screen_anchor`, `ui_text` and `ui_fill` components instead of a UI document. Those are driven with entity-level setters:
 
 <!-- script-api:begin module:screen_ui -->
@@ -1906,7 +1912,6 @@ Older scenes place HUD elements as entities with `screen_anchor`, `ui_text` and 
 
 <!-- script-api:end -->
 
-UI documents are defined with paired `.ui.toml` (layout) and `.style.toml` (styling) files, following an HTML/CSS/JS-like separation of concerns. See [File Formats](../formats/overview.md) for the format specification.
 
 ### UI Draw API
 
@@ -2205,6 +2210,8 @@ Coordinates are in **egui logical points**, not physical pixels. On high-DPI dis
 A sprite name is an image's file name, extension included (`"heart.png"`, `"ui/coin.png"`), found in `sprites/` or loose beside the scene, then the same beside each directory above it up to the project root ([where the engine looks](assets.md#where-the-engine-looks-for-a-file)). A name that isn't found is warned about once, with every path tried. Supported formats: PNG, JPG, BMP, TGA. Textures are lazy-loaded on first use and cached for subsequent frames.
 
 ### Sprite API
+
+> **Package:** `sprite`: the `sprite` module is the sprite package's (Flint #1665), standard: a game has it unless its `[packages]` writes `sprite = false` ([Packages](packages.md)).
 
 Runtime control of the `sprite` component on 2D entities (see [2D Sprites](sprites-2d.md) for the component and clip formats):
 

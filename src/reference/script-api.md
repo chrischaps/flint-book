@@ -44,12 +44,13 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 
 | Package | Tier | Modules |
 |---|---|---|
-| [`engine`](#the-engine-package) | kernel | [entity](#entity) (40) · [input](#input) (22) · [time](#time) (3) · [camera](#camera) (8) · [camera_rig](#camera_rig) (12) · [post_process](#post_process) (22) · [quality](#quality) (5) · [math](#math) (23) · [event](#event) (2) · [log](#log) (4) · [draw](#draw) (44) · [draw_world](#draw_world) (6) · [view](#view) (6) · [ui](#ui) (26) · [screen_ui](#screen_ui) (6) · [sprite](#sprite) (6) · [camera_2d](#camera_2d) (12) · [touch](#touch) (15) · [style](#style) (25) · [style_field](#style_field) (6) · [panels](#panels) (4) · [spline](#spline) (4) · [ocean](#ocean) (3) · [chunk](#chunk) (3) · [scene](#scene) (10) · [state](#state) (8) · [persistence](#persistence) (15) · [data](#data) (2) · [expression](#expression) (1) · [test](#test) (4) · [field](#field) (9) |
+| [`engine`](#the-engine-package) | kernel | [entity](#entity) (40) · [input](#input) (22) · [time](#time) (3) · [camera](#camera) (8) · [camera_rig](#camera_rig) (12) · [post_process](#post_process) (22) · [quality](#quality) (5) · [math](#math) (23) · [event](#event) (2) · [log](#log) (4) · [draw](#draw) (44) · [draw_world](#draw_world) (6) · [view](#view) (6) · [ui](#ui) (26) · [camera_2d](#camera_2d) (12) · [touch](#touch) (15) · [style](#style) (25) · [style_field](#style_field) (6) · [panels](#panels) (4) · [spline](#spline) (4) · [ocean](#ocean) (3) · [chunk](#chunk) (3) · [scene](#scene) (10) · [state](#state) (8) · [persistence](#persistence) (15) · [data](#data) (2) · [expression](#expression) (1) · [test](#test) (4) · [field](#field) (9) |
 | [`animation`](#the-animation-package) | standard | [animation](#animation) (14) · [tween](#tween) (2) |
 | [`audio`](#the-audio-package) | standard | [audio](#audio) (17) |
 | [`flipbook`](#the-flipbook-package) | standard | [flipbook](#flipbook) (8) |
 | [`particles`](#the-particles-package) | standard | [particle](#particle) (11) |
 | [`physics`](#the-physics-package) | standard | [physics](#physics) (9) · [physics_2d](#physics_2d) (5) · [nav](#nav) (3) |
+| [`sprite`](#the-sprite-package) | standard | [sprite](#sprite) (6) · [screen_ui](#screen_ui) (6) |
 | [`terrain`](#the-terrain-package) | standard | [terrain](#terrain) (2) |
 | [`living`](#the-living-package) | feature | [wooze](#wooze) (8) · [living](#living) (8) · [debug](#debug) (5) |
 | [`music`](#the-music-package) | feature | [music](#music) (3) |
@@ -352,28 +353,6 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | `ui_hit(element_id: str, x: num, y: num)` | `bool`: false for an element no document has | Whether a screen point is inside an element's laid-out rectangle. |
 | `ui_token(name: str)` | `any`: a float, an array of floats, a string or a bool; () for no such token | A style token from the loaded documents' \[tokens\] and the shared token file ("accent", "$accent", "color.accent"). |
 | `ui_get_rect(element_id: str)` | `map`: `#{x, y, w, h}`, or () for an element no document has | An element's laid-out rectangle, in points. |
-
-### screen_ui
-
-| Function | Returns | Description |
-|---|---|---|
-| `set_fill(id: entity, value: num)` | — | Set an entity's `ui_fill` value (a bar's fill, 0..1). |
-| `ui_set_value(id: entity, value: num)` | — | **Deprecated:** use `set_fill`. Set an entity's `ui_fill` value (a bar's fill, 0..1). |
-| `set_text(id: entity, text: str)` | — | Set an entity's `ui_text` text. |
-| `set_text_color(id: entity, r: num, g: num, b: num, a: num)` | — | Set an entity's `ui_text` colour, 0..1. |
-| `set_anchor(id: entity, anchor: str)` | — | Set an entity's `screen_anchor` anchor ("top-left", "center", "bottom-right", ...). |
-| `set_anchor_offset(id: entity, x: num, y: num)` | — | Set an entity's `screen_anchor` offset from its anchor, in world units. |
-
-### sprite
-
-| Function | Returns | Description |
-|---|---|---|
-| `set_sprite_source_rect(id: entity, x: num, y: num, w: num, h: num)` | — | Set the part of its image an entity's sprite shows, in pixels. |
-| `set_sprite_flip(id: entity, flip_x: bool, flip_y: bool)` | — | Mirror an entity's sprite across x, y or both. |
-| `set_sprite_tint(id: entity, r: num, g: num, b: num, a: num)` | — | Tint an entity's sprite, 0..1. |
-| `set_sprite_layer(id: entity, layer: int)` | — | Set an entity's sprite layer (higher draws in front). |
-| `set_sprite_visible(id: entity, visible: bool)` | — | Show or hide an entity's sprite. |
-| `get_sprite_layer(id: entity)` | `int`: 0 without a sprite or a layer | An entity's sprite layer. |
 
 ### camera_2d
 
@@ -717,6 +696,36 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | `find_path(from_x: num, from_y: num, from_z: num, to_x: num, to_y: num, to_z: num)` | `array`: \[`#{x, y, z}`, ...\] on the floor, the first where \`from\` stands and the last where \`to\` does; \[\] when either is on no floor, no way joins them, or there is no physics | The way from one point to another over the floors the scene's fixed colliders make, for an agent 0.8 m across and 1.8 m tall that climbs 0.35 m steps and 45-degree slopes. |
 | `find_path(from_x: num, from_y: num, from_z: num, to_x: num, to_y: num, to_z: num, opts: map)` | `array`: \[`#{x, y, z}`, ...\] on the floor, the first where \`from\` stands and the last where \`to\` does; \[\] when either is on no floor, no way joins them, or there is no physics | \``find_path`\` for the agent \`opts\` describes: \`radius\`, \`height\`, \`step\` (metres), \``max_slope`\` (degrees), \`cell\` (the grid's, metres, under the agent's diameter) and \``max_nodes`\` (the most cells a search visits). |
 | `move_along_path(id: entity, path: array, speed: num)` | `map`: `#{x, y, z, dir_x, dir_z, next, remaining, arrived}`: where it is now, the way it went this frame (0, 0 once arrived), the index of the point it walks to, metres of path left, and whether it is at the end | Walk the entity \`speed\` metres a second along a path from \``find_path`\`, keeping the height above it it started at; a new path starts again from its second point. |
+
+## The `sprite` package
+
+*standard: a game has it unless its `[packages]` sets it to `false`.* Sprites as billboards and 2D quads, with their 2D text, anchors, fills and parallax.
+
+### sprite
+
+*Enabled when the sprite package is in the build (every scene).* Anywhere else a call is a script error saying the module is not enabled.
+
+| Function | Returns | Description |
+|---|---|---|
+| `set_sprite_source_rect(id: entity, x: num, y: num, w: num, h: num)` | — | Set the part of its image an entity's sprite shows, in pixels. |
+| `set_sprite_flip(id: entity, flip_x: bool, flip_y: bool)` | — | Mirror an entity's sprite across x, y or both. |
+| `set_sprite_tint(id: entity, r: num, g: num, b: num, a: num)` | — | Tint an entity's sprite, 0..1. |
+| `set_sprite_layer(id: entity, layer: int)` | — | Set an entity's sprite layer (higher draws in front). |
+| `set_sprite_visible(id: entity, visible: bool)` | — | Show or hide an entity's sprite. |
+| `get_sprite_layer(id: entity)` | `int`: 0 without a sprite or a layer | An entity's sprite layer. |
+
+### screen_ui
+
+*Enabled when the sprite package is in the build (every scene).* Anywhere else a call is a script error saying the module is not enabled.
+
+| Function | Returns | Description |
+|---|---|---|
+| `set_fill(id: entity, value: num)` | — | Set an entity's `ui_fill` value (a bar's fill, 0..1). |
+| `ui_set_value(id: entity, value: num)` | — | **Deprecated:** use `set_fill`. Set an entity's `ui_fill` value (a bar's fill, 0..1). |
+| `set_text(id: entity, text: str)` | — | Set an entity's `ui_text` text. |
+| `set_text_color(id: entity, r: num, g: num, b: num, a: num)` | — | Set an entity's `ui_text` colour, 0..1. |
+| `set_anchor(id: entity, anchor: str)` | — | Set an entity's `screen_anchor` anchor ("top-left", "center", "bottom-right", ...). |
+| `set_anchor_offset(id: entity, x: num, y: num)` | — | Set an entity's `screen_anchor` offset from its anchor, in world units. |
 
 ## The `terrain` package
 

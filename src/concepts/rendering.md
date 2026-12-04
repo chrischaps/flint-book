@@ -156,6 +156,8 @@ Bone buffers are keyed by entity, not by asset. Two entities that instance the s
 
 ## Billboard Sprites
 
+> **Package:** `sprite`: standard, so every game has it unless its `[packages]` writes `sprite = false` ([Packages](packages.md)). The package reads the `sprite` component; the renderer draws the quad as its own `Billboard` draw kind, which the style mask, the veils and the selection outline draw too (Flint #1665).
+
 Billboard sprites are camera-facing quads used for 2D elements in 3D space --- enemies, pickups, particle effects, and environmental details. They always face the camera, like classic Doom-style sprites.
 
 The `BillboardPipeline` is a separate rendering pipeline from PBR, optimized for flat textured quads:
