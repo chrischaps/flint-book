@@ -592,7 +592,7 @@ invert = false
 gamepad = "any"
 ```
 
-Binding types: `key`, `mouse_button`, `mouse_delta`, `mouse_wheel`, `gamepad_button`, `gamepad_axis`. Action kinds: `button` (discrete), `axis1d` (analog). Gamepad selector: `"any"` or a numeric index. User overrides are written automatically when bindings are remapped at runtime.
+Binding types: `key`, `mouse_button`, `mouse_delta`, `mouse_wheel`, `gamepad_button`, `gamepad_axis`, `gamepad_stick`, `touch_zone`, `swipe`. Action kinds: `button` (discrete), `axis1d` (analog), `axis2d` (a stick's push; [Sticks and response curves](../concepts/physics-and-runtime.md#sticks-and-response-curves)). Analog bindings take a `curve`. Gamepad selector: `"any"` or a numeric index. User overrides are written automatically when bindings are remapped at runtime.
 
 ## Music Session Files
 
