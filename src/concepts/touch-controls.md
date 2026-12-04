@@ -114,13 +114,30 @@ Hit-testing goes menu, buttons, sticks, then look.
 
 ## Who gets a finger
 
+While the controls are on screen, a finger that lands on a stick, a button or the menu button is held by that control until it lifts: egui, the game's extensions and scripts never see it. Any other finger goes the way every window event goes: egui may take it, then an extension may, and what is left reaches the input state as a touch that scripts and `touch_zone` bindings see. If it landed in the look region, its drag also turns the view.
+
+```mermaid
+flowchart TB
+    finger["A finger lands"]
+    hit{"On a stick, a button<br/>or the menu button?"}
+    held["The control holds it until it lifts<br/>egui, extensions and scripts never see it"]
+    egui["egui<br/>(an open debug panel, an extension's UI)"]
+    ext["The game's extensions"]
+    input["The input state:<br/>a touch that scripts and touch zones see"]
+    look["In the look region:<br/>its drag also turns the view"]
+
+    finger --> hit
+    hit -- "yes" --> held
+    hit -- "no" --> egui
+    egui -- "not taken" --> ext
+    ext -- "not taken" --> input
+    input --> look
+
+    class finger you
+    class hit,held,egui,input,look kernel
+    class ext host
 ```
-finger lands ──► on a stick, button or the menu? ──yes──► the control holds it until it lifts:
-      │                                                    egui, extensions and scripts never see it
-      no
-      ▼
-egui ──► extensions ──► InputState: in the look region? turn the view; scripts see the touch either way
-```
+<p class="diagram-key"><span class="you">the player</span><span class="kernel">the kernel</span><span class="host">the game's own code</span></p>
 
 The controls are drawn on their own Foreground egui layer, over the script UI and the game's own egui.
 

@@ -21,7 +21,7 @@ This doesn't mean Flint is hostile to humans. It means every operation flows thr
 ### For AI agents
 
 An agent working with Flint has a clean contract:
-- Issue CLI commands, get structured JSON/TOML responses
+- Issue CLI commands, get structured JSON responses (every command that opens no window takes `--json`)
 - Query any aspect of engine state with a SQL-inspired language
 - Validate work against declarative constraint rules
 - Produce visual artifacts (headless renders) for verification
@@ -43,6 +43,8 @@ A team using Flint gets:
 - Text-based formats that merge cleanly in version control
 - Structured output for CI pipelines and automated testing
 - A shared vocabulary between human developers and AI tools
+
+A game lives in its own repository, with the engine carried inside it as a git subtree ([Building a Game Project](../guides/building-a-game-project.md)). The engine comes in packages: a small kernel every game has, and the physics, audio, styles and other parts a game lists in its `flint.toml` ([Packages](../concepts/packages.md)).
 
 ## Comparison
 

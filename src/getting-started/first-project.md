@@ -28,6 +28,11 @@ Created Flint project `my-tavern` (walk template) in my-tavern
   ui/pause.style.toml        the pause menu's look
   ui/pause.ui.toml           the pause menu (Esc or Start), a UI document
 
+Engine: /path/to/Flint
+  flint.toml names its schemas by that path, so the commands below work
+  now, on this machine. CLAUDE.md says how to carry the engine inside the
+  game instead (a git subtree at engine/), as Flint's games do.
+
 Next steps:
   cd my-tavern
   flint check
@@ -64,6 +69,11 @@ This creates a scene file with no entities:
 [scene]
 name = "The Rusty Flint Tavern"
 version = "1.0"
+preload_audio = true
+
+[prefabs]
+
+[entities]
 ```
 
 ## Add the Room-Builder Layer
@@ -77,7 +87,7 @@ id = "my_tavern"
 schemas = ["/path/to/Flint/schemas", "/path/to/Flint/schemas/examples", "schemas"]
 ```
 
-`flint schema room` now prints the archetype; before the edit it failed with ``no component or archetype named `room` ``. A game of your own would more likely define its own archetypes in `schemas/archetypes/` ([Schemas](../concepts/schemas.md#creating-custom-schemas)); the layer is the quick way to follow along here.
+`flint schema room` now prints the archetype; before the edit it failed with ``no component, scene table or archetype named `room` ``. A game of your own would more likely define its own archetypes in `schemas/archetypes/` ([Schemas](../concepts/schemas.md#creating-custom-schemas)); the layer is the quick way to follow along here.
 
 ## Add Rooms
 
@@ -134,8 +144,8 @@ flint query "entities where archetype == 'door'" --scene scenes/tavern.scene.tom
     "parent": "main_hall",
     "components": [
       "audio_trigger",
-      "transform",
-      "door"
+      "door",
+      "transform"
     ]
   }
 ]
@@ -145,48 +155,52 @@ The door has an `audio_trigger` you never wrote: it came from the `door` archety
 
 ## Inspect the Scene File
 
-The scene is plain TOML. Open `scenes/tavern.scene.toml` and you'll see your entities (the CLI writes each array one number to a line; they are folded here):
+The scene is plain TOML. Open `scenes/tavern.scene.toml` and you'll see your entities (the CLI writes a component's fields in alphabetical order):
 
 ```toml
 [scene]
 name = "The Rusty Flint Tavern"
 version = "1.0"
+preload_audio = true
+
+[prefabs]
+
+[entities]
 
 [entities.main_hall]
 archetype = "room"
 
+[entities.main_hall.bounds]
+max = [7, 4, 5]
+min = [-7, 0, -5]
+
 [entities.main_hall.transform]
 position = [0, 0, 0]
-
-[entities.main_hall.bounds]
-min = [-7, 0, -5]
-max = [7, 4, 5]
 
 [entities.kitchen]
 archetype = "room"
 parent = "main_hall"
 
+[entities.kitchen.bounds]
+max = [4, 3.5, 3]
+min = [-4, 0, -3]
+
 [entities.kitchen.transform]
 position = [0, 0, -9]
-
-[entities.kitchen.bounds]
-min = [-4, 0, -3]
-max = [4, 3.5, 3]
 
 [entities.front_entrance]
 archetype = "door"
 parent = "main_hall"
 
-[entities.front_entrance.transform]
-position = [0, 0, 5]
-
 [entities.front_entrance.door]
 locked = false
 style = "hinged"
 
-[entities.front_entrance.audio_trigger]
-on_interact = "door_open.ogg"
+[entities.front_entrance.transform]
+position = [0, 0, 5]
 ```
+
+The `audio_trigger` the query listed isn't in the file: it comes from the `door` archetype's defaults when the scene loads.
 
 Everything is readable, editable, and diffable. You can modify this file directly --- the CLI isn't the only way to edit scenes, and `scenes/main.scene.toml`, which `flint init` wrote by hand, is the better model for a scene you mean to play: it has a `[camera]`, lights, materials and a player.
 

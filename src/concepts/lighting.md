@@ -95,6 +95,38 @@ The second line matters most: a scene whose only light is misspelled used to com
 
 Limits: the shader takes 4 directional, 16 point and 8 spot lights. Past that, it keeps the strongest directional lights by `intensity`, and the point and spot lights **nearest the camera**, chosen again each frame (and for each [comic panel](comic-panels.md)'s camera), so a street of lamps lights the stretch you're looking at; each light left out is named once a scene (`light-cap`, above). Under the cap every light is drawn in name order, exactly as before. Only one directional light casts cascaded shadows: the one with the highest `intensity`, with entity-name order breaking ties ([ADR 0045](https://github.com/chrischaps/Flint/blob/main/docs/adr/0045-deterministic-shadow-caster-order.md)), so a fill light can never steal the sun's shadows because of how it was named. If no scene light exists at all, the renderer falls back to a built-in warm key light and cool fill, unless the scene says `default_lights = false` in [`[environment]`](#the-environment-block).
 
+The same rules as a picture: which of a scene's lights light a frame.
+
+```mermaid
+flowchart TB
+    all["Every entity with a light table,<br/>read each frame in name order"]
+    usable{"Is its type directional,<br/>point or spot?"}
+    off["Off, and said once by name"]
+    dir["Directional: the 4 strongest<br/>by intensity"]
+    point["Point: the 16 nearest the camera"]
+    spot["Spot: the 8 nearest the camera"]
+    shader["The lights the shader loops over"]
+    none{"No usable light at all?"}
+    builtin["The built-in warm key and cool fill,<br/>unless default_lights = false"]
+
+    all --> usable
+    usable -- "no" --> off
+    usable -- "yes" --> dir
+    usable -- "yes" --> point
+    usable -- "yes" --> spot
+    dir --> shader
+    point --> shader
+    spot --> shader
+    all --> none
+    none -- "yes" --> builtin
+    builtin --> shader
+
+    class all file
+    class usable,off,dir,point,spot,none,builtin kernel
+    class shader gpu
+```
+<p class="diagram-key"><span class="file">the scene</span><span class="kernel">the kernel</span><span class="gpu">on the GPU</span></p>
+
 ### Grass and water
 
 Point and spot lights reach [grass](grass-ground.md) and the [ocean](ocean.md) as they reach meshes and terrain (#1048): a lantern in a meadow lights the blades around it, and a lamp over a harbour lays its light on the water. Before, both shaders read only the sun, so the pool of a lamp stopped at the grass line and the waterline. Each takes the same falloff, `source_radius` distance, cone and casting spot's shadow as a mesh, and shades in its own look:
@@ -111,6 +143,31 @@ With no point or spot light in a scene, grass and water draw exactly what they d
 ## Shadows
 
 Directional lights cast shadows through cascaded shadow maps: several cascades cover increasing distance bands from the camera, giving crisp shadows nearby and broad coverage far away. One spot light can cast too ([below](#spot-light-shadows)). Shadows can be disabled per launch with `--no-shadows`, toggled at runtime in the Rendering & Effects menu (F4), and turned off for a whole scene with `[environment] shadows = false` (below).
+
+At most three lights cast, and all their maps are layers of one shadow texture: three cascades for the strongest directional light, one layer for the first spot light by name that asks, and one layer holding the six faces of a cube for the first point light by name that asks. The lit shaders read that one texture as they shade each pixel.
+
+```mermaid
+flowchart TB
+    sun["The strongest directional light"]
+    spot["The first spot light by name<br/>with cast_shadows = true"]
+    lamp["The first point light by name<br/>with cast_shadows = true"]
+    subgraph map["One shadow texture, five layers"]
+        direction TB
+        cascades["Layers 1 to 3: the cascades,<br/>near to far from the camera"]
+        spotmap["Layer 4: the spot's map"]
+        cube["Layer 5: the point light's cube,<br/>six faces side by side"]
+    end
+    lit["Read by the lit shaders<br/>as they shade each pixel"]
+
+    sun --> cascades
+    spot --> spotmap
+    lamp --> cube
+    map --> lit
+
+    class sun,spot,lamp file
+    class cascades,spotmap,cube,lit gpu
+```
+<p class="diagram-key"><span class="file">the scene's lights</span><span class="gpu">on the GPU</span></p>
 
 **A dark sun casts nothing.** When the shadow-casting directional light has `intensity = 0` (and no `volumetric_intensity`, whose god rays read the maps), or there is no directional light at all, the shadow pass is skipped with every caster in it (#627). Nothing it drew could have darkened a pixel, so the frame is byte-identical; the stats line's `in shadows` reads 0. The tavern with its sun at 0 went from 166,884 shadow triangles a frame to 0.
 
@@ -157,7 +214,7 @@ cast_shadows = true
 *[`flint-examples/spot_shadow.scene.toml`](https://github.com/chrischaps/flint-examples/blob/main/spot_shadow.scene.toml): the only light is the spot. The figure's feet meet their shadow; the ball, a metre up, casts a wider and softer one.*
 
 - **One spot casts**: the first by entity name that asks. Another spot that asks lights without a shadow and says so once (`shadow-cap`). It must be among the 8 spots the frame draws, and give light.
-- **It works with or without a sun.** The spot's map is the last layer of the cascades' texture, drawn from the light down its axis out to its `range`, and covering its cone up to 80 degrees from the axis. A wider cone is shadowed out to 80 degrees and lit past it.
+- **It works with or without a sun.** The spot's map is a layer of the cascades' texture, the one after the three cascades, drawn from the light down its axis out to its `range`, and covering its cone up to 80 degrees from the axis. A wider cone is shadowed out to 80 degrees and lit past it.
 - **Softness is `source_radius`**, the size of the lamp in metres, as `angular_size` is the sun's: a blocker search finds how far the caster is from what it shadows, and the penumbra widens with that gap (PCSS). The kernel turns a little each pixel, so its edge is a fine grain rather than rings. `source_radius = 0` is a hard 3x3 PCF shadow.
 - **What it shadows**: meshes, skinned meshes, terrain, grass and the ocean receive it (grass and water since #1048, [Grass and water](#grass-and-water)); grass doesn't cast into it.
 - **Off** the same ways as every shadow: `--no-shadows`, F4, `[environment] shadows = false`, the quality tier's `shadows`. `material.cast_shadows = false` keeps a mesh out of the spot's map as it does out of the cascades.

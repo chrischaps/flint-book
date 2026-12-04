@@ -1,6 +1,6 @@
 # Stylize Passes
 
-> **Package:** `engine`: every game has it. Its stylize render feature is grouped in the engine's manifest as the package it becomes in a later phase, with no switch yet ([Packages](packages.md)).
+> **Package:** `engine`, the kernel: every game has the style frame, which is the style mask, looks, palettes, the glyph atlas and user styles. Each built-in style family is a standard package of its own, named under its heading below ([Packages](packages.md#the-style-frame-and-the-styles)).
 
 A stylize pass is a full-screen effect that changes how the picture looks rather than how the light behaves: the painterly Kuwahara filter, ASCII, the pencil sketch and watercolor (epic #260). They share one framework in `flint-render` (`crates/flint-render/src/stylize/`), so a new style is mostly a shader and a parameter list.
 
@@ -81,12 +81,12 @@ kuwahara (Kuwahara) [hdr, builtin]
   radius      4  [1 .. 8, integer]  — The brush: each sector's reach in scene pixels; bigger is more painterly and costs more
   sharpness   8  [1 .. 16]  — How strongly the least varied sector wins; lower blends sectors more softly
   ...
-invert (Invert) [display, builtin]
+invert (Invert) [display, package]
   [post_process.styles.invert]
   strength  1  [0 .. 1]  — How far toward the negative: 0 = none, 1 = full
 ```
 
-Each JSON entry has `name`, `label`, `stage` (`hdr` or `display`), `source` (`builtin` or `user`), `table`, `component` (the per-entity component, or null), `uses_mask`, `params` (`name`, `key` as the scene writes it, `default`, `min`, `max`, `integer`, `color` (the colour it is a channel of, or null), `label`, `help`), `options` (`name`, `default`, `choices`, `open`, `label`, `help`; empty choices take any text, and `open` marks choices found beside the scene, which any other name a style can resolve, a file path, may join) and `colors` (`key`, `default` as `[r, g, b]`, `channels`, `label`, `help`; #315). The text form lists a colour once, by its key. A range is the F4 menu's: `--style` refuses a value outside it, and a scene's table warns and keeps it (#355). Every table also takes `enabled`, `order` and `blend` ([Blending a whole-frame style](#blending-a-whole-frame-style)). The list is read from the same declarations as F4 and `--style`, so a new style appears in it with nothing added (`flint_render::stylize::catalog`).
+Each JSON entry has `name`, `label`, `stage` (`hdr` or `display`), `source` (`builtin`, `package` for a style package's, with `package` naming it, `game` or `user`), `table`, `component` (the per-entity component, or null), `uses_mask`, `params` (`name`, `key` as the scene writes it, `default`, `min`, `max`, `integer`, `color` (the colour it is a channel of, or null), `label`, `help`), `options` (`name`, `default`, `choices`, `open`, `label`, `help`; empty choices take any text, and `open` marks choices found beside the scene, which any other name a style can resolve, a file path, may join) and `colors` (`key`, `default` as `[r, g, b]`, `channels`, `label`, `help`; #315). The text form lists a colour once, by its key. A range is the F4 menu's: `--style` refuses a value outside it, and a scene's table warns and keeps it (#355). Every table also takes `enabled`, `order` and `blend` ([Blending a whole-frame style](#blending-a-whole-frame-style)). The list is read from the same declarations as F4 and `--style`, so a new style appears in it with nothing added (`flint_render::stylize::catalog`).
 
 The keys are checked against the style's declaration: a number for a parameter, text for an option (one of its choices when the list is closed), a [colour](#colours) as `#rrggbb` or `r/g/b` (`tint=0.3/1/0.4`: commas split the keys, so not `r,g,b`), `off` or `enabled=false`. A mistake names what would have worked (`--style ascii has no key 'colour'; it takes: cell=8, ..., color=source|tint|raw, off`). `--style-time <s>` fixes the post time animated styles read (headless captures default to 0).
 
@@ -121,13 +121,15 @@ The same editor is the player's **F3 Styles** panel, which appears with the othe
 | `ascii` | Display | see [ASCII](#ascii) |
 | `pencil` | Display | see [Pencil](#pencil) |
 | `palette` | Display | `palette`, `dither` 0--1 (0), `pixel` 1--32 points (1); see [Palette](#palette) |
-| `invert` | Display | `strength` 0--1 (default 1): how far toward the negative |
+| `invert` | Display | `strength` 0--1 (default 1): how far toward the negative; the `invert` package's, see [Invert](invert.md) |
 | `mask_view` | Display | `shading` 0--1 (0.8), `dim` 0--1 (0.35), `outline` 0--4 px (1): shows the [entity style mask](#the-entity-style-mask) |
 | `contour` | HDR | `width`, `threshold`, `strength`, `luma`, `color`, `fade`, `boil`: ink lines, last of the HDR chain; see [Post-Processing](post-processing.md#contour-ink-lines) |
 
-`invert` is the template style: the smallest one that exercises the framework.
+`invert` is the template style: the smallest one that exercises the framework. Since Flint #1915 it is a package of its own, the first style family to leave the kernel (ADR 0143), and the shape every later one follows: [Invert](invert.md).
 
 ## ASCII
+
+> **Package:** `ascii`, a standard package: a game has the ASCII style unless its `[packages]` writes `ascii = false` ([Packages](packages.md)).
 
 The full-screen ASCII style (#265) turns every cell of one screen grid into a glyph from a [glyph set](glyph-atlas.md). The cell's luminance picks a step of the ramp, so glyph density carries brightness, and the glyph is inked in the cell's colour or a tint.
 
@@ -507,6 +509,8 @@ The range is measured from the same frame, so `flint render` stays deterministic
 
 ## Per-entity ASCII
 
+> **Package:** `ascii`, a standard package, as the section above: the `ascii_style` component is its own ([Packages](packages.md)).
+
 An entity with an `ascii_style` component is drawn in glyphs while the rest of the scene stays smooth (#266). No `[post_process.styles.ascii]` table is needed:
 
 ![flint-examples/ascii_entities.scene.toml: the meadow and the ground stay smooth while the bench (amber blocks), the skinned YBot (its own colour), the barrel (on its own grid) and the crate with its lantern (phosphor green) are glyphs; the lantern's glass box stays smooth](../images/ascii-entities.png)
@@ -601,6 +605,8 @@ flint render flint-examples/stylize_props.scene.toml --no-grid --style ascii:sil
 The framework does the cut, so any style the frame runs beside ASCII gets it: ASCII hands over its grid (`StylePass::ownership_cells`) before the display stage draws, and every style's [ownership pass](#each-pixel-is-one-styles) of that stage cuts along the same cells, in either chain order. A whole-frame style that runs beside ASCII (a palette) keeps the glyph cells as ASCII does. On `tests/fixtures/scenes/stylize_props.scene.toml` at 640x360 the cells along the pencil props that held both glyph and pencil pixels went from 66 to none, in either order; the golden is `ascii-cell-yields-to-pencil`. At 1080p on an RTX 4070 (`--gpu-time 240`, alternating runs) the ASCII and pencil passes, ownership included, measured the same with either cut, within the runs' spread (ASCII 0.39–0.40 ms, pencil 0.078–0.084 ms at the minimum). The HDR stage keeps the pixel cut: its styles draw at the scene's resolution, and the display stage decides every cell again after them.
 
 ## Pencil
+
+> **Package:** `pencil`, a standard package: a game has the pencil style and the `pencil_style` component unless its `[packages]` writes `pencil = false` ([Packages](packages.md)).
 
 The `pencil` style (#273) draws the scene in graphite on paper. The picture's tone becomes layers of cross-hatching. The scene's silhouettes and creases become contour lines that wobble and double the way quick sketch lines do. Both sit on a paper with grain, whose tooth breaks the strokes up.
 
@@ -769,6 +775,12 @@ boil = 12.0              # the lines redraw on the same ticks
 ```bash
 flint render flint-examples/motion_hold.scene.toml --no-grid --anim-time 0 --time 0..2 --fps 24 -o twos.gif
 ```
+
+## Blends, reveals and the tear
+
+> **Package:** `ascii`, a standard package: the examples in this section set its `ascii_style` component ([Packages](packages.md)). The `pencil` package's `pencil_style` takes `blend`, `transition` and `blend_source` the same way.
+
+A style need not be all or nothing. An entity can be drawn part-way into its style, a whole-frame style can be mixed in or wiped on, and a blend can follow the frame's tear or a field a script draws. These sections apply to every style family, not only the one above.
 
 ### Blending in and out
 
@@ -1022,6 +1034,8 @@ flint render flint-examples/ascii_shockwave.scene.toml --scripts --time 0..12 -o
 
 ## Palette
 
+> **Package:** `palette-style`: standard, so every game has it unless its `flint.toml` writes `palette-style = false` under `[packages]` ([Packages](packages.md)), as the 2d template does. The package is called `palette-style` because the kernel keeps palettes, which ASCII reads too; the style is still `palette`. Without the package neither launcher links the `flint-palette-style` crate, a scene's `[post_process.styles.palette]` draws in its own colours, `flint check` names the line that brings it back, and the player says so once.
+
 The `palette` style (#324) draws the finished picture in a palette's colours and nothing else: no glyphs, no strokes. It is the [palettes](#colour-modes) on their own, as a look: a CGA screen, a green phosphor tube, ink on paper, or a game's house palette.
 
 ```toml
@@ -1045,7 +1059,7 @@ flint render flint-examples/mesh_meadow.scene.toml --output meadow.png \
 
 **The ground is a colour here.** ASCII never inks a glyph in the palette's background, since the glyph's density already says how bright the cell is. The palette style has nothing else to say it with, so the ground joins the inks: `nearest` palettes list it first, and a `luminance` ladder takes it at its own lightness, so phosphor's near-black is the bottom rung and paper's cream the top. `Palette::table()` gives that list and `Palette::quantize()` the colour it draws for a pixel.
 
-**One matcher.** A `nearest` palette picks with `pal_pick` in `crates/flint-render/src/palette.wgsl` (`palette::PALETTE_WGSL`, OKLab distance since #320) in both styles. Each shader concatenates the same file and defines `palette_ink(i)` and `palette_ink_lab(i)` over its own uniform, so a palette can't mean one thing in ASCII and another here. `Palette::pick` (and `palette::pick_in` over any list) is the same function on the CPU, and `the_palette_matcher_agrees_with_its_cpu_reference` holds them to each other. A `luminance` ladder is climbed by each style itself, since ASCII climbs it by the cell's tone; `the_palette_style_quantizes_the_frame_to_its_table` holds the palette style's ladder and nearest picks to `Palette::quantize`, flat and dithered. A new style that reads a palette should include the file rather than copy it.
+**One matcher.** A `nearest` palette picks with `pal_pick` in the kernel's `crates/flint-render/src/palette.wgsl` (`palette::PALETTE_WGSL`, OKLab distance since #320) in both styles: it is the style frame's, a public WGSL piece (`stylize::prelude::PALETTE`) that the palette-style package composes after its own `quantize.wgsl` and ASCII after its glyph shader. Each defines `palette_ink(i)` and `palette_ink_lab(i)` over its own uniform, so a palette can't mean one thing in ASCII and another here. `Palette::pick` (and `palette::pick_in` over any list) is the same function on the CPU, and `the_palette_matcher_agrees_with_its_cpu_reference` holds them to each other. A `luminance` ladder is climbed by each style itself, since ASCII climbs it by the cell's tone; the package's `the_palette_style_quantizes_the_frame_to_its_table` holds the palette style's ladder and nearest picks to `Palette::quantize`, flat and dithered. A new style that reads a palette composes the piece rather than copy it (`the_palette_matcher_is_written_once` fails on a copy anywhere in the kernel or a package), and offers the frame's `palette::palette_choices` for its `palette` option.
 
 [`flint-examples/pbr_test.scene.toml`](https://github.com/chrischaps/flint-examples/blob/main/pbr_test.scene.toml) and [`flint-examples/mesh_meadow.scene.toml`](https://github.com/chrischaps/flint-examples/blob/main/mesh_meadow.scene.toml) at 1280x720, cropped at 1:1; the right column is `dither=1,pixel=4`:
 
@@ -1066,6 +1080,8 @@ On an RTX 4070 at 1080p the pass costs 0.033 ms with `phosphor` (a ladder picks 
 Palette runs after watercolor, ASCII and pencil, so with them on it quantizes their output, glyphs and strokes included, and before display bloom, so the bloom glows in the palette's colours instead of being quantized away.
 
 ## Watercolor
+
+> **Package:** `watercolor`, a standard package: a game has the watercolor style unless its `[packages]` writes `watercolor = false` ([Packages](packages.md)).
 
 The `watercolor` style (#272) paints the picture as transparent pigment on paper. Colour bleeds into soft washes, the washes are laid in a few glazes, their borders wander, pigment pools darker along edges and settles into the paper's grain:
 
@@ -1125,6 +1141,8 @@ flint render flint-examples/stylize_props.scene.toml --look watercolor --sweep w
 At 1080p on an RTX 4070 the whole-frame pass costs about 0.43 ms (`mesh_meadow`, `--gpu-time 240`). The per-entity demo costs 0.11 ms plus 0.03 ms for the mask: since #538 the wash, its blur and the paint run only near the painted props ([Drawn only where the entities are](#drawn-only-where-the-entities-are)); over the whole frame they cost 0.24 ms. `--style watercolor:off` turns the style off everywhere, the entities that carry a `watercolor_style` of their own included (#376), so the props render as the scene does underneath, with bloom, SSAO and the rest kept. In a scene, a table's `enabled = false` is only the table's: an entity's own component still switches the style on for its pixels, so set `enabled = false` on the entities, as with ASCII.
 
 ## Display bloom
+
+> **Package:** `display-bloom`, a standard package: a game has the display bloom style unless its `[packages]` writes `display-bloom = false` ([Packages](packages.md)).
 
 Display styles draw after the scene's bloom has run, so their bright marks can't feed it. ASCII's `glow` makes up for that inside each glyph's cell, but it stops at the cell's edge: a glyph never lights its neighbours, and a bright run of cells doesn't bloom as one. The `display_bloom` style (#321) is a bloom over the displayed picture, for any display style that wants one (ASCII's glyphs, pencil's highlights, a CRT look):
 
@@ -1401,7 +1419,7 @@ The display stage keeps its memory to two full-size textures (#302). At 1440p ea
 
 ### Order within a stage
 
-By default a stage runs its styles in registration order: kuwahara, watercolor, ascii, pencil, palette, display_bloom, invert, mask_view, edges_view, then user styles in the order they loaded. A style's table can give it a place of its own with `order` (#299). Lower runs first; a style without one stands at its registration index (watercolor 1, ascii 2, pencil 3, palette 4, display_bloom 5, invert 6), and equal orders keep registration order:
+By default a stage runs its styles in registration order: kuwahara, watercolor, ascii, pencil, palette, display_bloom, invert, mask_view, edges_view, then user styles in the order they loaded. A style's table can give it a place of its own with `order` (#299). Lower runs first; a style without one stands at its registration index (watercolor 1, ascii 2, pencil 3, palette 4, display_bloom 5, invert 6), which a style that moved into a package keeps as its descriptor's `default_order` (invert's 6, #1915), and a game's or a user style's index counts on from 15 whichever style packages a game lists. Equal orders keep registration order:
 
 ```toml
 # ASCII first, then watercolor paints over the glyphs
@@ -1574,6 +1592,7 @@ What the framework does so a style doesn't have to:
 - **The mask.** A `uses_mask` style gets the entity style mask drawn for it each frame, and no style pays for it otherwise. `MaskUse::When` asks per frame from the config and the ids (#350): ASCII reads it only while `edges > 0` and something is styled, or another style's entity passes through it, so `--style ascii:edges=0` in a scene with no `style_mask` makes no mask target and `--gpu-time` shows no "Style mask" line.
 - **Shared inputs.** A style that lists `StyleNeed::Edges` in `needs` gets the [geometry edge texture](#shared-edges), drawn once a frame however many styles read it.
 - <a id="blend-for-free"></a>**Blend.** A style that reads the mask (`uses_mask`, or a per-entity `component`) fades with its entities' [`blend`](#blending-in-and-out) and the [veil](#whats-in-front-the-veil) in front of them without a line of blend code (#396). Right after its pass the framework draws a cross-fade into its output: one full-screen triangle, alpha-blended, that brings the style's input back by `1 - blend` wherever the mask's id belongs to this style and `.g` is below 1, and is discarded everywhere else. It needs no target (the chain's ping-pong already holds input and output), costs one mask read and, on fading pixels, one input read and a blend, and is drawn only while some entity's blend is below 1 or a veil covers a styled one, so a fully styled scene draws it not at all (`SceneRenderer::style_fade_runs` counts). The mix is the blend unit's: linear light in the HDR stage and on an sRGB surface. Which style an id belongs to is a storage table written once a frame (id to registry index), and which style just drew is the draw's instance index, so one table serves every style in both stages. A style that does better than a cross-fade opts out with `.blends_itself()` and reads `.g` itself: ASCII does, for its display-space `fade` and its cell-by-cell `dissolve`.
+- **Views.** A frame drawn as several views ([comic panels](comic-panels.md)) draws every view with the same passes, so a style that keeps state from frame to frame (or holds textures of its own at the view's size) implements `StylePass::swap_view`: the renderer calls it around each view's draw with that view's state, a `Box<dyn Any>` the style fills the first time (#1913). `StyleFrame::frame` counts the frames of the view being drawn. A style that keeps nothing leaves the default, which does nothing.
 - **Timing.** Each style is a GPU-timer scope under its `label`, so `flint render --gpu-time` and the player's `--perf` name it.
 - **The command line.** `flint render --style <name>` reaches a new style from its descriptor alone.
 
@@ -1975,6 +1994,8 @@ How it's drawn:
 
 ### Terrain and transparents
 
+> **Package:** `ascii`, a standard package: the example below sets its `ascii_style` component ([Packages](packages.md)).
+
 A heightmap terrain is masked like any mesh when its entity carries a `style_mask` or a style's component (`ascii_style`, `pencil_style`), or inherits one. Each visible chunk is redrawn into the mask with the terrain's own transform, so an ASCII or pencil ground runs under smooth props, and every unstyled prop on it cuts its own hole, pixel by pixel, from the depth test:
 
 ```toml
@@ -2016,7 +2037,7 @@ flint render flint-examples/style_veil.scene.toml --particle-time 2 --output vei
 
 ### The style albedo
 
-A display-stage style sees the finished picture, which is each surface's colour times its light. A style that wants the light alone (pencil's `tone = "light"`, #869) asks for the **style albedo**: `.uses_albedo(MaskUse::When(f))` (or `Always`) on its descriptor. While such a style is on, the renderer redraws the frame's opaque static, procedural and skinned draws once more after the scene pass, with their cached transform and material bind groups and the scene's own vertex stages, through a fragment stage (`fs_albedo` in `pbr_surface.wgsl`, the surface both mesh shaders share) that builds only the base colour (vertex colour and tint, base texture, the glowing share of a vertex-emissive surface taken out) and no light. It writes an `Rgba8Unorm` target at the depth's size: linear rgb, and alpha 1 where a mesh was drawn. The pass tests against the depth the scene drew, read-only with `LessEqual`, so each mesh lands on its own depth. Under `--msaa 4` it draws against the scene's samples and resolves, so its silhouettes are the picture's (the rgb then comes back times the coverage in alpha). A style reads it as `StyleFrame::albedo` by UV with `textureLoad`, and keeps its bind groups over it with `frame.bind_over(name, variant, &[frame.albedo_or(&blank)], make)`: the group is kept while the albedo is the same texture, and made again in its place when the albedo is made again (wgpu 30 compares views by identity, #960).
+A display-stage style sees the finished picture, which is each surface's colour times its light. A style that wants the light alone (pencil's `tone = "light"`, #869) asks for the **style albedo**: `.uses_albedo(MaskUse::When(f))` (or `Always`) on its descriptor. While such a style is on, the renderer redraws the frame's opaque static, procedural and skinned draws once more after the scene pass, with their cached transform and material bind groups and the scene's own vertex stages, through a fragment stage (`fs_albedo`, the style frame's in `albedo.wgsl`, over `albedo_of` in `pbr_surface.wgsl`, the surface both mesh shaders share) that builds only the base colour (vertex colour and tint, base texture, the glowing share of a vertex-emissive surface taken out) and no light. It writes an `Rgba8Unorm` target at the depth's size: linear rgb, and alpha 1 where a mesh was drawn. The pass tests against the depth the scene drew, read-only with `LessEqual`, so each mesh lands on its own depth. Under `--msaa 4` it draws against the scene's samples and resolves, so its silhouettes are the picture's (the rgb then comes back times the coverage in alpha). A style reads it as `StyleFrame::albedo` by UV with `textureLoad`, and keeps its bind groups over it with `frame.bind_over(name, variant, &[frame.albedo_or(&blank)], make)`: the group is kept while the albedo is the same texture, and made again in its place when the albedo is made again (wgpu 30 compares views by identity, #960).
 
 What it leaves out keeps alpha 0, and a reader falls back on the picture there: terrain, grass, the ocean, billboards, particles, transparents, and draws with shallow wooze (#215), whose vertices move in a stage of their own. On an RTX 4070 at 1080p the pass costs 0.028–0.035 ms (p50 of `--gpu-time 240`, three alternating runs each on `stylize_props_plain` and `flint-examples/ascii_dark_props.scene.toml`), and the pencil pass drew about 0.04 ms less, since it had less floor to hatch.
 

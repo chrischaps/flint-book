@@ -5,7 +5,7 @@ The Flint viewer is a real-time 3D window for validating scenes. It renders your
 ## Launching the Viewer
 
 ```bash
-flint edit levels/tavern.scene.toml --watch --schemas schemas
+flint edit scenes/tavern.scene.toml --watch
 ```
 
 The `--watch` flag enables hot-reload: edit the scene TOML file, and the viewer re-parses and re-renders automatically. The entire file is re-parsed on each change (not incremental), which keeps the implementation simple and avoids synchronization issues.
@@ -125,7 +125,7 @@ See [Post-Processing](../concepts/post-processing.md#the-rendering--effects-menu
 To experience a scene in first-person with physics, use `play` instead of `edit`:
 
 ```bash
-flint play levels/tavern.scene.toml
+flint play scenes/tavern.scene.toml
 ```
 
 See the [CLI Reference](../cli-reference/overview.md) for full `play` command details and controls.
@@ -135,5 +135,5 @@ See the [CLI Reference](../cli-reference/overview.md) for full `play` command de
 For CI pipelines and automated screenshots, render to PNG without opening a window:
 
 ```bash
-flint render levels/tavern.scene.toml --output preview.png --width 1920 --height 1080
+flint render scenes/tavern.scene.toml --output preview.png --width 1920 --height 1080
 ```

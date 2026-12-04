@@ -4,6 +4,33 @@
 
 Schemas define the structure of your game world. They specify what components exist, what fields they contain, and how they bundle together into archetypes. Schemas are TOML files stored in the `schemas/` directory of your project.
 
+Read this page when `flint validate` names something a scene got wrong, or when your game needs a component, an archetype or a scene table of its own.
+
+A schema directory holds one folder for each kind of schema, and each kind answers for one part of a scene file. A component schema checks a component's table on an entity. An archetype names a list of components and gives an entity its defaults. A table schema checks a top-level table such as `[camera]`. The `constraints/` folder holds the rules of [Constraints](constraints.md).
+
+```mermaid
+flowchart LR
+    subgraph dir["a schema directory"]
+        direction TB
+        arch["archetypes/*.toml<br/>archetype.NAME<br/>a list of components, and defaults"]
+        comp["components/*.toml<br/>component.NAME<br/>fields, types, defaults, ranges"]
+        tab["scene/*.toml<br/>table.NAME<br/>fields, types, defaults, ranges"]
+        con["constraints/*.toml<br/>rules a whole scene must keep"]
+    end
+    subgraph scn["a .scene.toml"]
+        direction TB
+        e2["entities.NAME<br/>its archetype line"]
+        e1["entities.NAME.COMPONENT<br/>one component's table"]
+        e3["a top-level table<br/>camera, post_process, a game's weather"]
+        e4["every entity a rule's query selects"]
+    end
+    arch -- "gives defaults to" --> e2
+    comp -- "checks" --> e1
+    tab -- "checks" --> e3
+    con -- "tests" --> e4
+    class arch,comp,tab,con,e1,e2,e3,e4 file
+```
+
 ## Component Schemas
 
 A component schema defines a reusable data type. Components live in the `components/` folder of a schema directory. This one is from the layer the engine's examples are written in ([below](#the-examples-layer)):
@@ -88,7 +115,7 @@ A component schema with a name and **no fields** is open: the component is known
 
 ## Scene-level tables
 
-A scene file has tables that belong to no entity: `[camera]`, `[environment]`, `[post_process]`, `[living]`, `[wooze]`, `[panels]`. Each is declared the way a component is, as a `[table.<name>]` in a file under the schema directory's `scene/`, and takes the same fields, types and constraints:
+A scene file has tables that belong to no entity: `[camera]`, `[environment]`, `[post_process]`, `[living]`, `[wooze]`, `[panels]`, `[physics]`, `[field]`. Each is declared the way a component is, as a `[table.<name>]` in a file under the schema directory's `scene/`, and takes the same fields, types and constraints:
 
 ```toml
 # schemas/scene/camera.toml
@@ -100,6 +127,8 @@ projection = { type = "enum", values = ["perspective", "orthographic"], default 
 position = { type = "vec3", description = "Where the camera is, [x, y, z]" }
 fov = { type = "f32", description = "Field of view in degrees (perspective only)" }
 ```
+
+`[table.field]` alone declares no fields: each field under it is a table whose name the scene chooses (`[field.weather]`), so its schema is open, and `flint check` holds a field's keys and zones to their rules as `bad-field` instead ([Fields a Scene Declares](scripting.md#fields-a-scene-declares)).
 
 `flint schema --list` names them under **Scene tables**, and `flint schema post_process` prints one. A `[[wooze.zone]]` entry is the `zone` field of `[table.wooze]`: an array of tables with fields of their own.
 
@@ -223,8 +252,8 @@ The codes are stable: a code keeps its meaning, and a new kind of problem gets a
 | `file-unreadable` | error | the scene file could not be read |
 | `bad-prefab` | error | a `[prefabs.<name>]` instance whose template is missing, doesn't parse, or collides with an entity; the rest of the scene is still checked |
 | `no-schemas` | warning | no schema is loaded at all, so nothing was checked (said once, not per entity) |
-| `needs-component` | warning | a component that does nothing without another the entity lacks: a `collider` with no `rigidbody` (written or from its archetype; a terrain or spline mesh makes its own body). Raised by `flint validate` and at load, and again [while the game runs](#diagnostics-while-the-game-runs) by the system that reads it |
-| `second-player` | warning | a `character_controller` (written or from its archetype) on an entity that is not the player. The player is the first entity by name carrying one; the others' controllers are never read, and each is told which entity is the player. Raised by `flint validate`, `flint check` and at load |
+| `needs-component` | warning | a component that does nothing without another the entity lacks, as its schema's [`scene` rules](#a-components-own-rules-scene) say: physics' `collider` with no `rigidbody` (written or from its archetype; a terrain or spline mesh makes its own body). Raised by `flint validate` and at load, and again [while the game runs](#diagnostics-while-the-game-runs) by the system that reads it |
+| `second-player` | warning | a `character_controller` (written or from its archetype) on an entity that is not the player. The player is the first entity by name carrying one; the others' controllers are never read, and each is told which entity is the player. The first-person package's rule (its schema's `[component.character_controller.scene.one]`), so a game with `first-person = false` gets `unlisted-package` instead. Raised by `flint validate`, `flint check` and at load |
 | `unknown-entity` | error | an `entity` field, or an entity's `parent`, names no entity of the scene; the hint is the nearest name. An empty string is "not set" and passes |
 | `parent-cycle` | error | the entities' `parent`s close into a loop: one parented to itself, or `a` under `b` under `a`. Said once a loop, on its first entity by name, with the chain; the scene does not load |
 | `missing-asset` | error | an `asset` field names no file the project's asset search finds; the hint lists every path tried |
@@ -276,7 +305,7 @@ A schema file inside a Flint engine checkout (the engine's repository, or the `e
 | `bad-package` | error | a package's `package.toml` does not read, or provides what another package's does ([The `package` Command](../cli-reference/overview.md#the-package-command)) |
 | `bad-schemas` | error | a schema directory is missing, or a schema file does not read |
 | `unlisted-package` | error | a component, archetype, scene table or script function of a package the project's `[packages]` leaves out; the hint is the line to add (`living = "*"`) ([Packages a game uses](../guides/building-a-game-project.md#packages-a-game-uses)) |
-| `unbuilt-package` | error | `flint check`: the project's `[packages]` lists a package this `flint` was built without; the hint is `flint build`, which builds a pair with it, or first `python3 scripts/package-sync.py` when the package's folder is newer than the engine's launchers ([Building the game](../guides/building-a-game-project.md#building-the-game-flint-build)) |
+| `unbuilt-package` | error | `flint check`: the project's `[packages]` lists a package this `flint` was built without, or a script calls one of its functions (its manifest's `[provides] script_functions`), at the call; the hint is `flint build`, which builds a pair with it, or first `python3 scripts/package-sync.py` when the package's folder is newer than the engine's launchers ([Building the game](../guides/building-a-game-project.md#building-the-game-flint-build)) |
 | `missing-cargo-patch` | warning | a game's Cargo workspace root lacks a `[patch.crates-io]` line of the engine it builds by path, or points it elsewhere; the hint is the line to add ([Upgrading the Engine](../guides/upgrading-the-engine.md#cargo)) |
 | `stale-cargo-lock` | warning | a game's `Cargo.lock` gives gpu-allocator a different `windows` crate from wgpu-hal's (a lock moved forward from before wgpu 30), so wgpu-hal fails on Windows with ``expected `ID3D12Device`, found a different `ID3D12Device` ``; the hint is the `cargo update` that mends it ([Upgrading the Engine](../guides/upgrading-the-engine.md#cargo)) |
 
@@ -379,7 +408,7 @@ The two components nearly every scene uses. `flint schema model` and `flint sche
 ```toml
 # schemas/components/model.toml (descriptions cut short)
 [component.model.fields]
-asset = { type = "string", required = true }   # `barrel` is models/barrel.glb
+asset = { type = "asset", kind = ["models", "specs"], unless = "runtime", required = true }   # `barrel` is models/barrel.glb
 runtime = { type = "bool" }                     # set by code that uploads a mesh
 
 # schemas/components/light.toml
@@ -397,52 +426,55 @@ Most light fields carry no `default`. A default is written into the component wh
 ### Transform
 
 ```toml
-# schemas/components/transform.toml
+# schemas/components/transform.toml (descriptions cut short)
 [component.transform]
-description = "Position and rotation in 3D space"
+description = "Spatial transform for positioning entities"
 
 [component.transform.fields]
 position = { type = "vec3", default = [0, 0, 0] }
-rotation = { type = "vec3", default = [0, 0, 0] }
+rotation = { type = "vec3", default = [0, 0, 0] }   # Euler angles in degrees
+rotation_quat = { type = "vec4" }                   # when set it wins over rotation
 scale = { type = "vec3", default = [1, 1, 1] }
+# shear: an optional table of xy, xz, yx, yz, zx, zy
 ```
 
 ### Bounds
 
 ```toml
-# schemas/components/bounds.toml
+# schemas/components/bounds.toml (descriptions cut short)
 [component.bounds]
-description = "Axis-aligned bounding box"
+description = "Axis-aligned bounding box. ..."
 
 [component.bounds.fields]
 min = { type = "vec3", default = [0, 0, 0] }
-max = { type = "vec3", default = [10, 4, 10] }
+max = { type = "vec3", default = [1, 1, 1] }
+shape = { type = "enum", values = ["box", "sphere", "capsule", "cylinder"] }   # unset: box
 ```
 
 ### Material
 
 ```toml
-# schemas/components/material.toml
+# schemas/components/material.toml (five of its fields, descriptions cut)
 [component.material]
-description = "PBR material properties"
+description = "PBR material properties with optional texture reference"
 
 [component.material.fields]
-texture = { type = "string", default = "", optional = true }
-roughness = { type = "f32", default = 0.5, min = 0.0, max = 1.0 }
-metallic = { type = "f32", default = 0.0, min = 0.0, max = 1.0 }
-color = { type = "vec3", default = [1.0, 1.0, 1.0] }
-emissive = { type = "vec3", default = [0.0, 0.0, 0.0] }
+texture = { type = "asset", kind = ["textures", "specs"] }
+roughness = { type = "f32", default = 0.7 }
+metallic = { type = "f32", default = 0.0 }
+color = { type = "color" }
+emissive = { type = "color" }
 ```
 
 ### Rigidbody
 
 ```toml
-# schemas/components/rigidbody.toml
+# packages/physics/schemas/components/rigidbody.toml (three of its fields, descriptions cut)
 [component.rigidbody]
-description = "Physics rigid body"
+description = "Rapier rigid body: static, dynamic or kinematic. ..."
 
 [component.rigidbody.fields]
-body_type = { type = "enum", values = ["static", "dynamic", "kinematic"], default = "static" }
+body_type = { type = "enum", values = ["static", "dynamic", "kinematic", "kinematic_position", "kinematic_velocity"], default = "static" }
 mass = { type = "f32", default = 1.0, min = 0.0 }
 gravity_scale = { type = "f32", default = 1.0 }
 ```
@@ -450,26 +482,26 @@ gravity_scale = { type = "f32", default = 1.0 }
 ### Collider
 
 ```toml
-# schemas/components/collider.toml
+# packages/physics/schemas/components/collider.toml (three of its fields, descriptions cut)
 [component.collider]
-description = "Physics collision shape"
+description = "Collision shape attached to the entity's rigidbody"
 
 [component.collider.fields]
-shape = { type = "enum", values = ["box", "sphere", "capsule"], default = "box" }
-size = { type = "vec3", default = [1.0, 1.0, 1.0] }
+shape = { type = "enum", values = ["box", "sphere", "capsule", "cylinder", "sprite", "mesh", "convex"], default = "box" }
+size = { type = "vec3", default = [1, 1, 1] }
 friction = { type = "f32", default = 0.5, min = 0.0, max = 1.0 }
 ```
 
 ### Character Controller
 
 ```toml
-# schemas/components/character_controller.toml
+# packages/first-person/schemas/components/character_controller.toml (three of its fields, descriptions cut)
 [component.character_controller]
-description = "First-person character controller"
+description = "Player movement, look, jump and first-person eye height"
 
 [component.character_controller.fields]
 move_speed = { type = "f32", default = 5.0, min = 0.0 }
-jump_force = { type = "f32", default = 7.0, min = 0.0 }
+jump_force = { type = "f32", default = 6.0, min = 0.0 }
 height = { type = "f32", min = 0.1 }
 
 # Fields taken out, each with what a scene still writing one is told (#1212)
@@ -480,15 +512,45 @@ camera_mode = "nothing read it: a character's camera is always first person (...
 
 A `[component.<name>.retired]` table names fields a component no longer has. A scene that still writes one gets `unknown-field`, as for any field the schema doesn't declare, but the message ends `any more` and the hint is the reason written there instead of the nearest field's name. An extension's `retired` adds to the declaring layer's.
 
+### A component's own rules: `scene`
+
+A component's schema can say what is wrong with how a scene uses it, and the [scene pass](#scene-diagnostics) says it for every entity that carries the component, written or from its archetype. The engine's pass names no component of its own: physics' and first-person's rules are their packages' schema files, so they run exactly while the package is on, and a game's component can say the same of itself.
+
+```toml
+# packages/physics/schemas/components/collider.toml (the rules only)
+[component.collider.scene]
+layers = ["layer", "mask"]          # each value names a collision layer
+
+[[component.collider.scene.needs]]
+component = "rigidbody"
+unless = ["terrain", "spline_mesh"] # these make their own body
+message = "a collider with no rigidbody collides with nothing"
+hint = "add a `rigidbody` to the entity, `body_type = \"static\"` for scenery, or remove the collider"
+```
+
+```toml
+# packages/first-person/schemas/components/character_controller.toml (the rule only)
+[component.character_controller.scene.one]
+code = "second-player"
+message = "`{first}` is the player (the first entity by name with a `character_controller`), so this one's controller is never read"
+hint = "keep one `character_controller` in the scene; to make `{entity}` the player, take it off `{first}`. A character a script walks needs none: `move_character(id, dx, dy, dz)` moves any collider"
+```
+
+- **`[[needs]]`**, any number: `needs-component` (a warning) on an entity that has this component, none of `unless`, and not `component`, with the rule's `message` and `hint`.
+- **`[one]`**: only one entity in a scene is read. Every entity after the first by name that carries the component gets the rule's `code` at the severity the [codes table](#diagnostic-codes) gives it, with `{first}` (the entity that is read) and `{entity}` (this one) filled in the message and hint. The code must be one the engine lists; a code it doesn't know refuses the schema file, naming the nearest.
+- **`layers`**: fields whose value, a string or each string of an array, must name a collision layer: `default` or one of the project's `[physics] layers`. A miss is `bad-enum-value`, with the layers there are.
+
+A rule with a key it doesn't take refuses its schema file, as a misspelt `fields` key does. An [extension](#adding-a-field-to-an-engine-component) adds its `needs` and `layers` to the declaring layer's and its `one` replaces it. A component of a package the game leaves out has no schema, so none of its rules run: the scene gets the package's `unlisted-package` line and nothing else.
+
 ### Sprite
 
 ```toml
-# schemas/components/sprite.toml
+# packages/sprite/schemas/components/sprite.toml (nine of its fields)
 [component.sprite]
-description = "Billboard sprite rendered as a camera-facing quad"
+description = "Sprite rendered as a camera-facing billboard (default) or flat 2D quad"
 
 [component.sprite.fields]
-texture = { type = "string", default = "", description = "Sprite sheet texture name" }
+texture = { type = "asset", kind = ["textures", "specs"], default = "", description = "Sprite sheet texture name" }
 width = { type = "f32", default = 1.0, min = 0.01, description = "World-space width" }
 height = { type = "f32", default = 1.0, min = 0.01, description = "World-space height" }
 frame = { type = "i32", default = 0, min = 0, description = "Current frame index" }
@@ -536,15 +598,15 @@ An archetype with no `visual`, and an entity with no archetype, draws grey (`[0.
 
 ### Built-in Archetypes
 
-The engine's own set, `schemas/archetypes/`:
+The engine's own set. `character` is in `schemas/archetypes/`. Each of the others is in its package's folder, `packages/<name>/schemas/archetypes/`, and a game has it while it has the package:
 
 | Archetype | Components | Description |
 |-----------|------------|-------------|
 | `character` | transform | A character or NPC |
-| `player` | transform, collider, rigidbody, character_controller | Player-controlled character with physics and a first-person camera |
-| `sprite` | transform, sprite | A flat 2D sprite |
+| `player` | transform, collider, rigidbody, character_controller | Player-controlled character with physics and a first-person camera (the first-person package) |
+| `sprite` | transform, sprite | A flat 2D sprite (the sprite package) |
 | `animated_sprite` | transform, sprite, animator | A 2D sprite with sheet animation (the flipbook package) |
-| `terrain` | transform, terrain | Heightmap terrain |
+| `terrain` | transform, terrain | Heightmap terrain (the terrain package) |
 
 ### The Examples Layer
 
@@ -552,7 +614,7 @@ The scenes in [flint-examples](https://github.com/chrischaps/flint-examples) are
 
 | Archetype | Components | Description |
 |-----------|------------|-------------|
-| `room` | transform | A parent that groups a room's entities |
+| `room` | transform, bounds | A parent that groups a room's entities |
 | `door` | transform, door, audio_trigger | A door |
 | `furniture` | transform, bounds | A box, 1 m a side by default |
 | `wall` | transform, bounds | A wall segment |
@@ -711,6 +773,23 @@ schemas = ["engine/schemas", "schemas"]
 
 Here `engine/schemas/` provides the engine's built-in components (transform, material, rigidbody, etc.) and the game's own `schemas/` adds game-specific components (health, weapon, enemy AI). If both directories define a component with the same name, the game's definition replaces the engine's whole, unless the game's says `extend = true` (next section). Archetypes work the same way: [Adding a component to an engine archetype](#adding-a-component-to-an-engine-archetype).
 
+The directories load in the order listed, with each package's schemas straight after the engine's ([below](#the-packages-schemas-come-with-the-engines)), into one registry. What a later `[component.material]` does to an earlier one depends on one key:
+
+```mermaid
+flowchart TB
+    l1["first, engine/schemas<br/>declares component.material"] --> l2["then engine/packages/NAME/schemas<br/>for each package the game has"]
+    l2 --> l3["last, the game's schemas<br/>component.material again"]
+    l3 --> q{"does the game's say<br/>extend = true?"}
+    q -- "yes" --> ext["the engine's fields stay<br/>the game's fields are added<br/>a field named again is redefined"]
+    q -- "no" --> rep["the game's definition<br/>replaces the engine's whole"]
+    ext --> reg(["one registry of schemas"])
+    rep --> reg
+    class l1,l2,l3 file
+    class ext,rep kernel
+```
+
+<p class="diagram-key"><span class="file">a schema directory</span><span class="kernel">the schema loader</span></p>
+
 ### Adding a field to an engine component
 
 A game that wants one more field on an engine component, say a `wetness` its rain script reads from every `material`, declares only that field, and marks the table `extend = true`:
@@ -782,7 +861,7 @@ Without `extend`, a later layer's `[archetype.player]` replaces the engine's who
 ```text
 Archetype: player
 Description: A player-controlled character with physics and first-person camera
-Declared in: [1] engine/schemas/archetypes/player.toml
+Declared in: [1] engine/packages/first-person/schemas/archetypes/player.toml
 Extended by: [2] schemas/archetypes/player.toml
 
 Components:
@@ -807,6 +886,8 @@ Every command that loads schemas, the viewer and the player ask one resolver, so
 1. the `--schemas` flags, if any were given (repeatable on every command; they are the whole list, in the order given);
 2. else the `schemas` list in the `flint.toml` of the project the scene belongs to;
 3. else `schemas/` in the working directory, beside the scene, and one level up from the scene, whichever exist.
+
+[From Files to a Frame](../architecture/files-to-frame.md#1-which-schemas-a-project-gets) draws this choice.
 
 ```bash
 # From anywhere in a game with the manifest above: no flags

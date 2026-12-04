@@ -37,6 +37,77 @@ draws it under the caps (`effective_post_process_config()`). A scene load
 replaces the look and keeps the caps, so a tier holds from track to track,
 and lifting a cap brings the scene's effect back.
 
+So a frame is drawn from two things that never overwrite each other. In
+the desktop player the settings in force start from the four environment
+aliases ([below](#from-the-command-line-a-page-and-a-phone)), then `--msaa`
+and `--render-scale`, then `--quality`, each over the one before; a
+script's `set_quality` merges its keys into them later. The look is the
+scene's. The post keys of the settings cap the look, and the frame draws
+the result.
+
+```mermaid
+flowchart TB
+    env["Environment aliases<br/>FLINT_SHADOWS, FLINT_SHADOW_RES,<br/>FLINT_LOD_SCALE, FLINT_DRAW_DISTANCE_SCALE"]
+    flags["--msaa and --render-scale"]
+    quality["--quality key=value,..."]
+    script["A script's set_quality"]
+    settings["The quality settings in force"]
+    look["The scene's look, kept whole"]
+    drawn["The look under the caps:<br/>what the frame draws"]
+    rest["Render scale, MSAA, shadows,<br/>distance levers, a package's keys"]
+
+    env -- "then" --> flags
+    flags -- "then" --> quality
+    quality -- "at startup" --> settings
+    script -- "merged in, between frames" --> settings
+    look --> drawn
+    settings -- "post keys cap it" --> drawn
+    settings -- "the other keys" --> rest
+
+    class env,flags,quality you
+    class script,look file
+    class settings,drawn,rest kernel
+```
+<p class="diagram-key"><span class="you">you, at launch</span><span class="file">the game's files</span><span class="kernel">the kernel</span></p>
+
+## A package's own keys
+
+A package that draws (its render feature) can put its own levers in the
+same list. A feature marks a knob of its F4 section as a quality setting,
+and the knob answers as `<feature>.<key>` beside the keys above: on the
+command line, on the page, in a dev profile, and to `set_quality` and
+`get_quality()`. A tier then reaches a feature's cost the way it reaches the
+shadow pass's. A setting is a switch, a whole number or a number, clamped to
+the knob's own range; a colour is never one.
+
+```bash
+flint render scenes/meadow.scene.toml --quality "<feature>.<key>=0.5,ssao=0"
+```
+
+Which feature keys there are depends on the packages a build has, so they
+are known only once the renderer exists. `get_quality()` lists them after
+the engine's keys, by name. A dotted key no feature here has is refused,
+and the message lists the keys there are:
+
+```text
+Error: --quality: unknown feature quality key `nope.x` (feature keys: swatch.shown)
+```
+
+A dev profile's `[quality]` writes a feature key as TOML writes a dotted
+key, or as the feature's own table:
+
+```toml
+[quality]
+shadow_cascades = 2
+"<feature>.<key>" = 0.5
+
+[quality.<feature>]
+<key> = 0.5
+```
+
+A knob turned by hand in F4 stays where it was put: settings applied again
+unchanged leave it alone, and only a new value for its key moves it.
+
 ## From a script
 
 ```rhai
@@ -56,6 +127,8 @@ set_quality("msaa", 4);
 let q = get_quality();
 log("scale " + q.render_scale + ", " + q.shadow_cascades + " cascades");
 let samples = get_quality("msaa");     // () for a key that doesn't exist
+// A package's key is quoted: it has a dot in it
+// set_quality(#{ "<feature>.<key>": 0.5 });
 
 // What the GPU is, to pick a starting tier
 let gpu = gpu_info();
@@ -99,7 +172,8 @@ flint render scenes/track.scene.toml --output low.png \
   and the four keys' environment aliases, `FLINT_SHADOWS`, `FLINT_SHADOW_RES`,
   `FLINT_LOD_SCALE` and `FLINT_DRAW_DISTANCE_SCALE`, which are read only for
   a key `--quality` doesn't give. A key it doesn't know stops the player at
-  start rather than run with the setting dropped.
+  start rather than run with the setting dropped. A feature key is judged
+  once the renderer is made, and one it doesn't know is a warning.
 - **flint render**: `--quality` is applied after every other flag, so a
   headless snapshot can render a tier.
 - **The web player**: `?quality=shadow_cascades=1,ssao=0`, over `?msaa=` and
@@ -109,6 +183,59 @@ flint render scenes/track.scene.toml --output low.png \
   or a `quality = "..."` string (flint-android's `DevProfile`, written over
   `adb shell run-as`).
   A shipped game's choice comes from its scripts.
+
+## HDR output
+
+On a display in HDR, the window can show what the HDR chain holds above
+white: bloom, emissives, the sun and firelight brighter than SDR white
+allows, up to the display's peak. It is a window setting, chosen when the
+window opens, not a quality key:
+
+```bash
+flint play scenes/tavern.scene.toml --hdr-output on
+FLINT_HDR_OUTPUT=on flint-player scenes/tavern.scene.toml
+```
+
+A page takes `?hdr_output=on`.
+
+It needs:
+
+- **HDR on in the system.** On Windows, Settings > Display > Use HDR. With
+  it off the window stays SDR and says so.
+- **A surface that offers an HDR color space.** Flint takes, in this
+  order, scRGB (`Rgba16Float`, linear: DX12, and Vulkan where the driver
+  has it), HDR10 (`Rgb10a2Unorm`, PQ over BT.2020: DX12, Vulkan where the
+  driver has it), and a browser's extended sRGB canvas (`rgba16float` with
+  `toneMapping: extended`: Chrome; Firefox 159 refuses it). GLES and
+  Android have none yet.
+
+`--perf` names what it chose and why, as one clause of its line:
+
+```text
+output HDR scRGB (ExtendedSrgbLinear, Rgba16Float), headroom 4.0x, SDR white 250 nits: the display reports 4.0x headroom
+output SDR sRGB (Bgra8UnormSrgb): the display is in SDR (turn HDR on in the system's display settings)
+```
+
+What changes while it's on:
+
+- **The tonemap.** Everything ACES maps below 0.6 is the SDR picture
+  unchanged, so a scene keeps its look. Above that, a shoulder rises to
+  the display's headroom, its peak over SDR white (from Windows' reported
+  nits; 2x where the display doesn't say), instead of stopping at white.
+- **The HUD stays at SDR white.** egui and the script HUD are laid over
+  the scene as they are over an SDR frame, at the brightness Windows shows
+  SDR content, so text isn't blinding beside a highlight.
+- **Screenshots and frame captures are off**: they read 8-bit frames, and
+  the HDR swapchain is not one. Turn it off for `--screenshot`.
+
+`--hdr-output force` presents HDR whenever the surface offers it, whatever
+the display says: for trying the chain on an SDR display, whose compositor
+clips it. With the setting off, nothing changes: the swapchain, the
+composite and every frame are byte for byte what they were before it.
+
+Not yet: the window chooses once, when it opens, so turning Windows' HDR on
+or off mid-run takes a restart. A scene with post-processing off tonemaps
+in its lit shaders and stays SDR inside the HDR window.
 
 ## What a change rebuilds
 

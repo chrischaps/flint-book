@@ -4,6 +4,34 @@
 
 Flint uses wgpu 30 for cross-platform GPU rendering, providing physically-based rendering (PBR) with a Cook-Torrance BRDF, cascaded shadow mapping, optional 4x MSAA, and full glTF mesh support.
 
+This page says what the renderer draws and how a scene asks for it: materials, cameras, meshes, sprites and the debug views. Lights and shadows are on the [Lighting](lighting.md) page, and everything after the scene pass on the [Post-Processing](post-processing.md) page.
+
+## A frame in brief
+
+Each frame the renderer draws the shadow maps, then the whole scene in one HDR pass, then the post-processing chain that ends in a tonemapped picture, then the lines and outlines that lie over it, and last the UI. Everything is recorded into one command buffer and submitted once. Each part is there only when the scene asks for it. [A Frame](../architecture/frame.md#the-stages-of-render) has every pass and what it reads and writes.
+
+```mermaid
+flowchart TB
+    shadows["Shadows<br/>the cascades, one spot, one point light"]
+    scene["Scene, one HDR pass<br/>sky, ground and opaque meshes,<br/>sprites, blended meshes, particles, water"]
+    post["Post-processing<br/>styles, SSAO, god rays, bloom,<br/>then the composite: fog, tonemap, grade"]
+    fxaa["FXAA"]
+    over["Selection outline and world lines"]
+    ui["UI<br/>script draws, debug HUD"]
+    present(["One submit, then present"])
+
+    shadows --> scene
+    scene --> post
+    post --> fxaa
+    fxaa --> over
+    over --> ui
+    ui --> present
+
+    class shadows,scene,post,fxaa,over,ui gpu
+    class present host
+```
+<p class="diagram-key"><span class="gpu">on the GPU</span><span class="host">the player</span></p>
+
 ## PBR Shading
 
 The renderer implements a metallic-roughness PBR workflow based on the Cook-Torrance specular BRDF:
@@ -54,9 +82,63 @@ It is built on `Camera::unproject_ray(ndc_x, ndc_y)`. That returns a ray whose o
 
 A camera looking straight down has no defined "right" (`forward × up` is zero). In that case the view basis puts north (-Z) at the top of the screen and east (+X) on the right, like a map. Without that fallback the view matrix collapses and nothing renders.
 
+## Shapes drawn from bounds
+
+An entity with a `bounds` component and nothing else to draw (no model, sprite or other mesh) is drawn as its box. `bounds.shape` draws a round shape there instead, made by the engine as the box is, so a placeholder or a physics body needs no model file:
+
+| `shape` | What fills the box from `min` to `max` |
+|---|---|
+| `box` (unset) | the box |
+| `sphere` | the ellipsoid touching all six faces (a sphere when the box is a cube) |
+| `capsule` | upright along Y, end to end on Y, with the box's x and z as its girth; its ends are as round as the narrower of the two |
+| `cylinder` | upright along Y, with flat ends |
+
+The shape is in the entity's frame: it turns and scales with the entity, and takes `material` (colour, texture in metres, emission, `unlit`) as a box does. An unknown shape is reported (`bad-enum-value`) and drawn as the box.
+
+```toml
+[entities.bob.bounds]
+min = [-0.3, -0.3, -0.3]
+max = [0.3, 0.3, 0.3]
+shape = "sphere"
+```
+
+![Four entities with the same 1 x 1.6 x 1 m bounds, drawn as a box, a sphere (an ellipsoid in that box), a capsule and a cylinder](../images/bounds-shapes.png)
+
+Each shape is the [collider](physics-and-runtime.md#physics-schemas) of the same name whose `size` is the box's (`[diameter, height, _]` for a capsule or a cylinder), centred where the collider is. So a body with the two says its size twice and looks like what it collides as. Unlike a collider, a drawn shape can't be turned on its own: a cylinder on its side is the entity turned, not `collider.rotation`.
+
 ## glTF Mesh Rendering
 
 Imported glTF models are rendered with their full mesh geometry and materials. The `flint-import` crate extracts meshes, materials, and textures from `.glb`/`.gltf` files, which the renderer draws with PBR shading.
+
+A model reaches the screen in two halves. Once, when the scene loads: the entity's `model` component names an asset, the file is found ([Assets](assets.md#where-the-engine-looks-for-a-file)), `flint-import` reads it, and its meshes and textures are uploaded to the GPU, shared by every entity that names the same asset. Then every frame: the renderer reads the world and makes a draw for each mesh of each entity with that entity's transform and material settings, leaves out what the camera can't see or what a level of detail or draw distance rules out, and draws the rest into the shadow maps and the scene pass. That is why a change to a transform or a `material` field shows on the next frame with no reload.
+
+```mermaid
+flowchart TB
+    subgraph load["Once, when the scene loads"]
+        direction TB
+        comp["An entity's model component<br/>names an asset"]
+        find["The file is found:<br/>a catalog entry, a procgen spec that makes it,<br/>or the asset search"]
+        import["flint-import reads the glTF:<br/>meshes, materials, textures, skeletons"]
+        upload["Uploaded once:<br/>vertex and index buffers, textures"]
+        comp --> find
+        find --> import
+        import --> upload
+    end
+    subgraph frame["Every frame"]
+        direction TB
+        extract["The renderer reads the world:<br/>a draw for each mesh of each entity,<br/>with its transform and material settings"]
+        cull["Left out for this camera:<br/>outside the frustum, another level of detail,<br/>past the draw distance"]
+        draw["Drawn into the shadow maps<br/>and the scene pass"]
+        extract --> cull
+        cull --> draw
+    end
+    upload --> extract
+
+    class comp,find file
+    class import,extract,cull kernel
+    class upload,draw gpu
+```
+<p class="diagram-key"><span class="file">files</span><span class="kernel">the kernel</span><span class="gpu">on the GPU</span></p>
 
 ### Recolouring a model per entity
 
@@ -131,6 +213,8 @@ For skeletal animation, the renderer provides a separate GPU pipeline that appli
 Bone buffers are keyed by entity, not by asset. Two entities that instance the same skinned model animate independently; before this change every instance showed whichever skeleton uploaded last. Skinned meshes also cast shadows through a dedicated `vs_skinned_shadow` shader entry point that applies bone transforms before depth rendering, and both wireframe debug modes draw them posed, using a per-draw unique-edge index buffer.
 
 ## Billboard Sprites
+
+> **Package:** `sprite`, a standard package: a game has sprites, billboards among them, unless its `[packages]` writes `sprite = false` ([Packages](packages.md)).
 
 Billboard sprites are camera-facing quads used for 2D elements in 3D space --- enemies, pickups, particle effects, and environmental details. They always face the camera, like classic Doom-style sprites.
 
@@ -351,7 +435,7 @@ Its albedo is then the hue times `S` and its light the hue times `R`, the same a
 
 ## Debug Visualization
 
-The renderer provides eight shading modes, selected from the **Shading** combo in the Rendering & Effects menu (F4) or with `--debug-mode` headlessly:
+The renderer provides ten shading modes, selected from the **Shading** combo in the Rendering & Effects menu (F4) or with `--debug-mode` headlessly:
 
 | Mode | `--debug-mode` | Description |
 |------|----------------|-------------|

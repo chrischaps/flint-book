@@ -2,6 +2,11 @@
 
 A scannable cheat sheet for daily Flint development.
 
+On this page: [CLI Commands](#cli-commands), [Keyboard Shortcuts](#keyboard-shortcuts), [Common TOML Snippets](#common-toml-snippets).
+The scripting functions and render examples follow them.
+
+Every command that opens no window takes the global `--json` ([Machine-readable output](cli-reference/overview.md#machine-readable-output)).
+
 ## CLI Commands
 
 | Command | Description |
@@ -12,16 +17,19 @@ A scannable cheat sheet for daily Flint development.
 | `flint scene info` | Show scene metadata |
 | `flint entity create` | Create an entity in a scene |
 | `flint entity delete` | Delete an entity from a scene |
-| `flint query "<expr>"` | Query entities (e.g., `"entities where archetype == 'door'"`) |
+| `flint query "<expr>"` | Query entities (e.g., `"entities where archetype == 'door'"`; prints JSON by default) |
 | `flint schema <name>` | Inspect a component or archetype schema |
 | `flint check [dir\|scene]` | The pre-flight: every problem of a project or a scene in one run (`--json`) |
 | `flint validate <scene>` | Validate one scene against its schemas and constraints (`--fix` to auto-fix) |
 | `flint edit <file>` | Unified interactive editor (auto-detects file type) |
-| `flint play <scene>` | First-person gameplay with physics + scripting |
+| `flint play [scene]` | Gameplay with physics + scripting; with no scene, plays `[project] scene` from `flint.toml` |
+| `flint playtest <scene> --input-script <file>` | Play headless on a fixed clock and fail on what didn't happen; one JSON report ([Playtesting](guides/playtesting.md)) |
+| `flint capture <shots.toml>` | Capture a shot list as deterministic frame sequences (`--verify`, `--encode mp4`) |
 | `flint render <scene> -o out.png` | Headless render to PNG |
 | `flint gen <spec> -o out.glb` | Run procgen spec to produce mesh/texture |
-| `flint asset generate <type>` | AI asset generation (texture, model, audio) |
+| `flint asset generate <type> -d <description>` | AI asset generation (texture, model, audio) |
 | `flint asset import <file>` | Import file into asset catalog |
+| `flint asset where <kind> <name>` | Which file the engine would load for a name, and every path it tried first |
 | `flint prefab view <template>` | Preview a prefab template in the viewer |
 | `flint music validate <manifest>` | Validate a music suite manifest (`--chart` to cross-check) |
 | `flint music play <manifest>` | Play a suite's stems, no judgment |
@@ -31,6 +39,16 @@ A scannable cheat sheet for daily Flint development.
 | `flint music render <manifest> -o out.wav` | Render a scripted suite session to WAV |
 | `flint goldens <file>.goldens.toml` | Render scenes and gate them against golden PNGs (`--bless` rewrites) |
 | `flint render <scene> --style ascii:cell=12` | Preview any registered style over a scene |
+| `flint script api [--filter x]` | Every function a script can call, and the callbacks ([the complete list](reference/script-api.md)) |
+| `flint script check` | Compile every script and check each call against the script API, as `file:line:col` |
+| `flint package list` | Every engine package: its tier, what it owns |
+| `flint package used` | The packages a project's scenes, prefabs and scripts use (`--write` lists them in `flint.toml`) |
+| `flint build` | Build the project's player and `flint` with the packages its `flint.toml` lists |
+| `flint bundle [game]` | Pack a game folder into `.flintpack` bundles for the web player |
+| `flint export web [game]` | Write a folder any static server plays the game from |
+| `flint frame show <capture>` | Read a frame capture (`flint render --frame-capture`): passes, draws, targets, GPU time |
+| `flint profile top <trace>` | Read a scope trace (`flint-player --trace`): the top scopes, a frame, why one was slow |
+| `flint env` | Every `FLINT_*` environment switch and its value |
 
 Music commands are detailed in [Music Commands](cli-reference/music.md).
 
@@ -56,9 +74,9 @@ Music commands are detailed in [Music Commands](cli-reference/music.md).
 | F9 | Force a music-session full-fail (debug builds, a charted session playing) |
 | `` ` `` / `\` | Music Guide overlay / Manifest Map strip (debug builds, a charted session playing) |
 | F11 | Toggle fullscreen |
+| Escape | Release cursor / Exit (the game's own key when its input config binds it, see [Escape](concepts/physics-and-runtime.md#escape)) |
 
 Where a key's owner isn't in the scene, or the game binds the key, the press is the game's. The old per-effect keys (F1 debug mode, F4 shadows, F5 bloom, F6 post) are gone; everything is in the F4 menu.
-| Escape | Release cursor / Exit (the game's own key when its input config binds it, see [Escape](concepts/physics-and-runtime.md#escape)) |
 
 ### Scene Viewer (`flint edit <scene.toml>`)
 
@@ -106,15 +124,18 @@ One panel for everything the old F-keys flipped. Sections: **Post chain** (enabl
 | `.scene.toml`, `.chunk.toml` | Scene viewer |
 | `.procgen.toml` | Procgen previewer (or texture pipeline editor) |
 | `.terrain.toml` | Terrain editor |
+| `.particles.toml` | Particle effect editor |
 | `.glb`, `.gltf` | Model previewer (orbit camera) |
 
 ## Common TOML Snippets
 
 ### Minimal Entity
 
+The archetypes every project has are listed by `flint schema --list`; `character` is just a transform. `furniture`, `room`, `door` and `wall` are the examples' schema layer (`schemas/examples/`), which a `flint init` project doesn't have.
+
 ```toml
 [entities.my_thing]
-archetype = "furniture"
+archetype = "character"
 
 [entities.my_thing.transform]
 position = [0, 1, 0]
@@ -305,6 +326,8 @@ position = [0, 0, 0]
 
 ## Top Scripting Functions
 
+The complete, generated list is the [Script API](reference/script-api.md) (`flint script api --filter <name>` finds one). This table is a short selection.
+
 | Function | Returns | Description |
 |----------|---------|-------------|
 | `self_entity()` | `i64` | ID of the entity this script is attached to |
@@ -320,6 +343,7 @@ position = [0, 0, 0]
 | `is_action_just_pressed(action)` | `bool` | Check if action pressed this frame |
 | `last_input_device()` / `gamepad_connected()` | `String` / `bool` | `"keyboard"` \| `"mouse"` \| `"gamepad"` \| `"touch"` latch for prompt glyphs; whether a pad is attached |
 | `rumble(pad, strength, seconds)` | --- | Buzz a pad (`-1` every pad) at 0..1 for up to 10 s; `0` stops it. No music session needed |
+| `rumble(pad, low, high, seconds)` | --- | The same, each motor its own: `low` the heavy one (a thump), `high` the light one (a buzz) |
 | `is_touch_device()` / `safe_area()` | `bool` / `Map` | touch-first device (`pointer: coarse` page, Android) from frame one; `#{ left, top, right, bottom }` insets in points, zeros where none |
 | `mouse_x()` / `mouse_y()` | `f64` | Cursor in logical points; `is_mouse_pressed(b)` / `is_mouse_just_pressed(b)` (0 left, 1 right, 2 middle) |
 | `screen_to_ground(x, y, plane_y)` | `[x, z]`/`()` | Ground point under a screen point (e.g. the cursor); `world_to_screen(x, y, z)` is the inverse |
@@ -374,7 +398,7 @@ position = [0, 0, 0]
 
 ```bash
 # Basic screenshot
-flint render scene.toml -o shot.png --schemas schemas
+flint render scene.toml -o shot.png
 
 # Framed hero shot
 flint render scene.toml -o hero.png --distance 20 --pitch 30 --yaw 45 --target 0,1,0 --no-grid

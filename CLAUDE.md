@@ -47,6 +47,9 @@ python scripts/docs-check.py                      # flags, styles, images, maps 
   `src/images/` (a package's own under its `docs/images/` in Flint), as
   palette PNGs with no alpha channel (Flint's
   `tools/assets/pack_book_images.py`).
+- **Diagrams are Mermaid**, a `mermaid` code block in the page (see
+  "Diagrams" below). No preprocessor: `theme/js/flint-diagrams.js` draws
+  them with the Mermaid build vendored beside it.
 - **A link to Flint's tree** (an ADR, a script) is a GitHub URL,
   `https://github.com/chrischaps/Flint/blob/main/<path>`; a relative path
   out of the book resolves only in a checkout.
@@ -54,6 +57,43 @@ python scripts/docs-check.py                      # flags, styles, images, maps 
   outward-facing: only on request. `publish.sh` is the one implementation;
   `build.ps1` and `publish.bat` hand their switches to it through Flint's
   `scripts/sh.cmd`.
+
+## Diagrams
+
+A diagram shows an order or a shape: what runs before what, what depends on
+what, where a file goes. The three architecture pages (`overview.md`,
+`frame.md`, `files-to-frame.md`) are the models to copy.
+
+- **Check it against the code**, as any other claim. A diagram that is
+  wrong is worse than none, and nothing in CI reads one.
+- **The prose says it too.** Someone reading the Markdown (an agent, GitHub,
+  a browser with scripts off) sees the diagram's source, so the sentences or
+  the table beside it must carry the same facts, and node text is plain
+  words a reader can follow in the source.
+- **One idea a diagram**, about 5 to 15 nodes. Past that, split it or use a
+  table. Lay it out `TB` unless it is a short chain: the page is narrow, and
+  a wide diagram is shrunk to fit (a reader can click one that was shrunk to
+  open it at full size, but most won't).
+- **Roles are classes, never colours.** End the diagram with `class a,b
+  kernel` lines. `theme/css/custom.css` colours them in every theme:
+  `kernel` (the engine's own crates and work), `pkg` (a package's), `host`
+  (a program that runs the engine), `file` (a file on disk or data from
+  one), `gpu` (work on the GPU), `you` (the person or agent). No `style`,
+  `classDef`, `fill:` or hex colour in a page.
+- **Label text**: quote every label (`a["text"]`), break lines with
+  `<br/>`, and use no other HTML, no backticks and no Markdown in a label
+  (Mermaid runs at `securityLevel: strict`). Write `NAME` for a placeholder,
+  since `<name>` reads as a tag. Don't make a label bold or larger with CSS:
+  Mermaid sizes each box from the text as it measured it.
+- **A key**, where a diagram uses more than one role:
+  `<p class="diagram-key"><span class="kernel">the kernel</span><span
+  class="pkg">a package</span></p>` on the line after the block.
+- **Look at it.** `mdbook build docs/book`, serve `docs/book/book/` and open
+  the page: a diagram that doesn't parse is shown as its source and named in
+  the browser's console.
+- A package's page (in Flint's `packages/<name>/docs/`) takes diagrams the
+  same way. Flint's `scripts/docs-check.py` reads no command line out of a
+  `mermaid` block.
 
 ## CI
 

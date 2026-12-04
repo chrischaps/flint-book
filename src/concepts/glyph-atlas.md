@@ -25,9 +25,40 @@ The last two groups are generated rather than drawn, since a block or braille gl
 An atlas comes from one of four sources:
 
 - **The built-in set** (`GlyphSet::builtin()`), a hand-drawn 8x8 font made for the engine (`crates/flint-render/src/glyph_atlas/builtin_8x8.txt`, editable as text) with no font licence attached. Built once per process.
-- **A TTF or OTF**, rasterized with `ab_glyph` at a line height in pixels. The cell is the line height by the widest advance, and each glyph sits on the baseline, centred in its cell.
+- **A TTF or OTF**, read with skrifa and filled with vello_cpu, the pair egui draws the HUD's text with (#1359), at a line height in pixels (ascent to descent). The cell is the line height by the widest advance, and each glyph sits on the baseline, centred in its cell. A variable font takes `weight` (its `wght` axis value), and `hinting = true` snaps the outlines to the pixel grid: the font's own instructions, else an autohinter. Hinting keeps the cell and sharpens stems and bars at small sizes; off, the outlines are drawn as designed.
 - **A bitmap grid image** (PNG or JPEG), cut into cells left to right, top to bottom.
 - **Pixel text** (`.txt`), cells drawn by hand in the built-in set's format: `== c` starts a glyph, then a row of `#` ink and `.` paper per pixel row. Give the cell, `cell = [w, h]`, under `[font]`. [`flint-examples/fonts/halftone.txt`](https://github.com/chrischaps/flint-examples/blob/main/fonts/halftone.txt) is one: a dot screen in 8x12 cells.
+
+From a source to the screen: a `*.glyphs.toml` file names a font, a grid image or pixel text, with the ramps and edge glyphs to read from it, and loads as a `GlyphSet`; the built-in set is one with no file. `GlyphSetCache` hands out each set by name. The ASCII style uploads the atlas as a one-channel texture (`GpuGlyphAtlas`, or a `GpuGlyphStack` for several fonts) and reads the ramps and edge glyphs beside it. [Sprite text](#sprite-text) draws from the same atlas.
+
+```mermaid
+flowchart TB
+    ttf["A TTF or OTF"]
+    grid["A bitmap grid image"]
+    txt["Pixel text (.txt)"]
+    toml["NAME.glyphs.toml<br/>names the source, the ramps<br/>and the edge glyphs"]
+    builtin["The built-in 8x8 set<br/>no file"]
+    set["GlyphSet<br/>a coverage atlas, its ramps,<br/>its edge glyphs"]
+    cache["GlyphSetCache<br/>each set loaded once, by name"]
+    gpu["GpuGlyphAtlas or GpuGlyphStack<br/>a one-channel texture of ink"]
+    ascii["The ASCII style"]
+    text["ui_text sprite text"]
+
+    ttf --> toml
+    grid --> toml
+    txt --> toml
+    toml --> set
+    builtin --> set
+    set --> cache
+    cache --> gpu
+    gpu --> ascii
+    set -- "its atlas" --> text
+
+    class ttf,grid,txt,toml file
+    class builtin,set,cache kernel
+    class gpu,ascii,text gpu
+```
+<p class="diagram-key"><span class="file">files</span><span class="kernel">the kernel</span><span class="gpu">on the GPU</span></p>
 
 ## Built-in ramps
 
@@ -68,6 +99,8 @@ default_ramp = "rain"       # top level, so it goes before the first [table]
 [font]
 file = "Hack-Regular.ttf"   # beside this file; omit [font] for the built-in 8x8 set
 size = 16                   # TTF line height in pixels (default 16)
+# weight = 700              # a variable TTF's `wght` axis; an error on a static font
+# hinting = true            # snap the outlines to the pixel grid (default false)
 # A bitmap grid instead:
 # file = "crt.png"
 # cell = [8, 12]            # the grid's cell in pixels

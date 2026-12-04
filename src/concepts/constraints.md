@@ -2,7 +2,27 @@
 
 > **Package:** `engine`, the kernel: every game has it ([Packages](packages.md)).
 
-Constraints are declarative validation rules that define what a correct scene looks like. They live in TOML files under `schemas/constraints/` and are checked by `flint validate` for one scene (which also checks the scene's [`[wooze]` table](procgen.md#the-wooze-field) against its schema), by [`flint check`](../cli-reference/overview.md#the-check-command) for every scene of a project, and by the viewer as you edit.
+Constraints are declarative validation rules that define what a correct scene looks like. This page is for anyone who writes a game's rules or reads what `flint validate` prints. They live in TOML files in the `constraints/` folder of a schema directory, which for a game is its own `schemas/constraints/` (every schema directory the project lists is read, and the engine's own ships none), and are checked by `flint validate` for one scene (which also checks the scene's [`[wooze]` table](procgen.md#the-wooze-field) against its schema), by [`flint check`](../cli-reference/overview.md#the-check-command) for every scene of a project, and by the viewer as you edit.
+
+## What `flint validate` does
+
+`flint validate` holds one scene to its schemas first, then to the constraints. A scene that does not load stops the run there, so a constraint is only ever evaluated on a loaded world. Each constraint's `query` selects entities, and its `kind` tests each one it selects.
+
+```mermaid
+flowchart TB
+    scn["the .scene.toml"] --> a["check the scene against its schemas<br/>unknown names, wrong types,<br/>references to nothing"]
+    a --> l{"does the<br/>scene load?"}
+    l -- "no" --> stop(["exit 1<br/>nothing else is checked"])
+    l -- "yes" --> c["evaluate every constraint:<br/>its query selects entities,<br/>its kind tests each of them"]
+    rules["constraints/*.toml<br/>of every schema directory"] --> c
+    c --> v(["diagnostics and violations<br/>exit 1 if either holds an error"])
+    class scn,rules file
+    class a,c kernel
+```
+
+<p class="diagram-key"><span class="file">a file</span><span class="kernel">the kernel</span></p>
+
+[`flint check`](../cli-reference/overview.md#the-check-command) runs the same two steps for every scene of a project and adds the files the scenes name. [Auto-Fix Strategies](#auto-fix-strategies) below follows what `--fix` adds.
 
 ## Constraint File Format
 
@@ -22,13 +42,15 @@ archetype = "door"
 component = "transform"
 ```
 
+The `door` and `room` archetypes in this page's examples belong to the [examples' layer](schemas.md#the-examples-layer), not to the engine's own set.
+
 | Field | Description |
 |-------|-------------|
 | `name` | Unique identifier for the constraint |
 | `description` | Human-readable explanation of what the rule checks |
 | `query` | Flint [query](queries.md) that selects which entities this constraint applies to: one resource and at most one condition. It must parse and select `entities` |
-| `severity` | `"error"` (blocks) or `"warning"` (advisory) |
-| `message` | Violation message. `{name}` is replaced with the entity name |
+| `severity` | `"error"` (blocks), `"warning"` (advisory) or `"info"` (a note). Only an error changes the exit code |
+| `message` | Violation message. `{name}` is replaced with the entity name and `{archetype}` with its archetype |
 
 A constraint whose `query` does not parse is an **error**, wherever constraints are evaluated. It names the constraint, the file and the parse error:
 
@@ -60,7 +82,6 @@ Ensures that entities have a child entity of a specific archetype:
 ```toml
 [constraint.kind]
 type = "required_child"
-archetype = "room"
 child_archetype = "door"
 ```
 
@@ -106,14 +127,40 @@ Use case: a scene with a spawn point must have a player entity. `rule` is a quer
 
 ## Auto-Fix Strategies
 
-Some constraint violations can be fixed automatically. The `fix` section defines how:
+Some constraint violations can be fixed automatically. A constraint's `[constraint.auto_fix]` table, with `enabled = true` and a `strategy`, defines how:
 
-- **set_default** --- set a missing field to its schema default
-- **add_child** --- create a child entity with the required archetype
-- **remove_invalid** --- remove entities that violate the constraint
-- **assign_from_parent** --- copy a field value from the parent entity
+```toml
+[constraint.auto_fix]
+enabled = true
+strategy = "set_default"
+field = "door.open_angle"
+value = 90.0
+```
 
-Auto-fix runs in a loop: fix violations, re-validate, fix new violations. Cycle detection prevents infinite loops.
+- **set_default** --- set `field` (`component.field`) to the table's `value`
+- **add_child** --- create a child entity of the table's `archetype`, named `<entity>_<archetype>`, with that archetype's defaults and then the table's own `defaults`
+- **remove_invalid** --- remove the out-of-range field of a `value_range` violation (the entity stays)
+- **assign_from_parent** --- copy the parent's `source_field` into `field`
+
+Auto-fix runs in rounds, on a copy of the world: evaluate the constraints, apply the strategy of each violation that has one, evaluate again. It stops when a round finds no violation it can fix, when a constraint comes back to an entity it has already fixed (a cycle, reported as `cycle_detected`), or after 10 rounds. `--fix` then writes what changed into the scene file and judges the file as written. `--dry-run` stops before the write.
+
+```mermaid
+flowchart TB
+    start(["flint validate --fix"]) --> ev["evaluate the constraints<br/>on a copy of the world"]
+    ev --> q1{"a violation whose constraint<br/>has auto_fix enabled?"}
+    q1 -- "none" --> wr
+    q1 -- "yes" --> q2{"has this constraint already<br/>fixed this entity?"}
+    q2 -- "yes: a cycle" --> wr
+    q2 -- "no" --> ap["apply its strategy"]
+    ap -- "next round, 10 at most" --> ev
+    wr["write the changed fields and<br/>new children into the scene file"] --> rb["read the file back<br/>and check it again"]
+    rb --> done(["exit 0, or 1 if an error remains<br/>or a fix did not reach the file"])
+    class start you
+    class ev,ap,rb kernel
+    class wr file
+```
+
+<p class="diagram-key"><span class="you">what you run</span><span class="kernel">the kernel</span><span class="file">the scene file</span></p>
 
 ## CLI Usage
 

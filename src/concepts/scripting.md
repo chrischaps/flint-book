@@ -4,6 +4,23 @@
 
 Flint's scripting system provides runtime game logic through [Rhai](https://rhai.rs/), a lightweight embedded scripting language. Scripts can read and write entity data, respond to game events, control animation and audio, and hot-reload while the game is running.
 
+This page is the scripting chapter and its reference in one: how a script is attached and when each of its callbacks runs, then every function a script can call, by subject, then how to check, debug and reload scripts. It is long. Use the table to jump.
+
+### On this page
+
+| Section | What it answers |
+|---|---|
+| [Overview](#overview) | When a script's callbacks run, from scene entry to scene exit |
+| [Script Component](#script-component) | How to attach a script to an entity, and where the file is looked for |
+| [Event Callbacks](#event-callbacks) | Every callback and its parameters |
+| [API Reference](#api-reference) | Every function, by subject: [entities](#entity-api), [input](#input-api), [time](#time-api), [audio](#audio-api), [animation](#animation-api), [math](#math-api), [events](#event-api), [physics](#physics-api), [styles](#style-api), [tweens](#tween-api), [post-processing](#post-processing-api), [quality](#quality-settings-api) |
+| [Scene Transition API](#scene-transition-api), [Game State Machine API](#game-state-machine-api), [Persistent Data API](#persistent-data-api) | Changing scene, pausing systems, and saving |
+| [Data-Driven UI API](#data-driven-ui-api), [UI Draw API](#ui-draw-api), [Data-Driven UI System](#data-driven-ui-system) | The three ways to put UI on screen, and [which to use](#when-to-use-each-ui-system) |
+| [Checking your scripts](#checking-your-scripts), [When a script fails while running](#when-a-script-fails-while-running) | Finding mistakes before and during a run |
+| [Hot-Reload](#hot-reload) | What happens when you save a script while the game runs |
+| [Interactable System](#interactable-system) and the examples | Common patterns, worked through |
+| [Architecture](#architecture) | How a script's calls reach the engine |
+
 ## Overview
 
 The `flint-script` crate integrates Rhai into the game loop:
@@ -12,7 +29,48 @@ The `flint-script` crate integrates Rhai into the game loop:
 - **ScriptSync** --- discovers entities with `script` components, handles hot-reload by watching file timestamps
 - **ScriptSystem** --- implements `RuntimeSystem`: the player calls its `update()` once a frame (variable-rate)
 
-Scripts run each frame during the `update()` phase, after physics and before rendering. This gives them access to the latest physics state while allowing their output to affect the current frame's visuals.
+Scripts run each frame during the `update()` phase, before the frame's fixed physics steps and before rendering. They hear the contacts the last frame's steps found, what they write is what this frame's steps and this frame's picture read, and `on_draw_ui` runs later in the frame, after physics.
+
+A script's life, from the scene's entry to its exit:
+
+1. **When the scene is entered**, each script file is found and compiled. If the save file is older than the game's `save_version`, `on_persist_migrate` runs. Then `on_init` runs once for each script, and after a scene transition `on_scene_enter`.
+2. **Every frame**, in this order: files changed on disk are swapped in ([Hot-Reload](#hot-reload)); a script on an entity spawned since the last frame gets its `on_init`; the event callbacks run for the frame's events (`on_collision`, `on_trigger_enter`, `on_action`, `on_interact`, `on_event` and the rest); then `on_update`. The fixed physics steps follow, then most of what the scripts asked the engine to do takes effect, then `on_ui` and `on_draw_ui`.
+3. **In a game state that pauses scripts**, no event callback and no `on_update` runs, and the frame's events are dropped. `on_ui` and `on_draw_ui` still run, which is what lets a pause menu work.
+4. **Before the scene is unloaded** at a transition, `on_scene_exit` runs.
+
+```mermaid
+flowchart TB
+    load["The scene is entered:<br/>each script is found and compiled"]
+    migrate["on_persist_migrate<br/>only when the save is older"]
+    init["on_init<br/>once for each script"]
+    enter["on_scene_enter<br/>after a scene transition"]
+    subgraph frame["Every frame"]
+        direction TB
+        events["Event callbacks:<br/>on_collision, on_trigger_enter,<br/>on_action, on_interact, on_event"]
+        update["on_update"]
+        physics["The fixed physics steps"]
+        commands["Queued commands take effect"]
+        ui["on_ui, then on_draw_ui<br/>in a paused state too"]
+        events --> update
+        update --> physics
+        physics --> commands
+        commands --> ui
+    end
+    leave["on_scene_exit<br/>before the scene is unloaded"]
+
+    load --> migrate
+    migrate --> init
+    init --> enter
+    enter --> events
+    ui -- "next frame" --> events
+    ui -- "a scene transition" --> leave
+
+    class load,physics,commands kernel
+    class migrate,init,enter,events,update,ui,leave file
+```
+<p class="diagram-key"><span class="kernel">the engine</span><span class="file">your script's callbacks</span></p>
+
+[A Frame, Start to Finish](../architecture/frame.md#what-a-script-can-rely-on) places these among everything else a frame does.
 
 ## Script Component
 
@@ -47,7 +105,7 @@ Scripts define behavior through callback functions. The engine detects which cal
 | `fn on_update()` | Every frame the game isn't paused; `delta_time()` is the frame's step. |
 | `fn on_draw_ui()` | Every frame after `on_update`, paused or not: the HUD's draw calls. |
 | `fn on_ui(element_id, event)` | Something happened to an element of a UI document this script loaded: focus, blur, activate, change or back; paused or not, before `on_draw_ui`. |
-| `fn on_collision(other_id)` | This entity collided with another. |
+| `fn on_collision(other_id, contact)` | This entity collided with another. contact (optional) is `#{x, y, z, nx, ny, nz, impulse}`: where they touched, the normal pushing this entity away from the other, and how hard (N s). |
 | `fn on_collision_exit(other_id)` | A contact with another entity ended. |
 | `fn on_trigger_enter(other_id)` | Another entity entered this trigger volume. |
 | `fn on_trigger_exit(other_id)` | Another entity left this trigger volume. |
@@ -56,6 +114,7 @@ Scripts define behavior through callback functions. The engine detects which cal
 | `fn on_scene_exit()` | The scene is about to be left. |
 | `fn on_scene_enter()` | A scene was entered. |
 | `fn on_animation_end(clip)` | A one-shot clip finished (a flipbook's among them). |
+| `fn on_animation_event(clip, event)` | A playing clip passed one of its events: an .anim.toml's events, a .sprite.toml frame's event. |
 | `fn on_sequence_cue(sequence, cue)` | An animation sequence passed a cue event. |
 | `fn on_event(name, data)` | A game event fired by a script, the engine or a player extension. |
 | `fn on_expression(state)` | A new state arrived from outside the process (a timeline or a socket). |
@@ -71,7 +130,7 @@ warning (scripts/door.rhai): `fn on_updte` is not a callback, and nothing in thi
 
 `flint script check` reports the same two mistakes, with the line, before the game runs.
 
-More on some of them: `on_scene_enter` and `on_scene_exit` in [Scene Transition API](#scene-transition-api), `on_sequence_cue` in [Animation](animation.md#sequences), `on_animation_end` in [2D Sprites](sprites-2d.md), `on_event` in [Event API](#event-api), `on_expression` in [Expression API](#expression-api) and `on_persist_migrate` in [Versions and migration](#versions-and-migration).
+More on some of them: `on_scene_enter` and `on_scene_exit` in [Scene Transition API](#scene-transition-api), `on_sequence_cue` in [Animation](animation.md#sequences), `on_animation_end` in [2D Sprites](sprites-2d.md), `on_animation_event` in [Animation](animation.md#animation-events) and [2D Sprites](sprites-2d.md#frame-events), `on_event` in [Event API](#event-api), `on_expression` in [Expression API](#expression-api) and `on_persist_migrate` in [Versions and migration](#versions-and-migration).
 
 The `on_interact` callback is sugar for the common pattern of proximity-based interaction. It automatically checks the entity's `interactable` component for `range` (default 3.0) and `enabled` (default true) before firing.
 
@@ -131,9 +190,9 @@ A map costs a call about 0.15 to 0.22 µs more than four colour numbers: buildin
 | `get_field(id: entity, component: str, field: str)` | `any`: its value, or () when it isn't there | One field of a component. |
 | `set_field(id: entity, component: str, field: str, value: any)` | — | Set one field of a component, making the component if it isn't there. |
 | `get_position(id: entity)` | `map`: `#{x, y, z}`; empty when it has no transform | The entity's position in its parent's space. |
-| `set_position(id: entity, x: num, y: num, z: num)` | — | Move the entity to a position in its parent's space. |
-| `get_rotation(id: entity)` | `map`: `#{x, y, z}`; empty when it has no transform | The entity's Euler rotation, degrees. |
-| `set_rotation(id: entity, x: num, y: num, z: num)` | — | Set the entity's Euler rotation in degrees, dropping any quaternion. |
+| `set_position(id: entity, x: num, y: num, z: num)` | — | Move the entity to a position in its parent's space; a dynamic body is moved there at the next physics step, keeping its velocity. |
+| `get_rotation(id: entity)` | `map`: `#{x, y, z}`: `rotation_quat` converted (x, z in -180..180, y in -90..90), else rotation as written; empty when it has no transform | The rotation the entity renders with, as Euler degrees. |
+| `set_rotation(id: entity, x: num, y: num, z: num)` | — | Set the entity's Euler rotation in degrees, dropping any quaternion; a dynamic body is turned at the next physics step. |
 | `get_rotation_quat(id: entity)` | `map`: `#{x, y, z, w}`: `rotation_quat`, else the Euler angles converted; empty when it has no transform | The rotation the entity renders with, as a quaternion. |
 | `set_rotation_quat(id: entity, x: num, y: num, z: num, w: num)` | — | Set the entity's rotation as a quaternion (normalised); zeroes the Euler rotation. |
 | `get_scale(id: entity)` | `map`: `#{x, y, z}`, 1s when unset; empty when it has no transform | The entity's scale. |
@@ -310,20 +369,22 @@ Input bindings support keyboard, mouse, and gamepad devices. See [Physics and Ru
 
 Audio functions produce deferred commands that the audio package plays after the script update phase:
 
-<!-- script-api:begin play_sound play_sound_at stop_sound set_sound_volume audio_position audio_output_latency -->
+<!-- script-api:begin play_sound play_sound_at stop_sound set_sound_volume set_sound_pitch audio_position audio_output_latency -->
 <!-- Generated by `flint script api --book` from the engine's declarations (crates/flint-script/src/api/, or the ScriptModule of a feature that owns its module): edit the doc there, not here. CI's headless job runs --check-book. -->
 
 | Function | Returns | Description |
 |---|---|---|
-| `play_sound(name: str)` | `int`: its handle, for `stop_sound`, `set_sound_volume` and `is_sound_playing` | Play a sound at full volume, not placed in the world. |
-| `play_sound(name: str, volume_or_opts: any)` | `int`: its handle, for `stop_sound`, `set_sound_volume` and `is_sound_playing` | Play a sound, not placed in the world: a volume (0..1), or a map of any of volume, pitch, looping (until `stop_sound`), bus (sfx, music or one the game declares). |
-| `play_sound(name: str, volume: num, pitch: num)` | `int`: its handle, for `stop_sound`, `set_sound_volume` and `is_sound_playing` | Play a sound at a volume and a pitch multiplier, not placed in the world. |
-| `play_sound_at(name: str, x: num, y: num, z: num, volume_or_opts: any)` | `int`: its handle, for `stop_sound`, `set_sound_volume` and `is_sound_playing` | Play a sound at a point: a volume, or a map of any of volume, pitch, looping, bus, `min_distance`, `max_distance`, rolloff. |
-| `play_sound_at(name: str, x: num, y: num, z: num, volume: num, pitch: num)` | `int`: its handle, for `stop_sound`, `set_sound_volume` and `is_sound_playing` | Play a sound at a point, at a volume and a pitch multiplier. |
+| `play_sound(name: str)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound at full volume, not placed in the world. |
+| `play_sound(name: str, volume_or_opts: any)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound, not placed in the world: a volume (0..1), or a map of any of volume, pitch, looping (until `stop_sound`), bus (sfx, music or one the game declares). |
+| `play_sound(name: str, volume: num, pitch: num)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound at a volume and a pitch multiplier, not placed in the world. |
+| `play_sound_at(name: str, x: num, y: num, z: num, volume_or_opts: any)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound at a point: a volume, or a map of any of volume, pitch, looping, bus, `min_distance`, `max_distance`, rolloff. |
+| `play_sound_at(name: str, x: num, y: num, z: num, volume: num, pitch: num)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound at a point, at a volume and a pitch multiplier. |
 | `stop_sound(sound: any)` | — | Stop a sound a script started: its handle, or a name for every one playing it. |
 | `stop_sound(sound: any, fade: num)` | — | Stop a sound a script started (a handle or a name), fading out over seconds. |
 | `set_sound_volume(handle: int, volume: num)` | — | Set the volume (0..1) of a sound a script started, by its handle. |
 | `set_sound_volume(handle: int, volume: num, fade: num)` | — | Fade a sound a script started to a volume (0..1) over seconds, by its handle. |
+| `set_sound_pitch(handle: int, pitch: num)` | — | Set the pitch of a sound a script started, by its handle: a playback-rate multiplier as `play_sound`'s pitch is (2 is an octave up, 0.5 one down), held to 1/16..16. |
+| `set_sound_pitch(handle: int, pitch: num, fade: num)` | — | Glide a sound a script started to a pitch (a playback-rate multiplier, 1/16..16) over seconds, by its handle. |
 | `audio_position(id: entity)` | `num`: seconds; -1.0 before it has started, after it ends, and for no entity | Seconds into the sound the entity's `audio_source` plays, wrapped for a loop, on the mixer's clock. |
 | `audio_output_latency()` | `num`: seconds; -1.0 where it isn't known (the desktop) | How long after it is mixed a sound is heard, where the platform says (the browser). |
 
@@ -346,7 +407,11 @@ WARN script: play_sound error: AudioError("Sound not cached: whosh (nearest: \"a
 ```
 
 Varying `pitch` slightly per trigger (say 0.9–1.1) is the cheapest way to stop a
-repeated one-shot sounding like a repeated one-shot.
+repeated one-shot sounding like a repeated one-shot. `set_sound_pitch` moves the
+pitch of one that is already playing, a loop most usefully: a wind loop pitched
+up a few semitones with the player's speed is heard as speed. Pitch is playback
+rate, so a one-shot pitched up also ends sooner ([Stopping, looping and
+fading](audio.md#stopping-looping-and-fading)).
 
 Every `play_sound*` returns a handle. Keep it to stop the sound, fade it or change its volume:
 `let hum = play_sound("hum", #{ looping: true });` then `stop_sound(hum, 1.0)`. `stop_sound("hum")`
@@ -441,6 +506,8 @@ Each takes ints as well as floats (`sin(1)`, `clamp(n, 0, 10)`, `random_range(1,
 
 ### Ocean API
 
+> **Package:** `ocean`, a standard package: a game has the `ocean` module unless its `[packages]` writes `ocean = false` ([Packages](packages.md)).
+
 Available when the scene has an [`ocean`](ocean.md) component. All coordinates
 are world-space; all queries are evaluated on the same clock the renderer used
 this frame, so what you sample is what is on screen.
@@ -479,6 +546,7 @@ A handful of probes per frame is cheap. Thousands are not.
 | `last_input_device()` | `str`: "keyboard", "mouse", "gamepad" or "touch"; "keyboard" before any input | The device of the most recent deliberate input (a press, a stick past the noise floor, a touch). |
 | `gamepad_connected()` | `bool` | Whether at least one gamepad is attached. |
 | `rumble(pad: int, strength: num, seconds: num)` | — | Buzz a pad's motors at strength 0..1 for seconds (up to 10, in 50 ms steps); pad -1 is every pad, 0 of either stops it. |
+| `rumble(pad: int, low: num, high: num, seconds: num)` | — | Buzz a pad's two motors each at its own strength 0..1 for seconds (up to 10, in 50 ms steps): low is the heavy motor (a thump), high the light one (a buzz); pad -1 is every pad, 0 on both or 0 seconds stops it. |
 | `is_touch_device()` | `bool` | Whether this is a touch-first device (a pointer: coarse page, Android), from the first frame. |
 | `safe_area()` | `map`: `#{left, top, right, bottom}`; zeros where there are none | The safe-area insets in points (a notch, a rounded corner, a home bar). |
 | `set_cursor_captured(captured: bool)` | — | Capture (hide and lock) or release the mouse cursor, at the end of this frame. |
@@ -507,16 +575,24 @@ first touch, while `last_input_device` still starts at `"keyboard"`.
 
 `rumble(pad, strength, seconds)` buzzes both motors of a pad: `pad` is `-1`
 for every pad or the index an input config's `gamepad = n` names, `strength`
-runs 0 to 1 and `seconds` up to 10, rounded up to gilrs's 50 ms ticks. A new
-rumble on a pad replaces the one it had, and a strength or length of 0 stops
-it. It needs no music session; while one runs the session's own haptics own
+runs 0 to 1 and `seconds` up to 10, rounded up to gilrs's 50 ms ticks. A pad
+has two motors that feel different: a heavy low one, a thump, and a light high
+one, a buzz or a chatter. `rumble(pad, low, high, seconds)` gives each its own
+strength, and a motor at 0 doesn't run. A new rumble on a pad replaces the one
+it had, both motors at once, so a buzz under way and a thump that lands on it go
+in one call. 0 on both motors, or a length of 0, stops it. It needs no music
+session; while one runs the session's own haptics own
 the motors and `rumble()` does nothing. With no pad, a pad that can't
 rumble, a build without the `gamepad` feature, or the browser, it does
 nothing and says nothing.
 
 ```rust
 fn on_collision(other_id) {
-    rumble(-1, 0.6, 0.15);   // a hit
+    rumble(-1, 0.6, 0.15);          // a hit: both motors
+}
+
+fn on_trigger_enter(other_id) {
+    rumble(-1, 0.0, 0.5, 0.4);      // a gravel patch: a chatter, the high motor alone
 }
 ```
 
@@ -718,11 +794,11 @@ Rhai's own `print(x)` and `debug(x)` go to the same log, at info level, naming t
 
 ### Physics API
 
-> **Package:** `physics`, a standard package: the rays, layers, character moves and joint coordinates are its `physics` module (#1617); the camera and joint-target functions in the table are every game's.
+> **Package:** `physics`, a standard package: the rays, layers, character moves, pushes, velocities and joint coordinates are its `physics` module (#1617, #1761); the camera and joint-target functions in the table are every game's.
 
-Physics functions provide raycasting and camera access for combat, line-of-sight checks, and interaction targeting:
+Physics functions provide raycasting, pushes and camera access for combat, line-of-sight checks, throwing and interaction targeting. A push lands in this frame's physics steps; see [Pushing bodies](physics-and-runtime.md#pushing-bodies) for when, and how exact it is:
 
-<!-- script-api:begin raycast collision_layers set_collision_layer set_collision_mask move_character get_collider_extents set_joint_target get_joint_target get_joint_position get_camera_position get_camera_direction set_camera_position set_camera_target set_camera_fov set_camera_orthographic set_camera_ortho_height set_camera_roll -->
+<!-- script-api:begin raycast collision_layers set_collision_layer set_collision_mask move_character get_collider_extents apply_impulse apply_torque_impulse apply_force apply_torque set_velocity get_velocity set_angular_velocity get_angular_velocity set_joint_target get_joint_target get_joint_position get_camera_position get_camera_direction set_camera_position set_camera_target set_camera_fov set_camera_orthographic set_camera_ortho_height set_camera_roll -->
 <!-- Generated by `flint script api --book` from the engine's declarations (crates/flint-script/src/api/, or the ScriptModule of a feature that owns its module): edit the doc there, not here. CI's headless job runs --check-book. -->
 
 | Function | Returns | Description |
@@ -735,6 +811,14 @@ Physics functions provide raycasting and camera access for combat, line-of-sight
 | `move_character(id: entity, dx: num, dy: num, dz: num)` | `map`: `#{x, y, z, grounded}`: where it ended up; () with no physics, transform or character collider | Move a character's collider by a step, sliding along what its collider's mask meets, from where the entity stands now. |
 | `move_character(id: entity, dx: num, dy: num, dz: num, mask: any)` | `map`: `#{x, y, z, grounded}`: where it ended up; () with no physics, transform or character collider | Move a character's collider by a step, sliding along what is on a layer of \`mask\` (a layer's name or an array of names) in place of its collider's mask. |
 | `get_collider_extents(id: entity)` | `map`: `#{shape: "box", half_x, half_y, half_z}`, `#{shape: "sphere", radius}`, `#{shape: "capsule"\|"cylinder", radius, half_height}` or `#{shape: "mesh"\|"convex"\|"heightfield", half_x, half_y, half_z, centre_x, centre_y, centre_z}` (its box); () with no collider or no physics | The shape and size of an entity's collider. |
+| `apply_impulse(id: entity, x: num, y: num, z: num)` | — | Push a body with an impulse (newton-seconds, world space) through its centre of mass at the next physics step: a kick, a throw, a hit. Its velocity changes by the impulse over its mass; a body spawned this frame takes it too. |
+| `apply_torque_impulse(id: entity, x: num, y: num, z: num)` | — | Spin a body with a turning impulse (newton-metre-seconds about a world axis) at the next physics step. |
+| `apply_force(id: entity, x: num, y: num, z: num)` | — | Push a body with a force (newtons, world space) for this frame: an impulse of the force times \``delta_time()`\` at the next step, so a call every frame pushes steadily at any frame rate. Nothing carries over to the next frame. |
+| `apply_torque(id: entity, x: num, y: num, z: num)` | — | Turn a body with a torque (newton-metres about a world axis) for this frame: a turning impulse of the torque times \``delta_time()`\` at the next step. |
+| `set_velocity(id: entity, vx: num, vy: num, vz: num)` | — | Set a body's velocity (metres a second, world space) from the next physics step: launch a ball, stop a crate dead. A body spawned this frame takes it too. |
+| `get_velocity(id: entity)` | `map`: `#{x, y, z}`: the solver's for a dynamic body, its move's for a kinematic one, zero for a static one; () with no body or no physics | A body's velocity in metres a second, world space, as of the last physics step (a \``set_velocity`\` this frame reads back after the next step). |
+| `set_angular_velocity(id: entity, x: num, y: num, z: num)` | — | Set a body's spin (degrees a second about each world axis) from the next physics step. |
+| `get_angular_velocity(id: entity)` | `map`: `#{x, y, z}`; () with no body or no physics | A body's spin in degrees a second about each world axis, as of the last physics step. |
 | `set_joint_target(id: entity, value: num)` | — | Set the joint's motor target: degrees for a hinge or spherical, metres for prismatic. |
 | `get_joint_target(id: entity)` | `num`: 0 when it has none | The joint's motor target. |
 | `get_joint_position(id: entity)` | `num`: the coordinate, or () when there is no physics or no such joint | The simulated joint coordinate from its rest pose: hinge degrees or prismatic metres. |
@@ -844,7 +928,7 @@ For sprite games the physics world is a flat plane. These mirror the 3D calls ab
 | `overlap_rect(x: num, y: num, w: num, h: num)` | `array`: their ids, in name order; empty with no physics | Every entity whose 2D collider overlaps a rectangle on the sprite plane. |
 | `raycast_2d(ox: num, oy: num, dx: num, dy: num, max_dist: num)` | `map`: `#{entity, distance, point_x, point_y, normal_x, normal_y}`, or () for no hit or no physics | The nearest 2D collider a ray on the sprite plane meets, the calling entity's own excluded. |
 | `raycast_2d(ox: num, oy: num, dx: num, dy: num, max_dist: num, mask: any)` | `map`: `#{entity, distance, point_x, point_y, normal_x, normal_y}`, or () for no hit or no physics | The nearest 2D collider on a layer of \`mask\` (a layer's name or an array of names) a ray on the sprite plane meets, the calling entity's own excluded. |
-| `set_velocity_2d(id: entity, vx: num, vy: num)` | — | Set a 2D body's velocity, applied after the script batch. |
+| `set_velocity_2d(id: entity, vx: num, vy: num)` | — | Set a 2D body's velocity on the sprite plane from the next physics step (its z velocity 0). |
 | `get_velocity_2d(id: entity)` | `map`: `#{vx, vy}`, or () when it has no 2D body or there is no physics | A 2D body's velocity. |
 
 <!-- script-api:end -->
@@ -976,6 +1060,7 @@ if gap != () { t = gap.end_t; }
 | `stop_emitter(id: entity)` | — | Stop the entity's particle emitter; particles in flight finish. |
 | `set_emission_rate(id: entity, rate: num)` | — | Set the entity's emitter's rate, in particles a second. |
 | `play_effect(name: str, x: num, y: num, z: num)` | `int`: its handle, for `stop_effect` and `set_effect_param` | Play a detached one-shot particle effect (particles/\<name\>.particles.toml) at a world point. |
+| `play_effect(name: str, x: num, y: num, z: num, prewarm: num)` | `int`: its handle, for `stop_effect` and `set_effect_param` | Play a detached particle effect at a world point, already prewarm seconds old (0 for none), in place of the effect's own prewarm. |
 | `stop_effect(handle: int)` | — | Stop a detached effect's emission; particles in flight finish. |
 | `set_effect_param(handle: int, param: str, value: num)` | — | Tune a detached effect: `emission_scale`, scale, playing (above 0.5 is on), x, y or z. |
 | `particle_count(id: entity)` | `int`: 0 for an entity with none | How many particles the entity's emitter or effect has alive, across all its emitters. |
@@ -1571,6 +1656,31 @@ push_state("menu");
 
 The frame always draws, under every state. `register_state` is a script error for a key no system answers to (`#{ grass: "pause" }`), a policy other than `"run"` or `"pause"`, and for `rendering`, `transparent` and `"hidden"`, which were once listed here and never did anything: leave them out.
 
+The states are a stack, and only the state on top counts: each frame asks it, system by system, whether to run or pause. A run starts with `playing` alone on the stack. `push_state` puts a registered state on top (a pause menu over play), `pop_state` takes the top off and brings back the one under it, but never removes the last state, and `replace_state` swaps the top for another.
+
+```mermaid
+flowchart TB
+    push["push_state(NAME)<br/>puts a registered state on top"]
+    pop["pop_state()<br/>takes the top off, never the last state"]
+    replace["replace_state(NAME)<br/>swaps the top for another"]
+    subgraph stack["The state stack"]
+        direction TB
+        top["The top state, for example paused"]
+        under["The states under it wait,<br/>for example playing, where a run starts"]
+        top -- "over" --> under
+    end
+    ask["Each frame asks the top state only:<br/>run or pause, for each system"]
+
+    push --> top
+    pop --> top
+    replace --> top
+    top --> ask
+
+    class push,pop,replace file
+    class top,under,ask kernel
+```
+<p class="diagram-key"><span class="file">your script's calls</span><span class="kernel">the engine</span></p>
+
 Built-in state templates:
 - **`"playing"`** --- all systems run (default)
 - **`"paused"`** --- every system paused, living props too; the frame draws and `on_draw_ui()` still fires (for pause menus)
@@ -1864,6 +1974,10 @@ Load and manipulate TOML-defined UI documents at runtime:
 
 <!-- script-api:end -->
 
+#### HUD elements as entities
+
+> **Package:** `sprite`, a standard package: a game has the `screen_ui` module unless its `[packages]` writes `sprite = false` ([Packages](packages.md)).
+
 Older scenes place HUD elements as entities with `screen_anchor`, `ui_text` and `ui_fill` components instead of a UI document. Those are driven with entity-level setters:
 
 <!-- script-api:begin module:screen_ui -->
@@ -1879,7 +1993,6 @@ Older scenes place HUD elements as entities with `screen_anchor`, `ui_text` and 
 
 <!-- script-api:end -->
 
-UI documents are defined with paired `.ui.toml` (layout) and `.style.toml` (styling) files, following an HTML/CSS/JS-like separation of concerns. See [File Formats](../formats/overview.md) for the format specification.
 
 ### UI Draw API
 
@@ -2178,6 +2291,8 @@ Coordinates are in **egui logical points**, not physical pixels. On high-DPI dis
 A sprite name is an image's file name, extension included (`"heart.png"`, `"ui/coin.png"`), found in `sprites/` or loose beside the scene, then the same beside each directory above it up to the project root ([where the engine looks](assets.md#where-the-engine-looks-for-a-file)). A name that isn't found is warned about once, with every path tried. Supported formats: PNG, JPG, BMP, TGA. Textures are lazy-loaded on first use and cached for subsequent frames.
 
 ### Sprite API
+
+> **Package:** `sprite`, a standard package: a game has the `sprite` module unless its `[packages]` writes `sprite = false` ([Packages](packages.md)).
 
 Runtime control of the `sprite` component on 2D entities (see [2D Sprites](sprites-2d.md) for the component and clip formats):
 
@@ -2562,6 +2677,27 @@ A script has three ways to put UI on the screen. They draw into the same HUD pas
 | **Immediate drawing** (`draw_*` in `on_draw_ui`) | What is computed each frame: crosshairs, damage flashes, minimaps, speed lines, meters that bend, debug overlays, a fade. Nothing persists between frames and nothing takes input | Menus: every game would rebuild focus and navigation by hand |
 | **Entity screen UI** (`screen_anchor`, `ui_text`, `ui_fill` components; `set_text`, `set_text_color`, `set_anchor`, `set_anchor_offset`, `set_fill`) | A label or bar that belongs to an entity in a scene file and is authored there: a sprite game's score, a health bar drawn in the scene's own sprite font (`ui_text.font`, the [glyph atlas](glyph-atlas.md)) | Anything interactive |
 
+The same choice as two questions: something a player navigates, or reads as a layout, is a UI document; a label or bar that belongs to an entity and is authored in the scene file is entity screen UI; anything else, which is what a script computes each frame, is immediate drawing.
+
+```mermaid
+flowchart TB
+    q1{"Does the player navigate it,<br/>or read it as a layout?<br/>a menu, settings, a dialog, a HUD panel"}
+    doc["A UI document<br/>a .ui.toml and a .style.toml,<br/>load_ui and on_ui"]
+    q2{"Is it a label or bar that belongs<br/>to an entity in the scene file?"}
+    ent["Entity screen UI<br/>the screen_anchor, ui_text<br/>and ui_fill components"]
+    draw["Immediate drawing<br/>draw calls in on_draw_ui:<br/>a crosshair, a flash, a minimap"]
+
+    q1 -- "yes" --> doc
+    q1 -- "no" --> q2
+    q2 -- "yes" --> ent
+    q2 -- "no" --> draw
+
+    class q1,q2 you
+    class doc,draw kernel
+    class ent pkg
+```
+<p class="diagram-key"><span class="you">your question</span><span class="kernel">the kernel</span><span class="pkg">the sprite package</span></p>
+
 A HUD is often two of them: a document for its frame and labels, `draw_*` for the needle that moves. A menu is a document, always. The entity setters were the `ui_` family's until #731: `ui_set_value(id, v)` is now `set_fill(id, v)` (the old name works for one release, deprecated), so every `ui_` function is a UI document's.
 
 ## Checking your scripts
@@ -2658,6 +2794,33 @@ Shared modules under `scripts/lib/` are watched as well, in every `scripts/` fol
 Hot reload follows the search. A script or module of the same name written **nearer** to the scene than the one loaded (a new `scripts/hud.rhai` beside the scene, say, when the project's was running) takes over, as it would on the next launch; the log says `[script] hud.rhai is now <path>`.
 
 In the player none of this waits on the disk in a frame (#633). A watcher thread (`flint_core::file_watch`) stats the files every quarter second and passes a change on only once the file has held still for two of its looks, so a change lands a quarter to half a second after the last write. A second thread reads and compiles the changed script, checking that the file didn't move while it read it, and compiles a changed `scripts/lib` module by module; the frame only swaps finished ASTs in. Before this, a frame could wait seconds on a file another process was writing, and a script half-written when it was read could be compiled as a shorter one. UI documents, user styles, glyph sets, palettes and style images ask the same watcher. Tools such as `flint render --scripts` poll the disk directly, as they always did.
+
+The whole path of one save, in the player:
+
+```mermaid
+flowchart TB
+    save["You save a .rhai file"]
+    watch["The watcher thread looks every quarter second<br/>and waits until the file has held still for two looks"]
+    lib{"Is it a shared module<br/>under scripts/lib?"}
+    all["The module cache is cleared<br/>and every script in the scene is compiled again"]
+    one["A second thread reads<br/>and compiles the changed script"]
+    ok{"Did it compile?"}
+    swap["A frame swaps in the new code:<br/>the scope keeps its values,<br/>new top-level names are added"]
+    keep["The old code keeps running<br/>and the error is logged"]
+
+    save --> watch
+    watch --> lib
+    lib -- "yes" --> all
+    lib -- "no" --> one
+    all --> ok
+    one --> ok
+    ok -- "yes" --> swap
+    ok -- "no" --> keep
+
+    class save you
+    class watch,lib,all,one,ok,swap,keep kernel
+```
+<p class="diagram-key"><span class="you">you</span><span class="kernel">the engine</span></p>
 
 `flint-player --no-hot-reload` (and `flint play --no-hot-reload`) turns all of it off: everything loads once and nothing polls the disk, which is what a capture or a shipped build wants. A game that embeds `PlayerApp` calls `flint_core::file_watch::disable()` before its event loop starts.
 
@@ -2759,36 +2922,25 @@ fn on_interact() {
 
 ## Architecture
 
+Each frame the script system makes its calls in one order, and a call reaches the game in one of three ways: it reads or writes the world at once, it queues a command the host applies later in the frame, or (in `on_draw_ui`) it queues a draw.
+
+```mermaid
+flowchart TB
+    subgraph calls["one frame's calls, in order"]
+        direction TB
+        c1["on_init<br/>once, for a script that just loaded"] --> c2["the event callbacks<br/>on_collision, on_trigger_enter, on_action,<br/>on_interact, on_event"] --> c3["on_update"] --> c4["on_draw_ui<br/>after physics and the camera"]
+    end
+    calls -- "reads and writes,<br/>during the call" --> world["the world<br/>through ScriptCallContext"]
+    calls -- "queues" --> cmds["ScriptCommands<br/>PlaySound, FireEvent, LoadScene, ..."]
+    cmds --> apply["host::apply<br/>one match over ScriptCommand"]
+    apply --> host["ScriptHost:<br/>the player, or a headless capture"]
+    c4 -- "queues" --> draws["DrawCommands<br/>Text, Rect, Circle, Line, Sprite"]
+    draws --> egui["drawn as a 2D layer<br/>over the frame"]
+    class c1,c2,c3,c4,world,cmds,apply,draws kernel
+    class host,egui host
 ```
-on_init ──► ScriptEngine.call_inits()
-                │
-                ▼
-            per-entity Scope + AST
-                │
-                ▼
-on_update ──► ScriptEngine.call_updates()
-                │
-                ▼
-events ────► ScriptEngine.process_events()
-                │                    │
-                ▼                    ▼
-        ECS reads/writes      ScriptCommands
-        (via ScriptCallContext)  (PlaySound, FireEvent, Log,
-                                  LoadScene, LoadChunk, SetVelocity2D, ...)
-                                     │
-on_draw_ui ► ScriptEngine            ▼
-                │              host::apply (one match)
-                ▼                    │
-                               ScriptHost: the player,
-                               or a headless capture
-          DrawCommands
-          (Text, Rect, Circle,
-           Line, Sprite)
-                │
-                ▼
-          egui layer_painter()
-          renders 2D overlay
-```
+
+[A Frame, Start to Finish](../architecture/frame.md) places these calls among everything else a frame does.
 
 Each entity gets its own Rhai `Scope`, preserving persistent variables between frames. The `Engine` is shared across all entities. World access happens through a `ScriptCallContext` that holds a raw pointer to the `FlintWorld` --- valid only during the call batch, cleared immediately after.
 

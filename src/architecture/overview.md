@@ -1,75 +1,265 @@
 # Architecture Overview
 
-Flint is structured as a 42-member Cargo workspace (41 crates, 19 under `crates/` and the rest a package's under `packages/<name>/crates/`, plus the `tools/arch-analyzer` binary) with clear dependency layering. Each crate has a focused responsibility, and dependencies flow in one direction --- from the binaries down to core types.
+Flint is a 56-member Cargo workspace: 55 engine crates and the `tools/arch-analyzer` binary. The 19 crates under `crates/` are the **kernel**, which every game has. The other 36 live under `packages/<name>/crates/` and belong to the 30 **packages** a game picks from. Dependencies run one way, from the binaries down to `flint-core`.
+
+This page is the map. Read the first three diagrams and you know where everything is. The rest is reference.
+
+| If you want to know | Read |
+|---|---|
+| What the parts are and how they stack | this page |
+| What runs in one frame, and in what order | [A Frame, Start to Finish](frame.md) |
+| How a scene file becomes a world and then a picture | [From Files to a Frame](files-to-frame.md) |
+| Which crate depends on which | [Crate Dependency Graph](crate-graph.md) |
+| What a package is and how a game lists one | [Packages](../concepts/packages.md) |
+
+## The shape in one picture
+
+A Flint game is a folder of files. A **host** is a program that reads those files and runs the engine over them. The engine is a kernel that is always there, and packages that are there when the game lists them.
+
+```mermaid
+flowchart TB
+    you(["You, or a coding agent"])
+    subgraph files["A game is files"]
+        direction LR
+        f1["scenes<br/>.scene.toml"]
+        f2["schemas<br/>components, archetypes"]
+        f3["scripts<br/>.rhai"]
+        f4["assets<br/>glTF, PNG, sound"]
+        f5["flint.toml<br/>the project, its packages"]
+    end
+    subgraph hosts["Hosts: programs that run the engine"]
+        direction LR
+        h1["flint<br/>the CLI"]
+        h2["flint-player<br/>desktop"]
+        h3["the web player<br/>wasm"]
+        h4["flint-android"]
+        h5["a game's own binary"]
+    end
+    subgraph kernel["The kernel: in every game"]
+        direction TB
+        k1["Play<br/>the frame loop, scripts, input, the Package API"]
+        k2["Draw<br/>the wgpu renderer and its style frame"]
+        k3["World<br/>scenes, schemas, the ECS, queries, constraints, assets"]
+        k4["flint-core<br/>ids, transforms, errors, the file layer"]
+        k1 --> k2 --> k3 --> k4
+    end
+    subgraph pkgs["Packages: what the game lists"]
+        direction TB
+        p1["standard<br/>physics, audio, animation, particles, terrain, sprites, the styles, ..."]
+        p2["feature<br/>living, music, rhythm, vehicle, rig-2d, ai"]
+    end
+    you -- "writes" --> files
+    you -- "runs" --> hosts
+    files -- "read by" --> hosts
+    hosts -- "embed" --> kernel
+    pkgs -- "register through flint-package" --> kernel
+    class you you
+    class f1,f2,f3,f4,f5 file
+    class h1,h2,h3,h4,h5 host
+    class k1,k2,k3,k4 kernel
+    class p1,p2 pkg
+```
+
+<p class="diagram-key"><span class="file">a file</span><span class="host">a host</span><span class="kernel">the kernel</span><span class="pkg">a package</span></p>
+
+Four things follow from this shape, and most of the engine's rules are one of them:
+
+- **The files are the game.** A scene on disk is the source of truth. Every host re-reads it, and nothing lives only in an editor's memory. That is why an agent can build a game with a text editor and the CLI.
+- **Every host runs the same engine.** `flint play` is `flint-player` embedded in the CLI, and the web page, the Android activity and a game's own binary all call the same launch code. A scene plays the same in each.
+- **The kernel never names a package.** A package registers what it brings (a subsystem in the frame, a style, a script module, a command) through the small `flint-package` crate. Leave a package out and its code is not in the binary.
+- **Components are data.** A component is a TOML value described by a schema file, not a Rust type, so a game adds one without compiling anything.
+
+## Kernel and packages
+
+A package is a name a game lists under `[packages]` in its `flint.toml`, and everything that name brings: crates, schemas, script modules, commands. Its **tier** says who has it without asking.
+
+```mermaid
+flowchart TB
+    subgraph f["feature: in only when listed"]
+        direction LR
+        f1["living<br/>needs procgen"]
+        f2["music<br/>needs audio"]
+        f3["rhythm<br/>needs music, audio"]
+        f4["vehicle<br/>needs physics"]
+        f5["rig-2d<br/>needs animation,<br/>rig, sprite"]
+        f6["ai<br/>needs procgen"]
+    end
+    subgraph s["standard: in unless set to false"]
+        direction LR
+        s1["simulation<br/>physics, first-person,<br/>animation, rig,<br/>flipbook, particles"]
+        s2["world and sound<br/>terrain, grass, ocean,<br/>sprite, panels,<br/>procgen, audio"]
+        s3["nine style families<br/>ascii, pencil, watercolor,<br/>kuwahara, contour, reality,<br/>display-bloom,<br/>palette-style, invert"]
+        s4["debug-hud<br/>the F3 and F4 panels"]
+    end
+    subgraph k["kernel: always in"]
+        direction LR
+        engine["engine<br/>the 19 crates under crates/"]
+    end
+    g["a game's own packages<br/>packages/ in the game's repository"]
+    f -- "build on" --> s
+    s -- "build on" --> k
+    g -- "build on" --> k
+    class engine kernel
+    class s1,s2,s3,s4,f1,f2,f3,f4,f5,f6,g pkg
+```
+
+One list has three effects, and they always agree:
+
+| `[packages]` decides | So a left-out package |
+|---|---|
+| which schema folders load | has components that don't validate (`unlisted-package`) |
+| which script modules exist | has functions that aren't in the script API |
+| which crates `flint build` links | has no code in the game's binaries |
+
+[Packages](../concepts/packages.md) has the table of all 30 and the rules. `flint package list` prints it from the manifests.
+
+## How the kernel's crates stack
+
+An arrow means "depends on". Only the direct edges are drawn (a crate also reaches everything below the crates it points at), so the picture is the whole kernel.
+
+```mermaid
+flowchart TB
+    cli["flint-cli<br/>the flint binary"]
+    android["flint-android"]
+    player["flint-player<br/>the frame loop"]
+    viewer["flint-viewer<br/>the scene editor"]
+    widgets["flint-widgets<br/>egui widgets, the F4 panel"]
+    package["flint-package<br/>the Package API"]
+    script["flint-script<br/>Rhai"]
+    render["flint-render<br/>wgpu"]
+    constraint["flint-constraint"]
+    runtime["flint-runtime<br/>clock, input, events"]
+    scene["flint-scene<br/>TOML scenes"]
+    query["flint-query"]
+    geometry["flint-geometry<br/>splines, waves, rays"]
+    import["flint-import<br/>glTF"]
+    ecs["flint-ecs<br/>the world"]
+    asset["flint-asset"]
+    schema["flint-schema"]
+    pixels["flint-pixels"]
+    core["flint-core"]
+    pk(["36 package crates"])
+
+    cli --> player
+    cli --> viewer
+    android --> player
+    player --> package
+    player --> query
+    viewer --> widgets
+    viewer --> constraint
+    widgets --> package
+    package --> script
+    package --> render
+    script --> runtime
+    script --> geometry
+    render --> geometry
+    render --> scene
+    render --> import
+    render --> pixels
+    constraint --> query
+    runtime --> ecs
+    geometry --> ecs
+    query --> ecs
+    scene --> ecs
+    scene --> asset
+    import --> asset
+    ecs --> schema
+    schema --> core
+    asset --> core
+    pk -. "build against" .-> package
+    player -. "optional: the game's list" .-> pk
+    cli -. "optional" .-> pk
+    class cli,android,player host
+    class viewer,widgets,package,script,render,constraint,runtime,scene,query,geometry,import,ecs,asset,schema,pixels,core kernel
+    class pk pkg
+```
+
+Three seams in this stack are worth knowing by name:
+
+- **`flint-package` is the only door for a package.** A package's crate depends on it and never on `flint-player` or `flint-cli`. The two launchers list package crates as optional dependencies, written by a script from the manifests, and `flint build` turns on the ones the game lists.
+- **`flint-script` does not depend on `flint-render`, and neither depends on a package.** Scripts change the game by writing the world or by queuing a command for the host. See [From Files to a Frame](files-to-frame.md#a-scripts-call-becomes-an-effect).
+- **`flint-core` holds the file layer.** Every runtime read goes through `flint_core::vfs`, which is how the same code reads a folder on the desktop and a `.flintpack` bundle in the browser.
+
+The complete table, with every package crate and every optional edge, is generated on [Crate Dependency Graph](crate-graph.md).
+
+## The hosts
+
+| Host | What it is | Runs |
+|---|---|---|
+| `flint` (`flint-cli`) | The command line. Most commands are headless and print one JSON document with `--json`. | `check`, `validate`, `query`, `render`, `playtest`, `capture`, `gen`, `bundle`, `export`, and the windows: `edit`, `play` |
+| `flint-player` | The standalone desktop player | One game, in a window |
+| The web player | `flint-player` built for `wasm32` with trunk | A `.flintpack` bundle from any static server ([Publishing to the Web](../guides/publishing-to-the-web.md)) |
+| `flint-android` | A `GameActivity` (`FlintActivity`) around the player | Assets extracted from the APK ([Deploying to Android](../guides/android.md)) |
+| A game's own binary | A crate that embeds `PlayerApp` and installs `PlayerExtension`s | The game, with its own Rust beside its scripts ([Player Extensions](../guides/player-extensions.md)) |
+
+`flint play` and `flint-player` share one launch (`flint_player::launch`) and one set of options (`PlayOptions`), which the web page fills from its query string and Android from a profile file. A flag means the same wherever it was read.
 
 ## Workspace Structure
 
 ```
 flint/
-├── crates/
-│   ├── flint-cli/          # CLI binary (clap). Entry point for all commands.
-│   ├── flint-player/       # Standalone player binary with game loop, physics, audio, animation, scripting
-│   ├── flint-package/      # The Package API: the Subsystem trait, its contexts, the run's typed Resources
-│   ├── flint-android/      # Android entry point (NativeActivity, APK asset extraction)
-│   ├── flint-script/       # Rhai scripting: ScriptEngine, ScriptSync, hot-reload
-│   ├── flint-viewer/       # egui-based GUI inspector with hot-reload
-│   ├── flint-widgets/      # The kernel's egui: widgets, a headless frame, F4's Rendering & Effects panel
-│   ├── flint-audio/        # Kira spatial audio: 3D sounds, ambient loops, triggers
-│   ├── flint-audio-worklet/# Kira mixer for the browser's AudioWorklet (its own small wasm)
-│   ├── flint-runtime/      # Game loop infrastructure (GameClock, InputState, EventBus, GameStateMachine, pads)
-│   ├── flint-physics/      # Rapier 3D integration (PhysicsWorld, PhysicsSync, rays, joints)
-│   ├── flint-render/       # wgpu PBR renderer with Cook-Torrance shading + skinned mesh pipeline
-│   ├── flint-import/       # File importers (glTF/GLB with skeleton/skin extraction)
-│   ├── flint-pixels/       # Texel loops on load (RGBA widening, mip chains), optimized in debug builds
-│   ├── flint-asset/        # Content-addressed asset storage and catalog
-│   ├── flint-constraint/   # Constraint definitions and validation engine
-│   ├── flint-query/        # PEG query language (pest parser)
-│   ├── flint-scene/        # TOML scene serialization/deserialization
-│   ├── flint-ecs/          # hecs wrapper with stable IDs, names, hierarchy
-│   ├── flint-schema/       # Component/archetype schema loading and validation
-│   ├── flint-geometry/     # Ocean waves, splines, ray meshes
-│   └── flint-core/         # Fundamental types: EntityId, Transform, Vec3, etc.
-├── packages/               # One folder a package: its package.toml, and its schemas/ and crates/
-│   ├── animation/crates/
-│   │   └── flint-animation/    # Clips on one clock: property clips, sequences and cues, tween, the clip-kind seam
-│   ├── flipbook/crates/
-│   │   └── flint-flipbook/     # Sprite-sheet clips (.sprite.toml) as a clip kind on animation's clock
-│   ├── rig/crates/
-│   │   └── flint-rig/          # Skeletons, node clips, blending, two-bone IK and bone probes as clip kinds; the model previewer
-│   ├── ai/crates/
-│   │   ├── flint-asset-gen/    # AI asset generation: providers, style guides, batch resolution
-│   │   ├── flint-procgen-ai/   # AI-assisted procgen: ProcGenAgent trait, spec creation/refinement
-│   │   └── flint-ai-core/      # What every paid AI call goes through: transport, retry, prices, ledger, cost meter
-│   ├── music/crates/
-│   │   └── flint-music/    # Music: suite manifests, manifest-named buses, tempo maps, conductor, offline render
-│   ├── procgen/crates/
-│   │   ├── flint-procgen/      # Procedural generation: Generator trait, registry, tree/texture/creature generators; the player's asset maker
-│   │   └── flint-procgen-cli/  # `flint gen` for a spec, the spec editors, check's spec passes, as points the kernel asks
-│   ├── rhythm/crates/
-│   │   ├── flint-rhythm/       # The rhythm layer over music: charts, judgment, coherence, ladder, seam, replay, haptics
-│   │   ├── flint-input-capture/# 1 kHz gamepad capture thread stamped against the audio clock
-│   │   └── flint-rhythm-game/  # The package's parts: the chart judge's subsystem, `flint music calibrate|chart`
-│   ├── living/crates/
-│   │   ├── flint-living/       # Living props at run time, and the package's player, F3 panel and CLI parts
-│   │   └── flint-wooze/        # The wooze field
-│   ├── debug-hud/crates/
-│   │   └── flint-debug-ui/     # The F3 panel roster (ocean, sky, ...) and the HUD the player asks
-│   ├── terrain/crates/
-│   │   └── flint-terrain/      # Heightmap ground: chunks, splat layers, grass, the scene binder, the terrain editor
-│   ├── vehicle/crates/
-│   │   └── flint-vehicle/      # Vehicles: Rapier's raycast wheels with arcade assists, driven each fixed step
-│   ├── first-person/crates/
-│   │   └── flint-first-person/ # The first-person walker on Rapier's character controller, and its eye in the player view
-│   ├── particles/crates/
-│   │   └── flint-particles/    # Particles: emitters and effects on a fixed seeded step, and the package's player, panel and editor parts
-│   └── engine/             # The kernel's manifest and schemas
+├── crates/                     # The kernel: 19 crates
+│   ├── flint-cli/              # The flint binary (clap). Entry point for every command
+│   ├── flint-player/           # The player: the frame loop, the stages, the HUD
+│   ├── flint-android/          # Android entry point (GameActivity, APK asset extraction)
+│   ├── flint-package/          # The Package API: the Subsystem trait, its contexts, the run's typed Resources
+│   ├── flint-viewer/           # The scene editor: egui inspector, gizmos, undo, hot reload
+│   ├── flint-widgets/          # The kernel's egui: widgets, a headless frame, F4's Rendering & Effects panel
+│   ├── flint-script/           # Rhai scripting: ScriptEngine, ScriptSync, hot reload
+│   ├── flint-render/           # The wgpu renderer: PBR, shadows, post-processing, the style frame
+│   ├── flint-runtime/          # GameClock, InputState, EventBus, GameStateMachine, saves, pads
+│   ├── flint-constraint/       # Constraint definitions and validation
+│   ├── flint-query/            # The query language (pest)
+│   ├── flint-scene/            # TOML scenes: load and save
+│   ├── flint-import/           # File importers (glTF/GLB with skins)
+│   ├── flint-asset/            # Content-addressed asset storage and catalog
+│   ├── flint-geometry/         # Ocean waves, splines, swept profiles, ray meshes
+│   ├── flint-pixels/           # Texel loops on load (RGBA widening, mip chains), optimized in debug builds
+│   ├── flint-ecs/              # The world: stable ids, names, hierarchy, the component index
+│   ├── flint-schema/           # Component, archetype and scene-table schemas
+│   └── flint-core/             # EntityId, Transform, Vec3, FlintError, the vfs
+├── packages/                   # One folder a package: package.toml, schemas/, crates/, docs/
+│   ├── engine/                 # The kernel's manifest and schemas (its crates are crates/ above)
+│   ├── physics/                # flint-physics: Rapier bodies, colliders, joints
+│   ├── first-person/           # flint-first-person: the walker and its eye
+│   ├── audio/                  # flint-audio: Kira sound; flint-audio-worklet: the browser's mixer
+│   ├── animation/              # flint-animation: clips on one clock, sequences, tweens
+│   ├── rig/                    # flint-rig: skeletons, node clips, blending, two-bone IK
+│   ├── flipbook/               # flint-flipbook: sprite-sheet clips
+│   ├── particles/              # flint-particles: emitters, effects, the effect editor
+│   ├── terrain/                # flint-terrain: heightmap ground, splat layers, the terrain editor
+│   ├── grass/                  # flint-grass: compute grass over a ground
+│   ├── ocean/                  # flint-ocean: the sea, lakes, rivers, contact foam
+│   ├── sprite/                 # flint-sprite: billboards, 2D quads, 2D text
+│   ├── panels/                 # flint-panels: comic panels
+│   ├── procgen/                # flint-procgen: generators and specs; flint-procgen-cli: `flint gen`, the spec editors
+│   ├── debug-hud/              # flint-debug-ui: the F3 panel roster and the HUD the player asks
+│   ├── ascii/                  # flint-ascii           ┐
+│   ├── pencil/                 # flint-pencil          │
+│   ├── watercolor/             # flint-watercolor      │
+│   ├── kuwahara/               # flint-kuwahara        │ the nine style families:
+│   ├── contour/                # flint-contour         │ each registers its styles and looks
+│   ├── reality/                # flint-reality         │ on the kernel's style frame
+│   ├── display-bloom/          # flint-display-bloom   │
+│   ├── palette-style/          # flint-palette-style   │
+│   ├── invert/                 # flint-invert          ┘
+│   ├── living/                 # flint-living: living props; flint-wooze: the wooze field
+│   ├── music/                  # flint-music: suites, buses, tempo maps, the conductor
+│   ├── rhythm/                 # flint-rhythm: charts and judging; flint-input-capture: 1 kHz pads; flint-rhythm-game: its parts
+│   ├── vehicle/                # flint-vehicle: raycast wheels, arcade assists, the chase camera
+│   ├── rig-2d/                 # flint-rig-2d: cutout clips, mesh-deformed sprites
+│   └── ai/                     # flint-asset-gen, flint-procgen-ai, flint-ai-core: AI assets and specs
+├── schemas/                    # The kernel's component, archetype and scene-table definitions
+├── scripts/                    # ci.sh, the docs and package checks, the claim tool
 ├── tools/
-│   ├── arch-analyzer/      # syn-based workspace analyzer that emits crate/dependency/metrics JSON
-│   └── arch-viewer/        # Static web page that renders that JSON as an interactive graph
-├── schemas/                # Default component, archetype, and constraint definitions
-├── tests/fixtures/         # Frozen scenes the goldens and CLI tests load
-└── docs/                   # This documentation (mdBook)
+│   ├── arch-analyzer/          # syn-based analyzer: writes the crate table and the graph's JSON
+│   └── arch-viewer/            # A static page that draws that JSON as an interactive graph
+├── tests/fixtures/             # Frozen scenes the goldens and CLI tests load
+├── showcase_game/              # The Overgrown Ruins, a game kept in the checkout
+└── docs/                       # ADRs, design notes, and this book's clone at docs/book
 ```
+
+The book you are reading is its own repository, [chrischaps/flint-book](https://github.com/chrischaps/flint-book), cloned at `docs/book`. A package's pages live with the package, in `packages/<name>/docs/`. [Contributing](../contributing.md) has the map of both.
 
 ## Design Decisions
 
@@ -92,7 +282,11 @@ The TOML file on disk is canonical. In-memory state is derived from it. The `fli
 
 ### Fixed-Timestep Physics
 
-The game loop uses a fixed-timestep accumulator pattern (1/60s default). Physics simulation steps at a constant rate regardless of frame rate, ensuring deterministic behavior. Rendering interpolates between physics states for smooth visuals.
+The game loop uses a fixed-timestep accumulator (1/60 s by default). Physics steps at a constant rate whatever the frame rate, so a run is repeatable. Scripts, animation and particles run once a frame. [A Frame, Start to Finish](frame.md) shows where each sits.
+
+### Packages Through One API
+
+No kernel crate names a package, and a script in CI fails a pull request that makes one do so. A package joins the frame, the renderer, the script API and the command line by registering on `flint-package`. That is what lets a game leave any of them out, and what lets a game write a package of its own in its repository ([ADR 0136](https://github.com/chrischaps/Flint/blob/main/docs/adr/0136-the-package-model.md), [ADR 0137](https://github.com/chrischaps/Flint/blob/main/docs/adr/0137-the-public-package-api.md)).
 
 ### Error Handling
 
@@ -121,42 +315,9 @@ All crates use `thiserror` for error types. Each crate defines its own error enu
 | CLI framework | clap (derive) | Ergonomic, well-documented |
 | Error handling | thiserror + anyhow | Typed errors in libraries, flexible in binary |
 
-## Data Flow
-
-Flint has two entry points: the CLI for scene authoring and validation, and the player for interactive gameplay. Both flow through the same crate hierarchy:
-
-```
-User / AI Agent
-      │
-      ├──────────────────────────────────┐
-      ▼                                  ▼
-  flint-cli                        flint-player
-  (scene authoring, rhythm tools)  (interactive gameplay)
-      │                                  │
-      ├──► flint-viewer    (GUI)         ├──► flint-runtime   (game loop, input)
-      ├──► flint-query     (queries)     ├──► flint-physics   (Rapier 3D)
-      ├──► flint-scene     (load/save)   ├──► flint-audio     (Kira spatial audio)
-      ├──► flint-render    (renderer)    ├──► flint-rhythm-game (rhythm sessions: flint-rhythm,
-      ├──► flint-constraint(validation)  │      flint-input-capture's 1 kHz pad, over flint-music)
-      ├──► flint-asset     (catalog)     ├──► flint-animation (clips, tweens; flint-rig: skeletal)
-      ├──► flint-asset-gen (AI gen)      ├──► flint-particles (GPU particles)
-      ├──► flint-procgen   (proc gen)    ├──► flint-script    (Rhai scripting)
-      ├──► flint-rhythm-game (chart tools) ├──► flint-terrain (heightmap terrain)
-      │                                  ├──► flint-debug-ui  (F3/F4 panels, optional)
-      ├──► flint-player    (play)        └──► flint-render    (PBR + skinned mesh)
-      └──► flint-import    (glTF import)         │
-              │                                  ▼
-              ▼                              flint-import  (glTF meshes + skins)
-          flint-ecs                              │
-          flint-schema                           ▼
-          flint-core                         flint-ecs
-                                             flint-schema
-                                             flint-core
-```
-
-`flint-cli` depends on `flint-player` directly: `flint play` is the player embedded in the CLI, and the music and rhythm packages' commands (`flint music render`, `chart play`, `chart replay`, ...) are their crates' own (`flint-music`, `flint-rhythm-game`), listed from the package manifests, and run without a scene at all. `flint-procgen-ai` is tool-time only: `flint-cli` links it, the player does not. Every crate but `flint-android` is a default workspace member, so plain `cargo test` runs all their tests.
-
 ## Crate Details
+
+One section a crate, the kernel's first in the order they stack, then each package's. Each says what the crate holds and what it depends on. For how they run together, see [A Frame, Start to Finish](frame.md).
 
 ### flint-core
 
@@ -251,12 +412,12 @@ The kernel's egui (#1583), drawn by the CLI's windows, the scene viewer and the 
 ### flint-debug-ui
 
 The `debug-hud` package's crate (`packages/debug-hud/crates/flint-debug-ui`, #1559): the player's summonable debug overlay:
-- The `DebugPanel` trait (`name`, `ui`, `sync(&mut PanelCtx)`, `weight`, `is_open`, `toggle`, `layout`, `outlives_scene`, dirty tracking), `PanelLayout::{SideRight, Bottom}`, `DebugPanels` and `ScenePanels`, re-exported from `flint_package::panels`: the vocabulary is the kernel's, so a package (the living package's Living Props panel, #1558) or the player adds a panel without naming this crate
+- The `DebugPanel` trait (`name`, `ui`, `sync(&mut PanelCtx)`, `world_lines(&WorldView, ..)`, `weight`, `is_open`, `toggle`, `layout`, `outlives_scene`, dirty tracking), `PanelLayout::{SideRight, Bottom}`, `DebugPanels`, and `ScenePanels`, whose makers are lent a `PanelScene` (the world and the scene's path, #1837), re-exported from `flint_package::panels`: the vocabulary is the kernel's, so a package (the living package's Living Props panel, #1558) or the player adds a panel without naming this crate, and draws the panel's own world lines
 - `assign_columns()` balances open panels across three side columns by each panel's `weight()`
-- Panel roster: Rendering & Effects (`RENDER_DEBUG_PANEL`, F4, `flint-widgets`' own), Ocean, Camera, Grass, Styles, and `ComponentPanel`, drawn from any component schema whose fields say `panel = ...` (#744)
+- Panel roster: Rendering & Effects (`RENDER_DEBUG_PANEL`, F4, `flint-widgets`' own), Camera, Styles, and `ComponentPanel`, drawn from any component schema whose fields say `panel = ...` (#744)
 - `widgets`: `flint-widgets` re-exported, so a package's panel names either
 - `player` feature: `player::PACKAGE`, a `flint_package::Package` that registers the run's `DebugHud` (`flint_package::hud`): it makes the engine's panels at each scene, syncs them each frame, lays them out over the game, drives F3 and F4, paints the corner cards (scripts and styles that fail) and draws F2's graph from the frames the player hands it. flint-player's `debug-hud` feature turns it on and its build script lists it from the manifest's `[rust]`
-- Depends on `flint-package`, `flint-widgets`, `flint-render` (it mirrors and writes through to renderer state), `flint-ecs`, `flint-schema`, `flint-scene` and, with `player`, `flint-script`. The Particles panel is the particles package's since #1622, at the kernel's `ScenePanels` point
+- Depends on `flint-package`, `flint-widgets`, `flint-render` (it mirrors and writes through to renderer state), `flint-ecs`, `flint-schema`, `flint-scene` and, with `player`, `flint-script`. The Particles panel is the particles package's since #1622, the Grass panel the grass package's since #1742 and the Ocean Debug panel, with its parity probe, the ocean package's since #1837, each at the kernel's `ScenePanels` point
 - A game drops it with `debug-hud = false`: the run has no panels, and F3, F4 and the graph are not offered. The game's `flint` leaves it out too (flint-cli's `debug-hud` feature, #1583), and its editors are the same without it
 
 ### flint-first-person
@@ -265,6 +426,78 @@ The `first-person` package's crate (`packages/first-person/crates/flint-first-pe
 - `CharacterController` --- kinematic first-person movement with gravity, jumping, sprint, stepping and ground snap, swept through physics' world; `ACTIONS`, the six action names it reads, and `find_player`, the first `character_controller` by name
 - `player` feature: `player::PACKAGE`, whose subsystem (built for a scene with a player, after physics' builder) writes the kernel's `PlayerView` at the entry, takes the look and the jump press at `Stage::Scripts`, walks at the step's `Control` stage and places the eye at `Stage::View`
 - Depends on `flint-core`, `flint-ecs`, `flint-runtime`, `flint-physics` and, with `player`, `flint-package`: the kernel and the package it requires
+
+### flint-invert
+
+The `invert` package's crate (`packages/invert/crates/flint-invert`, [ADR 0143](https://github.com/chrischaps/Flint/blob/main/docs/adr/0143-the-style-frame-stays-the-kernels-and-the-styles-leave.md), #1915): the first style family to leave the renderer, and the shape the others follow. Book: [Invert](../concepts/invert.md).
+- `STYLE` --- the invert style's descriptor, its pass, and its shader composed from the frame's public prelude and its own `invert.wgsl` (`stylize::kit::Wgsl::compose`), with the chain place it had as a built-in
+- `player` feature: `player::PACKAGE`, which registers the style on the Package API (`Registry::style`) and says what a scene loses when `[packages]` leaves it out
+- Depends on `flint-render` and, with `player`, `flint-package`: the kernel only
+
+### flint-palette-style
+
+The `palette-style` package's crate (`packages/palette-style/crates/flint-palette-style`, [ADR 0143](https://github.com/chrischaps/Flint/blob/main/docs/adr/0143-the-style-frame-stays-the-kernels-and-the-styles-leave.md), #1916): the second style family out of the renderer, and the first that reads the kernel's palettes. The package is `palette-style` because the kernel keeps palettes; the style is still `palette`. Book: [Stylize Passes, Palette](../concepts/stylize-passes.md#palette).
+- `STYLE` --- the palette style's descriptor and pass, its shader composed from the frame's public prelude, its own `quantize.wgsl` and the frame's matcher (`stylize::prelude::PALETTE`), with the chain place it had as a built-in
+- `player` feature: `player::PACKAGE`, which registers the style on the Package API (`Registry::style`) and says what a scene loses when `[packages]` leaves it out
+- Depends on `flint-render` and, with `player`, `flint-package`: the kernel only
+
+### The other style families
+
+Seven more crates follow the shape `flint-invert` and `flint-palette-style` set ([ADR 0143](https://github.com/chrischaps/Flint/blob/main/docs/adr/0143-the-style-frame-stays-the-kernels-and-the-styles-leave.md)): each is one standard package's crate, holds its styles' descriptors, passes and WGSL composed from the style frame's public prelude, registers them with `Registry::style` (and its looks with `Registry::look`) behind a `player` feature, and depends on `flint-render` and, with `player`, `flint-package`. None has a render feature or a subsystem. A game drops one with `<package> = false`, and a scene that names its style then draws as the plain scene and says so once. Book: [Stylize Passes](../concepts/stylize-passes.md).
+
+### flint-ascii
+
+The `ascii` package's crate (`packages/ascii/crates/flint-ascii`): the ASCII style, the frame in glyphs from the kernel's glyph atlas, per entity with the `ascii_style` component, with its `edges` debug view and two looks.
+
+### flint-pencil
+
+The `pencil` package's crate (`packages/pencil/crates/flint-pencil`): the pencil style, hatching and contours on paper, per entity with `pencil_style`, and five looks.
+
+### flint-watercolor
+
+The `watercolor` package's crate (`packages/watercolor/crates/flint-watercolor`): the watercolor style, washes on paper, per entity with `watercolor_style`, and its look.
+
+### flint-kuwahara
+
+The `kuwahara` package's crate (`packages/kuwahara/crates/flint-kuwahara`): the Kuwahara style, the frame painted in brush pools, the `[post_process]` `kuwahara_*` keys, and the `ink_wash` look.
+
+### flint-contour
+
+The `contour` package's crate (`packages/contour/crates/flint-contour`): the contour style, ink lines from depth and luminance edges that can boil, and the `[post_process]` `contour_*` keys.
+
+### flint-reality
+
+The `reality` package's crate (`packages/reality/crates/flint-reality`): the reality styles (`matrix`, `blood`, `drunk`, `tron`, `underwater`), and the styles behind the deprecated render modes, whose `--render-mode` flags are this package's too.
+
+### flint-display-bloom
+
+The `display-bloom` package's crate (`packages/display-bloom/crates/flint-display-bloom`): the display bloom style, a glow over the displayed picture that crosses glyph cells.
+
+### flint-grass
+
+The `grass` package's crate (`packages/grass/crates/flint-grass`): compute grass, tufts scattered for each camera over a ground, drawn indirect, bent and swaying. Book: [Grass on Any Ground](../concepts/grass-ground.md).
+- `render` feature: `GrassFeature`, a render feature on the renderer's seam ([ADR 0141](https://github.com/chrischaps/Flint/blob/main/docs/adr/0141-the-render-feature-seam.md)). Its compute pass runs before the shadows, and its blades cast into them
+- The `grass_ground` component, and the terrain's `grass.*` keys (the manifest's `[provides] fields`). A terrain's grass is its `[with.terrain]` part and woozy grass its `[with.living]` part
+- A game drops it with `grass = false`: neither launcher links it, no grass pipeline is built, and a scene's `grass_ground` is `unlisted-package`
+
+### flint-ocean
+
+The `ocean` package's crate (`packages/ocean/crates/flint-ocean`): the sea, lakes and rivers, and the foam round what floats. Book: [Ocean](../concepts/ocean.md).
+- `render` feature: `OceanFeature`, the render feature that draws the `ocean` and each `water_body`, and the contact foam of `ocean_contact`
+- The wave spectrum itself is the kernel's (`flint-geometry`), so the renderer and a script's buoyancy read one surface
+- The `ocean` script module (`ocean_height` among it), and the Ocean Debug panel at the kernel's `ScenePanels` point
+- A game drops it with `ocean = false`: it links none of it, and a scene with water says it draws no water
+
+### flint-sprite
+
+The `sprite` package's crate (`packages/sprite/crates/flint-sprite`): sprites as billboards and as 2D quads, with their 2D text, anchors, fills and parallax. Book: [2D Sprites](../concepts/sprites-2d.md).
+- `SpriteFeature`, the render feature that draws at the scene pass's sprite band, after the billboards and before the blended meshes, with a 2D-draw point other packages join (`flint-rig-2d`'s deformed sprites)
+- The `sprite`, `ui_text`, `screen_anchor`, `ui_fill` and `parallax` components, the `sprite` archetype, and the `sprite` and `screen_ui` script modules
+- A game drops it with `sprite = false`, and `flipbook` and `rig-2d`, which require it, go too
+
+### flint-panels
+
+The `panels` package's crate (`packages/panels/crates/flint-panels`): comic panels. A scene's `[panels]` table lays the frame out as a page of views, each with its own camera and look; the renderer encodes the whole frame once a view and the package composes the page. The `panels` script module moves and restyles them. Book: [Comic Panels](../concepts/comic-panels.md).
 
 ### flint-vehicle
 
@@ -364,6 +597,14 @@ The `rig` package's crate (`packages/rig/crates/flint-rig`, ADR 0139, #1621): wh
 - **Two-bone IK and bone probes** --- `IkPass` (ADR 0070) and `publish_bone_probes`, the skeletal kind's pose
 - `SkeletalKind`, `NodeKind` and `Rig`, the rig's calls on an `AnimationSystem`
 - `player` feature: both kinds on animation's `ClipKinds` point, a spawned model's skeleton, the still's IK (`StillPose`); `cli` feature: the model previewer, `flint edit <model>.glb`, through the viewer's `ModelEditors` point
+
+### flint-rig-2d
+
+The `rig-2d` package's crate (`packages/rig-2d/crates/flint-rig-2d`, ADR 0139 section 13, #1625): 2D skeletal animation on the rig package's skeleton of `bone` entities.
+- **Cutout clips** --- `.cutout.toml` bone tracks (rotate in degrees about Z, translate, scale, all from the setup pose) and events, folded into the rig's `SkeletalClip`s, so crossfades and layers blend a cutout joint by joint
+- `CutoutKind` --- a clip kind at slot 15 on animation's clock: one skeleton a `cutout` root, its composed pose written onto the bones, its base clip's passed events to `on_animation_event`
+- **Mesh deform** --- `sprite_mesh`: a sprite on a grid, each vertex weighted to two bones at most with a smoothstep across each joint, skinned on the GPU with the core's `skin_transform`
+- `player` feature: the kind on animation's `ClipKinds` point, and the deform draw (`DeformDraw`) on the sprite package's 2D-draw point, sorted among the sprites by `layer`
 
 ### flint-flipbook
 
@@ -473,7 +714,7 @@ The `terrain` package's crate (`packages/terrain/crates/flint-terrain`, #1623): 
 ### flint-android
 
 Android entry point (excluded from default workspace members):
-- `NativeActivity` integration
+- `GameActivity` integration (`FlintActivity`)
 - APK asset extraction
 - Build via `cargo ndk -p flint-android`; min API 26
 
@@ -515,5 +756,8 @@ A workspace member outside `crates/`: a `syn`-based static analyzer (`flint-arch
 
 ## Further Reading
 
-- [Crate Dependency Graph](crate-graph.md) --- visual dependency diagram
-- [Design Principles](../philosophy/design-principles.md) --- the principles behind these decisions
+- [A Frame, Start to Finish](frame.md): what runs in a frame, and in what order
+- [From Files to a Frame](files-to-frame.md): how a scene loads, and how a script's call becomes an effect
+- [Crate Dependency Graph](crate-graph.md): every crate and what it depends on
+- [Packages](../concepts/packages.md): the package model in full
+- [Design Principles](../philosophy/design-principles.md): the principles behind these decisions

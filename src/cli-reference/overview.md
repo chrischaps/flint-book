@@ -2,6 +2,36 @@
 
 Flint's CLI is the primary interface for all engine operations. Below is a reference of available commands.
 
+## The commands by what they are for
+
+The commands fall into groups that follow a project's life. One command starts a project. A handful author its files. Three check them without drawing anything. Four show a frame, or measure one. Three play the game, with or without a window. Three build it and pack it to ship. The inspecting commands answer questions at any step, and a few tools stand apart.
+
+```mermaid
+flowchart TB
+    start["start a project<br/>init"] --> author["author<br/>entity, scene, prefab, gen,<br/>asset, style, edit"]
+    author --> check["check<br/>check, validate, script check"]
+    check --> see["see and measure<br/>render, goldens, frame, profile"]
+    see --> play["play and test<br/>play, playtest, capture"]
+    play --> ship["build and ship<br/>build, bundle, export web"]
+    play -. "fix, and go round again" .-> author
+    inspect["inspect, at any step<br/>query, schema, script api,<br/>package, examples, asset where"]
+    tools["tools<br/>env, dxc, music"]
+    class start,author,check,see,play,ship,inspect,tools kernel
+```
+
+| For | Commands |
+|---|---|
+| Starting a project | [`init`](#the-init-command) |
+| Authoring | `entity` and `scene` ([Scenes](../concepts/scenes.md)), [`prefab view`](#the-prefab-view-command), [`gen`](#the-gen-command), `asset` ([`asset generate`](#the-asset-generate-command)), `style` ([User-authored styles](../concepts/stylize-passes.md#user-authored-styles)), [`edit`](#the-edit-command) |
+| Checking | [`check`](#the-check-command), `validate` ([Scene Diagnostics](../concepts/schemas.md#scene-diagnostics)), `script check` ([Checking your scripts](../concepts/scripting.md#checking-your-scripts)) |
+| Seeing and measuring | [`render`](#the-render-command), `goldens` ([Golden Suites](../guides/headless-rendering.md#golden-suites)), [`frame`](#the-frame-command), [`profile`](#the-profile-command) |
+| Playing and testing | [`play`](#the-play-command), [`playtest`](#the-playtest-command), [`capture`](#the-capture-command) |
+| Building and shipping | [`build`](#the-build-command), `bundle` and `export web` ([Publishing to the Web](../guides/publishing-to-the-web.md)) |
+| Inspecting | `query` ([Queries](../concepts/queries.md)), `schema` ([Introspecting Schemas](../concepts/schemas.md#introspecting-schemas)), `script api`, [`package`](#the-package-command), `examples`, `asset where` ([Assets](../concepts/assets.md#where-the-engine-looks-for-a-file)) |
+| Tools | `env` ([Environment Switches](environment.md)), `dxc` ([DX12's shader compiler](#dx12s-shader-compiler)), `music` ([Music Commands](music.md)) |
+
+Every command that opens no window takes `--json` ([Machine-readable output](#machine-readable-output)), and the flags most commands share are under [Common Flags](#common-flags).
+
 ## Commands
 
 | Command | Description |
@@ -13,8 +43,8 @@ Flint's CLI is the primary interface for all engine operations. Below is a refer
 | `flint scene list` | List scene files |
 | `flint scene info` | Show scene metadata and entity count |
 | `flint query "<query>"` | Query entities with the Flint query language |
-| `flint package list [--json]` | The engine's packages, from their manifests (`packages/<name>/package.toml`): each one's tier, version, requirements, build features, and the crates, components, archetypes, scene tables, script modules and commands it owns; `--built` lists only those this `flint` was compiled with ([The `package` Command](#the-package-command)) |
-| `flint build [--release] [--dry-run]` | Build the project's `flint-player` and `flint` with the packages its `flint.toml` lists: the cargo command it runs and where the binaries land; `--dry-run` builds nothing ([The `build` Command](#the-build-command)) |
+| `flint package list [--json]` | The engine's packages, then the game's own (`packages/` at its root, tier `game`), from their manifests (`packages/<name>/package.toml`): each one's tier, version, requirements, build features, and the crates, components, archetypes, scene tables, script modules and commands it owns; `--built` lists only those this `flint` was compiled with ([The `package` Command](#the-package-command)) |
+| `flint build [--release] [--dry-run] [--web]` | Build the project's `flint-player` and `flint` with the packages its `flint.toml` lists: the cargo command it runs and where the binaries land; `--web` builds the web player instead; `--dry-run` builds nothing ([The `build` Command](#the-build-command)) |
 | `flint env [--json]` | Every `FLINT_*` environment switch, what it accepts and its value now; exit 1 on a value it can't take ([Environment Switches](environment.md)) |
 | `flint schema <name>` | Inspect a component or archetype schema; an unknown name exits 1. `--list` names every one loaded (`--json`); `--format json` is the schemas as data; `--format json-schema [--output file]` is a JSON Schema for a `.scene.toml`, for editor completion ([Introspecting Schemas](../concepts/schemas.md#introspecting-schemas)) |
 | `flint script api` | Every function a script can call, with its parameters and a one-line doc, and the callbacks; `--json` for the same as data, `--filter <text>` for names or modules containing it. A function a game's extension registers on the Rhai engine directly is listed with its parameter types only. `--book` writes the book's [Script API Reference](../reference/script-api.md) and the generated tables in its chapters; `--check-book` fails when they are stale or a chapter calls a function that doesn't exist (CI runs it) ([Scripting](../concepts/scripting.md#api-reference)) |
@@ -126,7 +156,7 @@ living     feature   0.1.0  Props that hold and glide, and the wooze field
 
 `engine` is the engine API range a package builds against, `requires` the packages that come with it, and `features` the Cargo features of `flint-player` and `flint-cli` that build it. The folder read is the project's engine: `engine/packages` in a game that carries the engine as a subtree, `packages/` in an engine checkout, else the tree this `flint` was built from.
 
-Under `--json` it is one document: `dir`, `valid`, `packages` (each with `name`, `tier`, `version`, `summary`, `engine`, `api`, `requires`, `features`, `file`, and the lists `crates`, `components`, `archetypes`, `scene_tables`, `script_modules`, `commands`, `flags`, `specs` under the manifest's own keys) and `problems`. A manifest with a mistake is left out of the list and named among the problems as a `bad-package` diagnostic with its file and key, and the command exits 1:
+Under `--json` it is one document: `dir`, `valid`, `packages` (each with `name`, `tier`, `version`, `summary`, `engine`, `api`, `requires`, `features`, `file`, and the lists `crates`, `components`, `archetypes`, `scene_tables`, `script_modules`, `commands`, `flags`, `specs`, `fields`, `model_parts`, `script_functions` under the manifest's own keys) and `problems`. A manifest with a mistake is left out of the list and named among the problems as a `bad-package` diagnostic with its file and key, and the command exits 1:
 
 ```text
 living/package.toml: error[bad-package] field 'package.tier': `feture` is no tier (the tiers are kernel, standard, feature, game) (did you mean `feature`?)
@@ -155,6 +185,13 @@ crates = ["flint-living", "flint-wooze"]
 components = ["living_prop", "shallow_wooze"]
 scene_tables = ["living", "wooze"]
 script_modules = ["living", "wooze", "debug"]
+# Every function those modules declare: a flint built without the package
+# names a script's call of one as the package's, with `flint build` as the fix
+script_functions = [
+    "clear_living", "commit_living", "compare_living", "flip_living", "freeze_living",
+    "load_living_preset", "remove_wooze_zone", "save_living_preset", "set_wooze", "set_wooze_zone",
+    "split_living", "step_living", "stop_comparing_living", "tune_living", "wooze_at", "wooze_beat"
+]
 commands = []              # paths below `flint`: "music chart", "asset generate"
 flags = ["render --sweep wooze.*", "render --sweep living.*"]
                            # its flags on a command it doesn't own: "render --ai-refine",
@@ -200,9 +237,16 @@ flint build                        # a debug flint-player and flint with the pro
 flint build --release              # optimized
 flint build --dry-run              # the plan, the cargo command and where the binaries would land
 flint build --engine-path ../Flint # another engine workspace
+flint build --dry-run --without sound,gamepad,dialogs  # a headless build of the tools
+flint build --web                  # the web player, with the same packages
+flint build --web --dry-run        # its trunk command and the folder it lands in
 ```
 
-It reads `[packages]` against the engine's manifests and runs `cargo build --no-default-features --features ...` in the engine workspace (`--engine-path`, else the project's `engine/`, else the engine its schemas name, else the tree this `flint` was built from), keeping each crate's build options (`audio`, `gamepad`, `frame-history`, `dialogs`). `--target <triple>` builds for another platform. A project that drops `debug-hud` builds in two cargo runs, since `flint-cli` turns that feature on in the player. On Windows each output binary that exists is renamed to `<name>.old.exe` first, so a running `flint.exe` or `flint-player.exe` doesn't stop the build. The first build of a game is `cargo run -p flint-cli -- build` from its `engine/` folder. The guide's [Building the game](../guides/building-a-game-project.md#building-the-game-flint-build) has the output, the JSON and what `flint play`, `flint render` and `flint check` say when a binary lacks a listed package.
+It reads `[packages]` against the engine's manifests and runs `cargo build --no-default-features --features ...` in the engine workspace (`--engine-path`, else the project's `engine/`, else the engine its schemas name, else the tree this `flint` was built from), keeping each crate's build options (`sound`, `gamepad`, `frame-history`, `dialogs`) but those `--without` or `flint.toml`'s `[build] without` leave out; a name that is no option is refused naming the options ([Leaving out build options](../guides/building-a-game-project.md#leaving-out-build-options)). `--target <triple>` builds for another platform. A project that drops `debug-hud` builds in two cargo runs, since `flint-cli` turns that feature on in the player. On Windows each output binary that exists is renamed to `<name>.old.exe` first, so a running `flint.exe` or `flint-player.exe` doesn't stop the build. The first build of a game is `cargo run -p flint-cli -- build` from its `engine/` folder. `--target wasm32-unknown-unknown` is refused: that would build the desktop binaries for the browser, not the web player.
+
+**`--web`** builds the web player from the same list: trunk's build of `flint-player`'s page, `trunk build --release --cargo-profile web-release --no-default-features --features ... --public-url ./` in `crates/flint-player`, with each listed package's player features and the build options. There is no debug web player, so `--release` changes nothing. A player with every package lands in `target/web-player/`, any other in `target/web-player-<key>/`, named for its features, so each list's player rebuilds only when its features change. Beside its `index.html` it writes `player.json`: the packages it holds and `lacks`, the packages with a part in the player that it leaves out. [`flint export web`](../guides/publishing-to-the-web.md) builds with the same plan. A game's own package with Rust for the player can't reach the web player yet, and `--web` refuses it, naming the package. Under `--json` the document has `flint build`'s keys (`dry_run`, `built`, `commands`) with `web: true`, `lacks` and `dist`.
+
+The guide's [Building the game](../guides/building-a-game-project.md#building-the-game-flint-build) has the output, the JSON and what `flint play`, `flint render` and `flint check` say when a binary lacks a listed package.
 
 ## The `check` Command
 
@@ -279,8 +323,42 @@ For a folder, every `*.scene.toml` under it is checked, and every prefab, partic
 | `--schemas <dir>` | Schema directories, repeatable; without it the project's `flint.toml` names them |
 | `--allow <name>` | A script function the game's binary registers (an extension's): calls of it pass the script check. Repeatable. `flint validate` takes it too |
 | `--api <file>` | The game binary's own script API listing, in `flint script api --json`'s shape: its functions pass at their argument counts. Repeatable. `flint validate` takes it too |
+| `--load-report` | After the report, a table of where the check's own time went, pass by pass, and the five slowest scenes and scripts (#1402); `--json` carries it as `load` ([Where a check's time goes](#where-a-checks-time-goes)) |
 
 The exit code is 1 when there is an error and 0 otherwise. A warning does not fail it.
+
+### Where a check's time goes
+
+`--load-report` answers "why is my pre-flight slow". A check loads no models, textures or pipelines and starts no scripts, so the player's [load report](../guides/profiling.md#load-time) would read empty here. This table names the check's own passes instead:
+
+```
+$ flint check tests/fixtures/scenes/woozy_grove --load-report
+checked 1 scene and 1 file: no problems
+
+check tests/fixtures/scenes/woozy_grove: 1266.8 ms
+  pass                    ms   share  count
+  project              197.5   15.6%      2
+  schemas               65.5    5.2%      1
+  parse + diagnose     134.6   10.6%      1
+  scene build          111.7    8.8%      1
+  effects               31.8    2.5%      2
+  procgen specs         34.3    2.7%      1
+  package checks         0.2    0.0%      1
+  assets                40.5    3.2%      1
+  styles + looks       299.0   23.6%      3
+  tables                 4.3    0.3%      2
+  constraints            0.4    0.0%      1
+  references            10.5    0.8%      1
+  script search        308.1   24.3%      1
+  scripts               21.0    1.7%      2
+  not named              7.4    0.6%
+  slowest scenes:    1032.7 ms  tests/fixtures/scenes/woozy_grove/woozy_grove.scene.toml
+  slowest scripts: none
+```
+
+A row is a pass's own time: a folder's user styles compile inside the first scene's parse, and they count once, as `styles + looks`. So the rows and `not named` add up to the total. `count` is how many times the pass ran. `project` is the manifest, the walk over the project's files and its Cargo files. `script search` finds each scene's scripts, which loads the scene's world to see a prefab's. `scripts` builds the script API and compiles and checks every script. The slowest scenes are each scene's whole time, its folder's schemas included the first time the folder is seen. The slowest scripts are each file's read, compile and check. These timings are from a debug build.
+
+Under `--json` the document gains `load`: `kind` (`"check"`), `name`, `total_ms`, `passes` of `pass`/`ms`/`count`, `unnamed_ms`, `slowest_scenes` and `slowest_scripts` of `name`/`ms`. To time a scene's own load with no window, use `flint render --load-report`.
 
 `flint bundle` runs the same code over the files it is about to pack, and `flint validate` over one scene, so the three never disagree about what a problem is. They differ in what they ask: `flint bundle` asks whether the bundle is whole (every scene loads, every file named is packed, styles and looks load), `flint validate` asks about one scene's schemas and constraints and can `--fix`, and `flint check` asks everything. `flint bundle` leaves the scripts' calls alone; `flint validate` checks the scene's scripts.
 
@@ -632,14 +710,16 @@ adapter, no window) also exits 1 now, from `flint play` too.
 | `--screenshot-every <secs>` | Keep capturing every N seconds after `--screenshot-at` until exit; files are numbered `hud_0001.png`, `hud_0002.png`, ... next to `--screenshot` |
 | `--exit-after <secs>` | Exit once game time reaches this value, printing the average frame time and the average draw calls, entity draws, culled draws and triangles per frame (both skip the first 2 s) |
 | `--frame-step <secs>` | Advance the clock exactly this much per frame, whatever the wall time. With `--screenshot-every` the same build on the same machine writes byte-identical frames run after run (grass included since #341). egui's clock steps with it, so a menu opening animates the same on every run. It seeds scripts' `random()` too (below) |
+| `--prewarm <secs>` | Open the first scene already this many game seconds in, over its `[scene] prewarm` (`0` turns that off; at most 120): scripts, physics and particles run them, silently, before the first frame, at `--frame-step`'s step (else 1/60 s), so a stepped take that prewarms N s draws, frame for frame, what the same take draws N s in. `--exit-after`, `--screenshot-at`, `--screenshot-every`, `--capture-frame-at` and an input script count from the first frame. The web page takes `?prewarm=` ([Warming a moving emitter](../concepts/particles.md#warming-a-moving-emitter)) |
 | `--seed <n>` | Seed scripts' `random()` and `random_range()`: one sequence, shared by every script in the order they run, the same every run. `--frame-step` seeds it on its own with the seed `flint render --scripts` uses, so a stepped player run and a scripted render draw the same numbers; `--seed` names another. Without either the sequence starts from the clock, once, so runs differ but no two draws repeat (#580). A script can reseed it itself with `seed_random(n)`. The web page takes `?seed=` |
 | `--pixels-per-point <f32>` | Draw point-sized things (ASCII cells, egui panels, the HUD) at this scale instead of the window's, so a capture is the same on any display. `2` at 3840x2160 lays the frame out as 1920x1080 points |
 | `--look <name\|path>` | Play every scene under a look, merged over its `[post_process]` (and over the look the scene names) as `flint render --look` merges it: a built-in (`flint render --look help` lists them) or a `styles/<name>.look.toml` |
+| `--debug-mode <name>` | A debug view from the first frame, as `flint render --debug-mode` takes it: a shading mode (`wireframe`, `normals`, `depth`, ...) or a package's view, `physics` drawing [every collider, joint and contact](../concepts/physics-and-runtime.md#seeing-the-colliders), which the F3 Physics panel turns off and on. The web page takes `?debug_mode=` |
 | `--input-script <file>` | Play timed keys, typed text, axes, gamepad buttons, the wheel and the mouse, one event per line (below). Scripted keys reach egui and the debug keys too, so `2.0 tap F2` opens the stats overlay |
 | `--stats` | Open the F2 rendering stats overlay from the first frame. F2 still closes it |
 | `--perf` | Print a perf line every 10 s: frame p50/p99/max, each phase's CPU time (mean/max), each pass's GPU time where the adapter can time, draws and triangles. The same line the web page's `?perf=1` copies, so a desktop and a browser can be set side by side |
 | `--load-report` | Print a table for each load, the start-up, every scene transition and every chunk (#1092): each stage's ms, share of the load and count (scene read, window, GPU device, audio device, renderer, procgen, models, textures, pipelines, scripts, `on_init`, physics, audio, the first frame...), what no stage named, and the five slowest assets by name. `--perf` prints it too ([Load time](../guides/profiling.md#load-time)) |
-| `--perf-report <file>` | With `--exit-after`: write what the `[perf]` lines print as JSON when the run ends (#1093), plus each phase's and script's mean and max over the run, the GPU's passes as spreads, the hitch counts and the machine (adapter, backend, present mode, size, build profile, engine commit). Records every frame, times scripts and turns GPU timing on. `scripts/perf-compare.py` compares two ([Comparing two runs](../guides/profiling.md#comparing-two-runs)) |
+| `--perf-report <file>` | With `--exit-after`: write what the `[perf]` lines print as JSON when the run ends (#1093), plus each phase's and script's mean and max over the run, the GPU's passes as spreads, the run's mean frame with and without its hitch frames and whether it read GPU-bound (`throughput`, #1414), the hitch counts and the machine (adapter, backend, present mode, size, build profile, engine commit). Records every frame, times scripts and turns GPU timing on. `scripts/perf-compare.py` compares two ([Comparing two runs](../guides/profiling.md#comparing-two-runs)) |
 | `--no-hot-reload` | Don't watch the game's files: scripts, UI documents, user styles, glyph sets and palettes load once and never reload, and nothing polls the disk (#633) |
 | `--capture-frame-at <secs>` | Capture the frame at this game time for the frame debugger (#1086): a `<scene>-t<secs>.flintframe/` folder under `--capture-dir` with every pass's image, the frame's passes, draws and GPU times, the frame history around it and what a replay needs. Repeatable. With `--frame-step` two runs write the same folder apart from its timings. The run exits 1 when a time is never reached or a capture can't be written ([Capturing from the running player](../guides/profiling.md#capturing-from-the-running-player)) |
 | `--capture-on-hitch[=N]` | Capture the frame after each of the run's first N hitches past the start (default 1). Hitches in the first 2 s of game time are passed over, as the exit report and `--max-hitches` set them apart (#1207); the first one passed over is said on the console. A hitch is over by the time it is found, so the capture is the next frame, and the manifest's `cpu` holds the hitch, its cause and the frame history around it. Turns the frame history and script timing on, as `--hitch-log` does |
@@ -668,6 +748,8 @@ An input script plays its events at set game times. `#` starts a comment:
 2.5   up      KeyW
 3.0   tap     KeyF 0.4           # down now, up 0.4 s later (default 0.06)
 3.0   axis    LeftStickX -0.35   # stick value on the script pad
+3.2   stick   LeftStick 0.4 0.7  # both of a stick's axes at once (#1820)
+3.5   stick   LeftStick -0.7 0 2 # gliding there over 2 s: a sweep
 4.0   press   South              # gamepad button down
 4.2   release South
 4.5   pull    RightTrigger2 0.6  # a trigger pulled part-way (0 lets go)
@@ -884,6 +966,7 @@ Built-in panels:
 | Ocean Debug | `ocean` | Wave spectrum, colors, foam, contact foam, cel band edges, clarity/turbidity, grid, CPU/GPU parity probe |
 | Camera | `camera_tuning` | Vertical FOV |
 | Grass Debug | `grass` | Density, height, wind, LOD distances |
+| Physics | `rigidbody` or `collider` | Bodies by type, awake and asleep, colliders, joints, contacts, the step's time and the gravity; the switch for the physics view (`--debug-mode physics`) |
 | (its schema's title) | any component whose schema puts a field on a panel (`panel = "status"`, `"tune"`, `"trigger"`) | A status line, trigger buttons and tune fields, from the schema alone ([A Panel From a Schema](../guides/debug-panels.md#a-panel-from-a-schema)) |
 | Rendering & Effects | (always, when a renderer is active) | Post chain, SSAO, depth of field, fog, bloom, grade/grain/FXAA, Kuwahara, contour, shading boil, tear, dither/volumetric, shadows and resolution, lighting levers, camera FOV, debug shading mode. Owned by **F4**, not F3 |
 | Music Guide | `music_session` | Upcoming pulse/press/flick windows with countdown, per-channel targets beside the live stick and trigger state (`` ` ``) |
@@ -950,12 +1033,14 @@ flint playtest scenes/level1.scene.toml --timeout 30 --strict --dump player --js
 flint playtest scenes/level1.scene.toml --test-script playtests/coins.rhai --timeout 30
 flint playtest scenes/level1.scene.toml --render --screenshot shots/t2.png --screenshot-at 2
 flint playtest scenes/menu.scene.toml --save-from saves/v1_halfway.toml --json
+flint playtest scenes/show.scene.toml --render --expression-timeline shots/06.timeline.json --screenshot shots/06.png --screenshot-at 9
 ```
 
 | Flag | Description |
 |------|-------------|
 | `--input-script <file>` | Keys, pads and the pointer, and `expect` / `wait` lines that check the game |
 | `--test-script <file>` | A Rhai file of the playtest's own checks, attached to an entity the run spawns in every scene (`playtest`; repeatable, `playtest_2` ...): the whole script API and `test_*`, with nothing added to the scene |
+| `--expression-timeline <file>` | Feed the scripts' `on_expression` from this timeline (the player's `--expression-timeline` format) on the run's stepped clock |
 | `--exit-after <s>` | End at this game time, passing if nothing failed (10 when neither this nor `--timeout` is given) |
 | `--timeout <s>` | End at this game time as a failure: the run should have ended itself (`test_pass()`, `test_fail()`, `quit_game()`) |
 | `--frame-step <s>` | Game seconds a frame (default 1/60) |
@@ -1033,7 +1118,7 @@ flint render scene.toml -o shot.png --distance 20 --pitch 30 --yaw 45 --target 0
 | `--fov <deg>` | (auto) | Field of view |
 | `--no-grid` | `false` | Disable ground grid |
 | `--select <entity>` | (none) | Outline this entity (by name) and its descendants as `flint edit` does when it is picked |
-| `--debug-mode <mode>` | (none) | `wireframe`, `wireframe-overlay`, `normals`, `depth`, `uv`, `unlit`, `metalrough`, `style`, `edges` |
+| `--debug-mode <mode>` | (none) | `wireframe`, `wireframe-overlay`, `normals`, `depth`, `uv`, `unlit`, `metalrough`, `style`, `edges`; or `physics`, every collider, joint and contact as lines over the picture ([Seeing the colliders](../concepts/physics-and-runtime.md#seeing-the-colliders)) |
 | `--wireframe-overlay` | `false` | Wireframe edges on solid geometry |
 | `--show-normals` | `false` | Normal direction arrows |
 | `--no-tonemapping` | `false` | Raw linear output |
@@ -1274,6 +1359,33 @@ GPU: NVIDIA GeForce RTX 4070 (DiscreteGpu, Dx12, shaders FXC (WGPU_DX12_COMPILER
   any other backend.
 - `flint dxc status` prints the linked DXC's version, the commit it was built from,
   how it was built, and the compiler DX12 would use.
+
+##### What DXC compiled is kept
+
+wgpu keeps no pipeline cache on DX12, and the driver caches only its own last
+step, so DXC used to compile every shader again each time a game started. Flint
+keeps what the linked DXC compiles in a folder, and a later launch takes it from
+there without running DXC (#1355). On an RTX 4070 that took `ascii_lantern`'s
+pipeline builds from about 1900 ms at every launch to about 85 ms from the
+second launch on, and the tavern's from 900 ms to 62 ms (release, 1280x720).
+The first launch after a change costs what every launch did.
+
+- **The folder** is `%LOCALAPPDATA%\flint\dxil-cache\`. `FLINT_DXIL_CACHE`
+  names another, and `FLINT_DXIL_CACHE=0` turns the cache off, so DX12
+  compiles as it did before. Past 256 MB the least recently used files go.
+- **An entry is found only by the same input**: the exact HLSL naga wrote
+  (so a changed shader, pipeline layout or wgpu is a new entry), every DXC
+  argument, the linked DXC's release and archive, and the adapter and its
+  driver. A file that doesn't check out is compiled again.
+- Only the linked DXC has it. A `dxcompiler.dll`, FXC, Vulkan, Metal and the
+  web compile as they did.
+- `flint render` ends with how long it spent building pipelines, and on DX12
+  with what the cache did:
+
+```text
+Pipeline builds: 108.9 ms
+DXIL cache: 81 from disk, 0 compiled by DXC (0 kept) in C:\Users\you\AppData\Local\flint\dxil-cache
+```
 
 ##### Shipping DXC with your game
 

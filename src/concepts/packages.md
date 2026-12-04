@@ -6,24 +6,56 @@ A game should carry only the engine it uses. A kart racer has no reason to link 
 
 Each package has a manifest, `packages/<name>/package.toml`, that says what it owns. So a tool or an agent can ask what exists without compiling anything, and a test in the engine holds every crate, schema, script module and command of the tree to exactly one manifest. The design is [ADR 0136](https://github.com/chrischaps/Flint/blob/main/docs/adr/0136-the-package-model.md).
 
+This page is for anyone who decides what a game is built from: which packages there are, how a game lists them, and what happens when a scene uses one the list leaves out.
+
+One line of `[packages]` reaches everything the package's manifest names. With `living` as the example:
+
+```mermaid
+flowchart LR
+    line["flint.toml, under packages<br/>the living line"] --> man["packages/living/package.toml<br/>what the package owns"]
+    man --> sch["schemas<br/>living_prop, shallow_wooze,<br/>the living and wooze scene tables"]
+    man --> mod["script modules<br/>living, wooze, debug"]
+    man --> crt["crates, linked by flint build<br/>flint-living, flint-wooze"]
+    man --> flg["command-line flags of its own"]
+    man --> req["what it requires<br/>procgen comes along"]
+    class line,man,sch file
+    class mod,crt,flg,req pkg
+```
+
+<p class="diagram-key"><span class="file">a file</span><span class="pkg">the package's part of the game</span></p>
+
 ## The packages
 
 | Package | Tier | What it brings | Comes with |
 |---|---|---|---|
-| `engine` | kernel | The kernel: the ECS, scenes, schemas, sprites, cameras, input, UI, the renderer, scripting, the player and the CLI. It also holds, for now, the render features that have no switch yet (the ocean, grass, stylize and panels) | |
+| `engine` | kernel | The kernel: the ECS, scenes, schemas, cameras, input, UI, the renderer and its style frame (the style mask, its two views, looks, palettes, the glyph atlas and user styles), scripting, the player and the CLI | |
 | `physics` | standard | Rapier bodies, colliders and joints on the fixed step (`collider`, `rigidbody`, `joint`), and the `physics`, `physics_2d` and `nav` script modules | |
 | `first-person` | standard | A first-person walker on Rapier's character controller (`character_controller`, the `player` archetype), and the eye the camera and listener follow | `physics` |
 | `audio` | standard | Sound: the mixer and its buses, `audio_source` and `audio_trigger`, the `audio` script module, and the web's AudioWorklet | |
 | `animation` | standard | Clips on one clock: `animator`, property clips, layers, crossfades, sequences and cues, `tween`, and the `animation` and `tween` script modules | |
-| `flipbook` | standard | Sprite-sheet clips (`.sprite.toml`) played through `animator`, the `animated_sprite` archetype and the `flipbook` script module ([2D Sprites](sprites-2d.md)) | `animation` |
+| `flipbook` | standard | Sprite-sheet clips (`.sprite.toml`) played through `animator`, the `animated_sprite` archetype and the `flipbook` script module ([2D Sprites](sprites-2d.md)) | `animation`, `sprite` |
 | `particles` | standard | Particle emitters and reusable effects: `particle_emitter`, `particle_effect`, the `particle` script module, the F3 Particles panel and the effect editor | |
 | `rig` | standard | Skeletons and their clips from glTF, node clips, layers composed joint by joint, two-bone IK and bone probes (`skeleton`, `ik_two_bone`, `bone_probe`), and the model previewer, `flint edit <model>.glb` ([Animation](animation.md)) | `animation` |
-| `terrain` | standard | Heightmap ground: chunks, splat-map layers, grass, a heightfield, the `terrain` component and script module, and the terrain editor | |
+| `terrain` | standard | Heightmap ground: chunks, splat-map layers, a heightfield, the `terrain` component and script module, the terrain's draws, and the terrain editor | |
+| `grass` | standard | Compute grass over a ground: `grass_ground`, and a terrain's grass when `terrain` is in too ([Grass Ground](grass-ground.md)) | |
+| `ocean` | standard | The sea, lakes and rivers (`ocean`, `water_body`), foam round what floats (`ocean_contact`), and the `ocean` script module ([Ocean](ocean.md)) | |
+| `sprite` | standard | Sprites as billboards and 2D quads, with their 2D text, anchors, fills and parallax: `sprite`, `ui_text`, `screen_anchor`, `ui_fill`, `parallax`, and the `sprite` and `screen_ui` script modules ([2D Sprites](sprites-2d.md)) | |
+| `panels` | standard | Comic panels: the `[panels]` table lays the frame out as a page of views, each with its own camera and look, and the `panels` script module ([Comic Panels](comic-panels.md)) | |
 | `procgen` | standard | Models and textures made from procgen specs, at load and with `flint gen` | |
 | `debug-hud` | standard | The player's F3/F4 debug panels | |
+| `ascii` | standard | The ASCII style: the frame in glyphs, per entity with `ascii_style`, the `edges` debug view and two looks | |
+| `pencil` | standard | The pencil style: hatching and contours on paper, per entity with `pencil_style`, and five looks | |
+| `watercolor` | standard | The watercolor style: washes on paper, per entity with `watercolor_style`, and its look | |
+| `kuwahara` | standard | The Kuwahara style: the frame painted in brush pools, and its `ink_wash` look | |
+| `contour` | standard | The contour style: ink lines from depth and luminance edges, which can boil | |
+| `reality` | standard | The reality styles (`matrix`, `blood`, `drunk`, `tron`, `underwater`) and the deprecated render modes' styles | |
+| `display-bloom` | standard | The display bloom style: a glow over the displayed picture that crosses glyph cells | |
+| `palette-style` | standard | The palette style (named `palette` in a scene): the picture in a palette's colours, flat, dithered or in blocks | |
+| `invert` | standard | The invert style: the finished picture's negative | |
 | `living` | feature | Living props and the wooze field: `living_prop`, `shallow_wooze`, `[living]`, `[wooze]`, and the `living`, `wooze` and `debug` script modules | `procgen` |
 | `music` | feature | Music sessions: `music_session`, stems on buses, the conductor and the beat, the `music` script module | `audio` |
 | `rhythm` | feature | Charts judged against the music, with 1 kHz pad capture, and the `conducted` script module | `music`, `audio` |
+| `rig-2d` | feature | Cutout and mesh-deform 2D rigs: bone clips with events and blending, and skinned sprites (`cutout`, `sprite_mesh`) ([2D Skeletal Animation](skeletal-2d.md)) | `animation`, `rig`, `sprite` |
 | `vehicle` | feature | Raycast-wheel vehicles on a Rapier body, with arcade assists, and the `vehicle` script module | `physics` |
 | `ai` | feature | AI asset generation, AI-written procgen specs and the cost ledger | `procgen` |
 
@@ -37,7 +69,7 @@ The **tier** says who has a package without asking:
 
 ## A game lists what it uses
 
-`[packages]` in `flint.toml` lists the packages the game uses. `flint init` writes it empty, with a comment, so a new game is the kernel and the standard packages. The 2d template writes five `= false` lines instead (`physics`, `first-person`, `rig`, `particles` and `terrain`), each with a comment saying what deleting it brings back, so a 2D game starts without what a flat game has no use for and keeps sound, animation, flipbooks, procgen and the F3 panels:
+`[packages]` in `flint.toml` lists the packages the game uses. `flint init` writes it empty, with a comment, so a new game is the kernel and the standard packages. The 2d template writes seventeen `= false` lines instead (`physics`, `first-person`, `rig`, `particles`, `terrain`, `grass`, `panels` and `ocean`, and the nine [style packages](#the-style-frame-and-the-styles)), each with a comment saying what deleting it brings back, and lists `sprite = "*"`, so a 2D game starts without what a flat game has no use for and keeps its sprites, sound, animation, flipbooks, procgen and the F3 panels:
 
 ```toml
 [packages]
@@ -76,7 +108,22 @@ flint build --dry-run
 
 ## Adding a package, start to finish
 
-Say a game wants living props. Its scene gains a `living_prop` entity, and then:
+Say a game wants living props. Its scene gains a `living_prop` entity, and then `flint check` leads the rest: each error it reports names the next step, until it reports none.
+
+```mermaid
+flowchart TB
+    start(["a scene gains a living_prop"]) --> chk["flint check"]
+    chk --> q{"what does<br/>it report?"}
+    q -- "unlisted-package" --> l["list the package in flint.toml<br/>by hand, or flint package used --write"]
+    l --> chk
+    q -- "unbuilt-package" --> b["flint build<br/>a flint-player and a flint with living"]
+    b --> chk
+    q -- "no problems" --> p(["flint play and flint render<br/>draw the props"])
+    class start,l,b you
+    class chk kernel
+```
+
+<p class="diagram-key"><span class="you">what you do</span><span class="kernel">the kernel</span></p>
 
 1. **`flint check` says what's missing.** The new entity is an `unlisted-package` error: `the component `living_prop` is the `living` package's, and [packages] doesn't list it`, with the hint `add `living = "*"` under [packages] in flint.toml`.
 2. **List it.** Add `living = "*"` under `[packages]` in `flint.toml`, or run `flint package used --write`, which adds every package the project reaches. `procgen` comes along, since `living` needs it.
@@ -99,7 +146,7 @@ does = "stand still"
 policies = ["living"]
 ```
 
-Cargo can't read a manifest, so one script writes the lines it needs. `scripts/package-sync.py` writes a generated block in `crates/flint-player/Cargo.toml` and `crates/flint-cli/Cargo.toml`: the `packages` feature (every package, which both binaries' defaults turn on), and for each package its feature and an optional dependency on its crate. Two more manifest tables become lines there. `[rust.devices]` names what the launchers' device features turn on in the package's crates, as `crate/feature`. The sound card, gamepads and the editors' file dialogs are the features `sound`, `gamepad` and `dialogs`, and a build without one has no such device library. (The sound card's was `audio` until the audio package took that name.) `[with.<other>]` names a part that needs another package listed too, and it's turned on only when both are:
+Cargo can't read a manifest, so one script writes the lines it needs. `scripts/package-sync.py` writes a generated block in `crates/flint-player/Cargo.toml` and `crates/flint-cli/Cargo.toml`: the `packages` feature (every package, which both binaries' defaults turn on), and for each package its feature and an optional dependency on its crate. Two more manifest tables become lines there. `[rust.devices]` names what the launchers' device features turn on in the package's crates, as `crate/feature`. The sound card, gamepads and the editors' file dialogs are the features `sound`, `gamepad` and `dialogs`, and a build without one has no such device library. (The sound card's was `audio` until the audio package took that name.) `[with.<other>]` names a part that needs another package listed too, and it's turned on only when both are. A game's own package takes the same two tables, which `flint build`'s launcher reads in place of the script ([A game's own packages](../guides/building-a-game-project.md#a-games-own-packages)):
 
 ```toml
 [rust]
@@ -113,6 +160,24 @@ gamepad = ["flint-rhythm-game/gamepad"]
 [with.debug-hud]
 features = ["flint-rhythm-game/debug-hud"]
 ```
+
+So a stock binary learns of a package from its manifest by two roads, and neither is an edit by hand: the script's generated Cargo lines say what to compile, and each launcher's build script lists the package's player part and commands in the binary.
+
+```mermaid
+flowchart TB
+    m["packages/NAME/package.toml<br/>build features, rust, rust.devices, with.OTHER"] --> s["scripts/package-sync.py"]
+    s --> p["crates/flint-player/Cargo.toml<br/>between the package-sync markers:<br/>a feature and an optional dependency<br/>for each package"]
+    s --> c["crates/flint-cli/Cargo.toml<br/>the same two blocks"]
+    m --> br["each launcher's build script<br/>lists the package's player part<br/>and its commands"]
+    p --> bin(["the stock flint-player and flint"])
+    c --> bin
+    br --> bin
+    class m,p,c file
+    class s,br kernel
+    class bin host
+```
+
+<p class="diagram-key"><span class="file">a file</span><span class="kernel">the engine's tooling</span><span class="host">a binary</span></p>
 
 Adding a package is two steps:
 
@@ -144,16 +209,34 @@ package-deps-check: flint-music (the `music` package) has a dependency on flint-
 
 `scripts/package-check.sh` builds what the rule allows: the player and the CLI with no package, the standard tier, each package alone with what it requires, and all of them.
 
+## The style frame and the styles
+
+Stylized rendering is split in two ([ADR 0143](https://github.com/chrischaps/Flint/blob/main/docs/adr/0143-the-style-frame-stays-the-kernels-and-the-styles-leave.md)). The **style frame** is the kernel's: the style mask and its views (`mask_view`, `edges_view`), the passes that blend, fade, reveal and tear a style in, looks, palettes, the glyph atlas and user styles (`.shader.toml`), the `style` and `style_field` script modules and `flint style`. The **styles** are values the frame draws, and each built-in family is a standard package of its own (the nine in the table above). A package registers its styles and looks on the Package API (`Registry::style`, `Registry::look`) and has no render feature and no subsystem.
+
+So a game takes the families it draws. A pixel-art game can keep `palette-style` and leave the other eight out, and the 2d template sets all nine to `false`. A scene that names a left-out style hears which package it is: `flint check` says `unlisted-package`, the player says once that the scene draws as the plain scene, and a script's `set_entity_style(e, "ascii")` is refused with ``no style named `ascii` (the `ascii` package's style, and [packages] in flint.toml leaves it out)``. The `style` and `style_field` modules keep working with no style package in: they name styles through the registry, so a game's own styles and user styles answer them.
+
+`scripts/package-names-check.py` holds the line on every pull request. Its names come from the packages, so a new family is held with no edit: every style a manifest gives a table (`post_process.styles.<name>` in `[provides] fields`), each such package's components and each look under `packages/<name>/styles/`. Such a name as a word of any name in `flint-render` fails, as a file (`tron.rs`), a Rust or WGSL identifier (`tron_step`) or a Cargo feature, and so does one as a string in any kernel crate. `register_styles!` lists the frame's two views and nothing else, and no kernel crate compiles in a look. The few words that are the frame's own say why in the script: `matrix` is a camera's, `palette` the kernel's palettes. Every golden held byte for byte through the moves.
+
 ## The kernel alone
 
 A game can leave every package out. CI's `kernel 2d` job (`scripts/package-kernel-2d.py`) runs `flint init --template 2d`, sets the rest of the standard tier to `false` too, and runs `flint build`. Then it checks that the build's cargo tree holds no package's crate and that `flint check` passes, and it plays the scene with `flint playtest` and an input script: WASD moves the sprite and the HUD draws. Built with no device option, the player links 298 crates with no package, 356 with the standard tier and 364 with every package.
+
+## The renderer draws with no feature
+
+The renderer's features are packages too: particles' and the terrain's draws, GPU skinning (with `rig`), the ocean, grass, sprites and comic panels each join the renderer through its render-feature seam ([ADR 0141](https://github.com/chrischaps/Flint/blob/main/docs/adr/0141-the-render-feature-seam.md)), and a game that leaves one out builds none of its pipelines. Three checks keep it that way on every pull request:
+
+- **`flint-render` names no feature.** `scripts/package-names-check.py` fails when a package's name is a word of any name in the renderer's crate: a file (`ocean.rs`), a Rust or WGSL identifier (`OceanPipeline`, `grass_time`, `fn ocean_wave`) or a Cargo feature. A feature moved back into the renderer is found under its own name, whether or not it names its package. The few words still there are listed by file, each with its reason: the billboard the core draws for a sprite, the 2D band, a frame description's views.
+- **The kernel draws alone.** CI's GPU job builds `flint` and `flint-player` with no package and runs the kernel's own golden cases (`crates/flint-cli/tests/golden/`); each package's cases live in its folder (`packages/<name>/goldens/`) and are skipped by name. Where a case belongs is read from its files, as `flint package used` reads a game: a component, a scene table, a script module, and a glTF model with skins, which only `rig` draws (its manifest's `[provides] model_parts = ["skin"]`). A list whose cases need a second package says so with `[suite] with = ["rig"]`.
+- **Every golden holds with all.** The same job runs every list on the build with every package. No pull request that moved a feature out changed a golden's bytes.
+
+`scripts/package-check.sh` builds each of these packages alone, with what it requires, and all together.
 
 ## Where the commands are
 
 | Command | What it answers |
 |---|---|
-| `flint package list` | Every package of the engine: tier, version, requirements, build features, and what it owns. `--built` lists only those this `flint` was compiled with ([The `package` Command](../cli-reference/overview.md#the-package-command)) |
-| `flint package used` | The packages the project's files use, by file and item; `--write` lists them in `flint.toml` |
+| `flint package list` | Every package of the engine, then the game's own: tier, version, requirements, build features, and what it owns. `--built` lists only those this `flint` was compiled with ([The `package` Command](../cli-reference/overview.md#the-package-command)) |
+| `flint package used` | The packages the project's files use, by file and item (a skinned model names `rig`); `--write` lists them in `flint.toml` |
 | `flint build` | Builds the project's `flint-player` and `flint` with the listed packages; `--dry-run` prints the plan ([The `build` Command](../cli-reference/overview.md#the-build-command)) |
 | `flint script api` | The script functions the game has; in a project it ends naming the modules its list leaves out |
-| `flint check` | `unlisted-package` for a use of a left-out package, `unbuilt-package` for a binary that lacks a listed one, `bad-manifest` for a line that names no package |
+| `flint check` | `unlisted-package` for a use of a left-out package, `unbuilt-package` for a binary that lacks a listed one (and at each script call of its functions), `bad-manifest` for a line that names no package |

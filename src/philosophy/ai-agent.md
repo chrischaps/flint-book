@@ -15,16 +15,18 @@ Flint eliminates all of these friction points.
 
 ## Structured Input and Output
 
-Every Flint command accepts text input and produces structured text output:
+Every Flint command that opens no window takes the global `--json` and prints exactly one JSON document on stdout, with everything else on stderr ([Machine-readable output](../cli-reference/overview.md#machine-readable-output)):
 
 ```bash
 # JSON output for machine parsing
-flint query "entities where archetype == 'door'" --scene levels/tavern.scene.toml --format json
+flint query "entities where archetype == 'door'" --scene levels/tavern.scene.toml --json
 
 # Exit codes signal success (0) or failure (1)
-flint validate levels/tavern.scene.toml --format json
+flint validate levels/tavern.scene.toml --json
 echo $?  # 0 = valid, 1 = violations found
 ```
+
+The `door` archetype in these examples is the examples' schema layer (`schemas/examples/`), which a project made by `flint init` doesn't have. Ask `flint schema --list` for the archetypes yours does.
 
 An agent can create entities, modify scenes, and inspect state entirely through text --- no screenshots, no pixel coordinates, no GUI automation.
 
@@ -34,13 +36,13 @@ The query language gives agents programmatic access to scene state. Instead of r
 
 ```bash
 # How many doors are in this scene?
-flint query "entities where archetype == 'door'" --scene levels/tavern.scene.toml --format json | jq length
+flint query "entities where archetype == 'door'" --scene levels/tavern.scene.toml --json | jq length
 
 # Is this door locked?
-flint query "entities where door.locked == true" --scene levels/tavern.scene.toml --format json
+flint query "entities where door.locked == true" --scene levels/tavern.scene.toml --json
 
 # What components does the player entity have?
-flint query "entities where archetype == 'player'" --scene levels/tavern.scene.toml --format json
+flint query "entities where archetype == 'player'" --scene levels/tavern.scene.toml --json
 ```
 
 Queries return structured data that agents can parse, reason about, and use to plan their next action.
@@ -54,10 +56,12 @@ Constraints provide an automated feedback loop. An agent doesn't need a human to
 flint entity create --archetype door --name "secret_door" --scene levels/tavern.scene.toml
 
 # Then checks if the scene is still valid
-flint validate levels/tavern.scene.toml --format json
+flint validate levels/tavern.scene.toml --json
 ```
 
-If validation fails, the JSON output tells the agent exactly what's wrong and how to fix it. The `--fix --dry-run` mode even previews what auto-fixes would apply. This creates a tight create-validate-fix loop that agents can execute without human intervention.
+`flint check [dir|scene] --json` is the wider pre-flight: every problem of a project (schemas, entity references, missing assets and files, styles, constraints, scripts) in one run, each with its file, entity and field. After a gameplay change, `flint playtest <scene> --input-script <file>` plays the game headless on a fixed clock and fails on what didn't happen ([Playtesting](../guides/playtesting.md)).
+
+If validation fails, the JSON output tells the agent exactly what's wrong. A constraint that carries an auto-fix rule can be repaired by `--fix`, and `--fix --dry-run` previews what that would change. This creates a tight create-validate-fix loop that agents can execute without human intervention.
 
 ## Schema Introspection
 
@@ -98,7 +102,7 @@ No proprietary binary formats, no deserialization libraries, no SDK required.
 
 ## AI Asset Generation
 
-Phase 5 extends the agent interface to asset creation. Agents can generate textures, 3D models, and audio through CLI commands:
+The agent interface reaches asset creation too ([AI Asset Generation](../concepts/ai-generation.md)). Agents can generate textures, 3D models, and audio through CLI commands:
 
 ```bash
 # Generate a texture using AI
@@ -113,5 +117,5 @@ Style guides ensure generated assets maintain visual consistency, and model vali
 ## Further Reading
 
 - [CLI-First Workflow](cli-first.md) --- the composable command interface
-- [AI Agent Workflow](../guides/ai-agent-workflow.md) --- step-by-step guide for agent developers
+- [AI Agent Workflow](../guides/ai-agent-workflow.md) --- step-by-step guide for agent developers, from `flint check` to `flint playtest`
 - [AI Asset Generation](../concepts/ai-generation.md) --- the AI asset generation pipeline

@@ -17,6 +17,17 @@ Keys and touch don't change with the capture.
 
 `is_cursor_captured()` says whether the cursor is captured now. Extensions read the same from `ExtensionCtx::is_cursor_captured()`. A `set_cursor_captured` request takes effect at the end of the frame it's made in, so the getter shows it from the next frame. It also shows a release the script didn't ask for: Escape, or F3/F4 opening a debug panel.
 
+Everything that captures the cursor or lets it go, on the desktop:
+
+| The cursor is captured when | The cursor is let go when |
+|---|---|
+| a scene opens whose player looks with the mouse (a first-person character controller) | Escape is pressed |
+| the left button is clicked with the cursor free, in such a scene, while the game state runs physics and no debug panel is open | a script calls `set_cursor_captured(false)` |
+| a script calls `set_cursor_captured(true)` and no debug panel is open | F3 or F4 opens a debug panel |
+| the last debug panel closes, in a scene whose player looks with the mouse | the [on-screen touch controls](touch-controls.md) come up |
+
+A paused game state stops physics, so a click on a pause menu stays the menu's. A script that wants the mouse-look back on resume asks for it with `set_cursor_captured(true)`.
+
 ```rhai
 fn on_update() {
     if is_cursor_captured() {
@@ -45,6 +56,35 @@ The input script's pad isn't a real one. Captures often run with the window in t
 ## During a capture
 
 A run that shoots (`--screenshot`), stops on its own (`--exit-after`) or plays an input script (`--input-script`) is a capture, and it hears its script alone. Real keys, the mouse, the wheel, touch and real pads are dropped before egui or the game sees them, and so is raw mouse motion. A scroll or a key on a capture window that pops up under someone's cursor can't move its shot, so two runs of one capture compare. Lifecycle events still arrive: the window resizes, gains and loses focus, and closes from its close button. The script's own events take the path real ones would, with every gate above (`CaptureConfig::is_capture`).
+
+## The gates on mouse-look, in order
+
+Raw mouse motion, the motion mouse-look reads, passes four gates before it reaches the game. It is dropped unless the cursor is captured, the window has focus, no text field has the keyboard and the run is not a capture. A real mouse fails the last gate in a capture; the input script's `look` skips the window-focus gate and takes the other two.
+
+```mermaid
+flowchart TB
+    motion["The mouse moves<br/>(raw device motion)"]
+    captured{"Is the cursor captured?"}
+    focused{"Does the window have focus?"}
+    typing{"Does a text field<br/>have the keyboard?"}
+    capture{"Is the run a capture?"}
+    dropped["Dropped"]
+    game["Added to the frame's raw mouse delta:<br/>mouse_delta_x, mouse_delta_y,<br/>a mouse_delta binding"]
+
+    motion --> captured
+    captured -- "no" --> dropped
+    captured -- "yes" --> focused
+    focused -- "no" --> dropped
+    focused -- "yes" --> typing
+    typing -- "yes" --> dropped
+    typing -- "no" --> capture
+    capture -- "yes" --> dropped
+    capture -- "no" --> game
+
+    class motion you
+    class captured,focused,typing,capture,dropped,game kernel
+```
+<p class="diagram-key"><span class="you">the player</span><span class="kernel">the kernel</span></p>
 
 ## In input scripts
 

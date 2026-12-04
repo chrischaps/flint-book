@@ -1,6 +1,28 @@
 # Upgrading the Engine
 
-Most engine pulls need nothing beyond reading the changelog ([After a pull: read the changelog](building-a-game-project.md#after-a-pull-read-the-changelog)). A few move a dependency that a game's own Rust code uses too. This page holds the port for each of those, newest first.
+Most engine pulls need nothing beyond reading the changelog ([After a pull: read the changelog](building-a-game-project.md#after-a-pull-read-the-changelog)). A few move a dependency that a game's own Rust code uses too. This page holds the port for each of those, newest first. It is for a game that carries the engine as a subtree at `engine/` ([Building a Game Project](building-a-game-project.md#engine-subtree-workflow)).
+
+## The steps of an upgrade
+
+Every upgrade has the same shape. Note the day of your last pull, pull the engine, and read the changelog since that day. If an entry names a port for your own Rust, follow it here. Then build the game against the new engine with `flint build`, run `flint check` for everything it finds wrong in the project, and play the game once, or run its playtests, watching the log for new warnings.
+
+```mermaid
+flowchart TB
+    a["note the day of the last pull<br/>git log -1 --format=%cs -- engine"] --> b["pull the engine<br/>git subtree pull --prefix=engine REMOTE main --squash"]
+    b --> c["read what changed since that day<br/>bash engine/scripts/changelog.sh since DATE"]
+    c --> q{"does an entry name a port<br/>for the game's own Rust?"}
+    q -- "yes" --> port["follow the port on this page"]
+    q -- "no" --> d
+    port --> d["flint build<br/>the player and flint from the new engine"]
+    d --> e["flint check<br/>every problem in the project, exit 1 on an error"]
+    e --> f["flint playtest, or play the game once<br/>watch the log for new warnings"]
+    class a,b,c,port,f you
+    class d,e kernel
+```
+
+<p class="diagram-key"><span class="you">what you do</span><span class="kernel">what flint checks and builds</span></p>
+
+The commands, and how to read the changelog by package, are in [After a pull: read the changelog](building-a-game-project.md#after-a-pull-read-the-changelog). [`flint build`](building-a-game-project.md#building-the-game-flint-build) and [Playtesting](playtesting.md) have the last two steps.
 
 ## wgpu 30 and egui 0.36 (November 2026)
 

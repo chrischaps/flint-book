@@ -4,6 +4,8 @@
 
 Flint uses a content-addressed asset system with SHA-256 hashing. Every imported file is identified by its content hash, which means identical files are automatically deduplicated and any change to a file produces a new, distinct hash.
 
+This page covers both ways a scene's asset names become files. A game that keeps its files in folders and names them needs only [Where the Engine Looks for a File](#where-the-engine-looks-for-a-file). A game that imports or generates assets also needs the store and the catalog.
+
 ## Content Addressing
 
 When you import a file, Flint computes its SHA-256 hash and stores it under a content-addressed path:
@@ -45,7 +47,7 @@ A scene names most of its assets by a short name: `effect = "campfire"`, not a p
 2. **beside each directory above the scene**, one at a time, up to and including the [project root](#the-project-root);
 3. **in the mounted engine**: the kind's folder under `<root>/engine/`, where a game keeps the engine as a subtree.
 
-So a file near a scene overrides one of the same name further up, a scene any number of folders deep finds what the project keeps at its root, and the engine's own assets are a last resort a game can always override.
+So a file near a scene overrides one of the same name further up, a scene any number of folders deep finds what the project keeps at its root, and the engine's own assets are a last resort a game can always override. [From Files to a Frame](../architecture/files-to-frame.md#where-an-asset-name-is-looked-up) draws this walk.
 
 ```
 my_game/                       flint.toml here: the project root
@@ -255,6 +257,24 @@ flint asset list --type mesh
 flint asset resolve levels/tavern.scene.toml --strategy strict
 ```
 
+An import does two things at the project root. It copies the file into the content store under its hash, unless a file with that hash is already there. Then it writes a sidecar, `assets/<type folder>/<name>.asset.toml`, which is the catalog's entry: the name a scene uses, and the hash it stands for. The type folder is `meshes`, `textures`, `materials`, `audio` or `scripts`. Importing the same bytes under a second name adds a second sidecar and no second copy.
+
+```mermaid
+flowchart TB
+    src["textures/wall.png"] --> imp["flint asset import<br/>--name stone_wall"]
+    imp --> h["SHA-256 of the file's bytes"]
+    h --> q{"is that hash already<br/>in the store?"}
+    q -- "no" --> cp["copy the file to<br/>.flint/assets/HH/HASH.png<br/>HH is the hash's first two characters"]
+    q -- "yes" --> same["nothing is copied"]
+    cp --> sc["write the sidecar<br/>assets/textures/stone_wall.asset.toml<br/>name, type, hash, tags"]
+    same --> sc
+    sc --> cat(["the catalog:<br/>every .asset.toml under assets/"])
+    class src,cp,sc file
+    class imp,h kernel
+```
+
+<p class="diagram-key"><span class="file">a file</span><span class="kernel">the kernel</span></p>
+
 `resolve` reads every field the scene's schemas declare as `asset`. A reference counts as found when the catalog holds its name or the engine's search finds its file. [Which references it reads](ai-generation.md#which-references-it-reads) has the list.
 
 ## glTF/GLB Import
@@ -294,14 +314,31 @@ source_path = "models/chair.glb"
 tags = ["furniture", "medieval"]
 ```
 
+`flint asset import` writes it to `<root>/assets/<type folder>/<name>.asset.toml`, with the file's `format` and an `[asset.properties]` table as well.
+
 ## Runtime Catalog Resolution
 
 The player reads the [project root](#the-project-root)'s catalog for name-based asset resolution, the one `flint validate` and `flint check` ask, wherever it was started from. When an entity references an asset by name, the resolution chain is:
 
-1. Look up the name in the `AssetCatalog` (`<root>/assets/*.asset.toml`)
+1. Look up the name in the `AssetCatalog` (every `.asset.toml` under `<root>/assets/`)
 2. If found, resolve the content hash
-3. Load from the `ContentStore` path (`<root>/.flint/assets/<hash>`)
-4. Fall back to file-based loading if not in the catalog
+3. Load from the `ContentStore` path (`<root>/.flint/assets/<first-2-hex>/<full-hash>.<ext>`). The catalog counts only when the store holds that content: a sidecar alone is not an asset
+4. If the catalog does not have it, ask for a [procgen spec](procgen.md) of the name (a model or a texture, in a game with the `procgen` package), then fall back to file-based loading
+
+```mermaid
+flowchart TB
+    n(["a scene says model.asset = barrel"]) --> a{"does the catalog register barrel,<br/>with its content in the store?"}
+    a -- "yes" --> s(["the stored file is loaded"])
+    a -- "no" --> b{"is there a procgen spec<br/>named barrel?"}
+    b -- "yes" --> g(["the model the spec makes"])
+    b -- "no" --> c{"does the file search find<br/>models/barrel.glb or .gltf?"}
+    c -- "yes" --> f(["that file is loaded"])
+    c -- "no" --> m(["a miss, listing every path tried"])
+    class a,c kernel
+    class b pkg
+```
+
+<p class="diagram-key"><span class="kernel">the kernel</span><span class="pkg">the procgen package</span></p>
 
 A transition into a scene of another project reads that project's catalog.
 

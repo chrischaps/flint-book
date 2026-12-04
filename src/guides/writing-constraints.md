@@ -99,49 +99,52 @@ type = "reference_valid"
 field = "door.target_room"
 ```
 
-### `query_rule` --- "This query must return the expected count"
+### `query_rule` --- "A second query must select something for each entity"
 
-The most flexible kind, for arbitrary rules:
+The most flexible kind, for arbitrary rules. The constraint's `query` picks the entities it applies to, and `rule` is a second query that must select at least one entity for each of them:
 
 ```toml
 [[constraint]]
-name = "one_player"
-description = "Playable scenes need exactly one player"
-query = "entities where archetype == 'player'"
+name = "doors_need_a_player"
+description = "A scene with a door must have a player"
+query = "entities where archetype == 'door'"
 severity = "error"
-message = "Scene must have exactly one player entity"
+message = "Door '{name}' is in a scene with no player"
 
 [constraint.kind]
 type = "query_rule"
-rule_query = "entities where archetype == 'player'"
-expected = "exactly_one"
+rule = "entities where archetype == 'player'"
 ```
 
 ## Auto-Fix Strategies
 
-Add a `[constraint.fix]` section to enable automatic repair:
+Add a `[constraint.auto_fix]` section to enable automatic repair:
 
 ```toml
 [[constraint]]
-name = "rooms_have_bounds"
-query = "entities where archetype == 'room'"
-severity = "error"
-message = "Room '{name}' needs bounds"
+name = "door_angle_in_range"
+query = "entities where archetype == 'door'"
+severity = "warning"
+message = "Door '{name}' has an invalid open_angle"
 
 [constraint.kind]
-type = "required_component"
-archetype = "room"
-component = "bounds"
+type = "value_range"
+field = "door.open_angle"
+min = 0.0
+max = 180.0
 
-[constraint.fix]
+[constraint.auto_fix]
+enabled = true
 strategy = "set_default"
+field = "door.open_angle"
+value = 90.0
 ```
 
 Available strategies:
-- **set_default** --- add the missing component with schema defaults
-- **add_child** --- create a child entity of the required archetype
-- **remove_invalid** --- remove entities that violate the rule
-- **assign_from_parent** --- copy a value from the parent entity
+- **set_default** --- set `field` (`component.field`) to `value`
+- **add_child** --- create a child entity of `archetype`, with optional `defaults`
+- **remove_invalid** --- remove the out-of-range field of a `value_range` violation
+- **assign_from_parent** --- copy `source_field` of the parent entity into `field`
 
 ## Testing Constraints
 
@@ -149,7 +152,7 @@ Always test with `--dry-run` first to preview changes:
 
 ```bash
 # See what violations exist
-flint validate levels/tavern.scene.toml --schemas schemas
+flint validate levels/tavern.scene.toml
 
 # Preview auto-fix changes without applying
 flint validate levels/tavern.scene.toml --fix --dry-run

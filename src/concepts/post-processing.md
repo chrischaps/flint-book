@@ -4,21 +4,70 @@
 
 Flint includes an HDR post-processing pipeline that transforms the raw scene render into polished final output: bloom, SSAO, fog, volumetric lighting, depth of field, a painterly Kuwahara filter, color grading, film grain, tonemapping, vignette, FXAA, and the frame's tear, which the reality styles and styled props show through.
 
+This page is for anyone setting a scene's look: it says what each effect does, the keys that tune it, the order the effects run in, and what wins when a scene, a look, the command line and a script set the same key.
+
+### On this page
+
+| Section | What it answers |
+|---|---|
+| [How It Works](#how-it-works) | The order of the chain, and which effects are passes of their own |
+| [Bloom](#bloom), [SSAO](#ssao-screen-space-ambient-occlusion), [Depth of Field](#depth-of-field), [Fog](#fog), [Volumetric Lighting](#volumetric-lighting-god-rays) | Each effect's keys and cost |
+| [Kuwahara](#kuwahara-painterly-filter), [Contour](#contour-ink-lines), [Shading Boil](#shading-boil) | The painterly filter, the ink lines, and how they boil |
+| [Color Grade, Film Grain and FXAA](#color-grade-film-grain-and-fxaa), [Desaturation, Chromatic Aberration and Radial Blur](#desaturation-chromatic-aberration-and-radial-blur), [Vignette, Exposure and Dither](#vignette-exposure-and-dither) | The steps that finish the picture, auto exposure and banding among them |
+| [MSAA](#msaa) | How multisampling meets the chain |
+| [Scene Configuration](#scene-configuration) | Writing `[post_process]`, and which source wins for a key |
+| [CLI Flags](#cli-flags) | Setting any key from `flint render` |
+| [The Rendering & Effects Menu (F4)](#the-rendering--effects-menu-f4) | Tuning live in the player and the viewer |
+| [Shader Integration](#shader-integration) | The exact order inside the composite shader |
+| [The Reality Styles](#the-reality-styles) | The tear, the five reality styles and driving them from scripts |
+
 ## How It Works
 
 Instead of rendering directly to the screen, the scene is drawn to an intermediate **HDR buffer** (`Rgba16Float` format) that can store values brighter than 1.0. A series of fullscreen passes then process this buffer:
 
+```mermaid
+flowchart TB
+    scene["Scene pass<br/>every scene pipeline draws<br/>into the HDR buffer"]
+    subgraph own["Passes of their own, each only when its effect is on"]
+        direction TB
+        hdrstyles["HDR-stage styles<br/>Kuwahara first, contour last"]
+        ssao["SSAO"]
+        vol["Volumetric<br/>god rays"]
+        bloom["Bloom<br/>downsample, then upsample"]
+        meter["Auto exposure<br/>meters the picture"]
+        hdrstyles --> ssao
+        ssao --> vol
+        vol --> bloom
+        bloom --> meter
+    end
+    subgraph composite["Composite: one shader, in this order"]
+        direction TB
+        lens["Radial blur, depth of field,<br/>chromatic aberration"]
+        add["SSAO's result, god rays, bloom"]
+        fog["Ground fog, aerial tint, fog"]
+        tone["Exposure, ACES tonemapping"]
+        finish["Grade, desaturation, vignette,<br/>film grain, dither"]
+        lens --> add
+        add --> fog
+        fog --> tone
+        tone --> finish
+    end
+    display["Display-stage styles<br/>the reality styles among them"]
+    fxaa["FXAA"]
+    out(["The window, or the image"])
+
+    scene --> hdrstyles
+    meter --> lens
+    finish --> display
+    display --> fxaa
+    fxaa --> out
+
+    class scene,hdrstyles,ssao,vol,bloom,meter,lens,add,fog,tone,finish,display,fxaa gpu
+    class out host
 ```
-Scene render        Depth       Kuwahara     Contour      SSAO       Volumetric   Bloom chain    Composite pass        FXAA
-(PBR, skinned,  ->  resolve  -> (optional -> (optional -> depth-  -> shadow-   -> downsample  -> DoF, AO, god rays  -> (optional
- billboard,         (MSAA       painterly    ink          based      based        upsample       bloom, fog, exposure    edge AA)
- particles,         sample 0)   pre-pass)    lines)       AO         god rays                    ACES, grade, desat,
- sky, ocean,                                                                                     vignette, grain,
- terrain, grass)                                                                                 dither
-     |                 |            |            |           |           |            |                |                   |
- Rgba16Float       depth       filtered     inked        AO         vol          bloom          sRGB surface or       sRGB
- HDR buffer        texture     HDR          HDR          texture    texture      texture        FXAA intermediate     surface
-```
+<p class="diagram-key"><span class="gpu">on the GPU</span><span class="host">the player or flint render</span></p>
+
+The same in words. After the scene pass, the effects that need a pass of their own run in a fixed order, each only when it is on: the HDR-stage styles ([Kuwahara](#kuwahara-painterly-filter) first, [contour](#contour-ink-lines) last), SSAO, the volumetric pass, the bloom chain, and the auto exposure meter. SSAO, the volumetric pass and bloom each write a texture of their own; none of them changes the HDR buffer. The **composite** is then one shader that reads the HDR picture (the HDR styles' result, where one ran) and those textures and does everything else in a single draw: the lens effects, adding the three textures, fog, exposure and tonemapping, then the grade, desaturation, vignette, grain and dither ([Shader Integration](#shader-integration) has the exact order). The display-stage styles draw over its result, and FXAA is the last pass. With MSAA on, the scene's depth is resolved to one sample first, since every pass here runs single-sample. [A Frame, Start to Finish](../architecture/frame.md#the-stages-of-render) shows these passes among the rest of the frame.
 
 All scene pipelines --- PBR, skinned mesh, billboard sprite, particle, skybox, sky, ocean, terrain and grass --- render to the HDR buffer when post-processing is active. The PBR shader's built-in tonemapping is automatically disabled so it outputs linear HDR values for the composite pass to process. Kuwahara and FXAA resources are only allocated when their effect is enabled. Kuwahara is a [stylize pass](stylize-passes.md); stylize passes of the display stage (such as `invert`) run after the composite and before FXAA.
 
@@ -57,8 +106,11 @@ SSAO darkens crevices, corners, and areas where surfaces meet, adding depth and 
 | `ssao_radius` | f32 | `0.5` | Sample radius in world units (larger = wider darkening) |
 | `ssao_intensity` | f32 | `1.0` | Occlusion strength (higher = darker crevices) |
 | `ssao_samples` | u32 | `64` | Hemisphere samples per pixel, 1--64 ([ADR 0052](https://github.com/chrischaps/Flint/blob/main/docs/adr/0052-authorable-ssao-sample-count.md)) |
+| `ssao_max_distance` | f32 | `0` | Metres from the eye past which no occlusion is looked for, the pixel treated as the sky's; 0 is no limit (Flint#1890) |
 
 SSAO is the heaviest per-pixel pass in the post stack. The sample kernel is strided, so lower counts keep full radius coverage; `ssao_samples = 16` is usually indistinguishable on soft matte scenes and roughly four times cheaper. The clay-look demo scenes use 16.
+
+Far away the radius is far under a pixel and finds nothing, but the kernel still runs on every pixel that isn't sky. A scene that draws ground to the horizon, such as a terrain's [far ring](terrain.md#a-far-ring), should stop it: `ssao_max_distance = 2000` suits the default 0.5 m radius at 1080p, where it is a third of a pixel. In the terrain package's Mountain example that is the difference between a ring that adds 0.25 ms of GPU time a frame on a laptop RTX 5070 and one that adds 1.06 ms.
 
 An SSAO depth bias (default `0.025`) is exposed in the Rendering & Effects menu but has no scene key.
 
@@ -342,13 +394,45 @@ Desaturation mixes toward `luma * 0.62` rather than neutral grey on purpose: it 
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `exposure` | f32 | `1.0` | Multiplier applied before ACES |
+| `exposure` | f32 | `1.0` | Multiplier applied before ACES. With `auto_exposure` on, the compensation on the meter (below) |
+| `auto_exposure` | bool | `false` | Meter each frame's light and adapt to it, as eyes do |
+| `exposure_min` | f32 | `-4.0` | With `auto_exposure`: the lowest the exposure goes, in stops (0 is x1, -1 half) |
+| `exposure_max` | f32 | `4.0` | With `auto_exposure`: the highest the exposure goes, in stops (+1 double) |
+| `exposure_speed_brighten` | f32 | `3.0` | With `auto_exposure`: how fast the picture comes up in the dark, per second (3 is 95% of the way in a second) |
+| `exposure_speed_darken` | f32 | `5.0` | With `auto_exposure`: how fast the picture comes down in bright light, per second |
+| `exposure_center_weight` | f32 | `0.5` | With `auto_exposure`: how much more the middle of the frame counts than its edges (0 the whole frame alike, 1 leaves the corners out) |
 | `vignette_enabled` | bool | `false` | Darken screen edges |
 | `vignette_intensity` | f32 | `0.3` | Vignette strength |
 | `vignette_smoothness` | f32 | `2.0` | Falloff exponent from center to edge |
 | `dither_enabled` | bool | `false` | 8x8 Bayer ordered dither to reduce banding |
 | `dither_intensity` | f32 | `0.03` | Dither strength. Style 0: linear light (0.02--0.05 for the retro crosshatch). Styles 1 and 2: display levels, where `0.004` (one 8-bit step) hides banding |
 | `dither_style` | u32 | `0` | Where the dither is added: `0` linear light, `1` Bayer in display levels, `2` triangular noise in display levels |
+
+### Auto exposure
+
+A fixed `exposure` is tuned for one light. Snow is the hardest case: an exposure that keeps sunlit powder from clipping leaves a forest's shade nearly black, and one that shows the trees blows the snow out. With `auto_exposure = true` the frame meters itself and the exposure follows the light, as eyes do (#1891).
+
+Each frame, right before the composite, the HDR picture is measured on the GPU: a histogram of its luminance, every pixel counted, the middle of the frame counting more than its corners (`exposure_center_weight`). Two rules read it. The mean of its middle 80% (the darkest and brightest tenth left out, so a black trunk or the sun's disc can't pull it) is put at middle grey, times `exposure`. And the pixel at 98% of the histogram is held at or under where ACES reaches 95% of white, so the brightest of the picture keeps its shading whatever the mean asks: sunlit snow never clips. The lower of the two, kept between `exposure_min` and `exposure_max`, is where the exposure heads. It moves there in stops, at `exposure_speed_brighten` when the picture must come up and `exposure_speed_darken` when it must come down. The composite reads the result in the same frame: nothing waits on a read-back and nothing lags.
+
+With it on, **`exposure` is the compensation**, as on a camera. A meter makes whatever it sees middle grey, so a snowfield would come out grey; a snow scene says so with an `exposure` above 1 (the Mountain example uses 3, which on its open slope draws what its old fixed 0.9 did). An interior is usually fine at 1.
+
+```toml
+[post_process]
+auto_exposure = true
+exposure = 3.0        # snow: three times brighter than grey-world metering
+exposure_max = 1.0    # the trees come out of black but keep their shade
+```
+
+The first frame a scene draws, the first after a camera cut, and each tile of a `--strip` settle on the metered exposure at once, so a `flint render` still is the adapted picture. `flint render --time a..b`, `--frame-step` and `flint capture` adapt frame by frame on their fixed clocks, and draw the same pixels every run. A frame replay meters afresh, settled, and says so in its notes. A scene without `auto_exposure` draws exactly what it did before.
+
+To tune one, render a strip across its light and look at the darkest and brightest tiles:
+
+```bash
+flint render packages/terrain/examples/mountain/mountain.scene.toml \
+    --script-time 40..80 --strip --every 5 -o exposure-strip.png --no-grid
+```
+
+![The Mountain's flight into the forest at 70 s: a fixed exposure of 0.9 (left) and auto exposure (right)](../images/auto-exposure-forest.png)
 
 ### Dither against banding
 
@@ -406,6 +490,32 @@ exposure = 1.0
 ```
 
 All fields are optional --- omitted values use their defaults. The full key list with defaults is in [File Formats](../formats/overview.md), and `flint render --list-effects` prints it from the engine itself (below).
+
+The block is one of several things that can set a key. They are laid one over another, each setting only the keys it names, and a later one wins: the defaults, then the look the scene names with `look = "..."`, then the scene's own keys, then the command line (`--look`, each `--set`, `--style`), then what a script sets with `set_post`, written again every frame it is set. The [quality settings](quality-settings.md#caps-not-settings) come last and only take away: they turn an effect off or lower it, and never add one.
+
+```mermaid
+flowchart TB
+    defaults["Each key's default"]
+    look["The look the scene names<br/>look = NAME"]
+    scene["The scene's own post_process keys"]
+    cli["The command line<br/>--look, then each --set, then --style"]
+    script["A script's set_post values,<br/>written each frame"]
+    caps["Quality caps<br/>turn off or lower, never add"]
+    drawn(["What the frame draws"])
+
+    defaults -- "under" --> look
+    look -- "under" --> scene
+    scene -- "under" --> cli
+    cli -- "under" --> script
+    script -- "capped by" --> caps
+    caps --> drawn
+
+    class defaults,caps kernel
+    class look,scene,script file
+    class cli you
+    class drawn gpu
+```
+<p class="diagram-key"><span class="kernel">the kernel</span><span class="file">the game's files</span><span class="you">you</span><span class="gpu">on the GPU</span></p>
 
 A key that is no field is ignored, so its field keeps its default, and the load warns with the file and the closest known name (#354). It stays ignored under a look: the scene's `look = "..."`, a script's `set_look`, F4's Look and a comic panel lay the scene's keys over the look without it, so that warning is the only message about it (#896). The scene still loads, and `flint validate` shows the same line:
 
@@ -516,7 +626,7 @@ The effect sections are drawn from the effects' descriptors (#741), one a built-
 | Shadows | Enabled, resolution (512 / 1024 / 2048 / 4096; rebuilds the shadow pass) |
 | Lighting | Ambient sky, ambient ground, diffuse wrap, Oren-Nayar, sheen color, sheen strength, Reset lighting |
 | Camera | Vertical FOV |
-| Debug mode | Shading combo over all eight [debug modes](rendering.md#debug-visualization) |
+| Debug mode | Shading combo over the [debug modes](rendering.md#debug-visualization) |
 
 The scene viewer adds two entries of its own: a toggle between the scene's authored `[post_process]` block and the viewer's default look, and **DoF follow**. In the player the menu is compiled in with the `debug-hud` feature (on by default) and F3 deliberately leaves it alone: F3 toggles the scene-component panels (ocean, grass, time of day, and so on), F4 owns this one.
 
@@ -533,7 +643,7 @@ When the post-processing pipeline is active, the engine sets `enable_tonemapping
 5. **Volumetric** --- adds the god-ray texture
 6. **Bloom** --- adds the bloom texture at `bloom_intensity`
 7. **Fog** --- blends fog color by depth and optional height falloff, still in linear HDR
-8. **Exposure** and **ACES tonemapping** --- maps HDR to displayable range
+8. **Exposure** and **ACES tonemapping** --- maps HDR to displayable range; with `auto_exposure` the exposure is the one the meter adapted to this frame, measured just before the composite
 9. **Color grade** --- lift/gamma/gain on the display-referred image
 10. **Desaturation** --- mix toward ash grey
 11. **Vignette** --- edge darkening
@@ -547,6 +657,8 @@ The composite output stays linear; the sRGB render target applies gamma encoding
 When post-processing is disabled (via `--no-postprocess` or the menu), the shader handles tonemapping and gamma internally. This dual-path design ensures backward compatibility with scenes that don't use post-processing.
 
 ## The Reality Styles
+
+> **Package:** `reality`, a standard package: a game has the five reality styles unless its `[packages]` writes `reality = false` ([Packages](packages.md)).
 
 Five whole-frame [styles](stylize-passes.md) make the world visibly stop being itself for a while: `matrix`, `blood`, `drunk`, `tron` and `underwater`. They were render modes 1--5 of the composite until #746, one game's looks (Float's reality tears and its submerged eye) wired into every game's composite pass, tuned by four numbers whose meaning changed per mode. Each is a display style now, with named params and ranges, so `--style`, `--sweep`, `--list-styles`, F4 > Styles and `set_post_style_param` reach them as they reach every other style, and a game that never asks for one never builds it.
 
@@ -605,6 +717,8 @@ flint render scene.toml --style tron:blend_source=tear --set post.tear=0.45 --se
 ```
 
 ### The ocean's tint
+
+> **Package:** `ocean`, a standard package: the tint is a setting of the `ocean` component, which a game has unless its `[packages]` writes `ocean = false` ([Packages](packages.md)).
 
 The `ocean` component's `tint` (0--1) moves its whole palette toward another before any use, so bands, subsurface, foam and reflections agree, and after a script's palette lands, so it can't race one: `tint_deep_color`, `tint_shallow_color`, `tint_sss_color`, `tint_foam_color`, `tint_sky` (what the sky's reflection is multiplied by), `tint_ramp_steps`, `tint_band_wobble`, `tint_pools` (world-anchored pools that spread with the tint; 0 tints evenly), `tint_keep_light` (scaled by the palette's own brightness, so a night sea stays dark) and `tint_below` (only the surface seen from below). `flint schema ocean` lists them.
 

@@ -315,3 +315,113 @@ pre {
         padding: 0 1rem;
     }
 }
+
+/* ========================================
+   Diagrams (theme/js/flint-diagrams.js draws each ```mermaid block)
+
+   A node's role is a class in the diagram's source: `class render kernel`.
+     kernel  the engine's own crates and systems      ember
+     pkg     a package's                               teal
+     host    a program that embeds the engine          violet
+     file    a file on disk, or data read from one     grey, dashed
+     gpu     work done on the GPU                      green
+     you     the person or agent at the keyboard       bright outline
+   ======================================== */
+
+.flint-diagram {
+    --role-kernel-fill: #2b2118;  --role-kernel-line: #E8913A;
+    --role-pkg-fill:    #17282b;  --role-pkg-line:    #4fb3c4;
+    --role-host-fill:   #241f30;  --role-host-line:   #a08be0;
+    --role-file-fill:   #1f1f1f;  --role-file-line:   #8a8a8a;
+    --role-gpu-fill:    #1b2a1e;  --role-gpu-line:    #6fbf73;
+    --role-you-fill:    #1a1a1a;  --role-you-line:    #e8e8e8;
+    margin: 1.6em 0;
+    padding: 1.1em 0.8em;
+    background: var(--flint-bg-deep);
+    border: 1px solid var(--flint-border);
+    border-radius: 6px;
+    text-align: center;
+    overflow-x: auto;
+}
+
+.light .flint-diagram, .rust .flint-diagram {
+    --role-kernel-fill: #fdf1e3;  --role-kernel-line: #b9691c;
+    --role-pkg-fill:    #e6f4f6;  --role-pkg-line:    #1f7f90;
+    --role-host-fill:   #efeafb;  --role-host-line:   #6a52b8;
+    --role-file-fill:   #f4f4f4;  --role-file-line:   #777777;
+    --role-gpu-fill:    #e8f5e9;  --role-gpu-line:    #3b8a40;
+    --role-you-fill:    #ffffff;  --role-you-line:    #2a2a2a;
+    background: #ffffff;
+    border-color: #dddddd;
+}
+
+.flint-diagram svg {
+    max-width: 100%;
+    height: auto;
+}
+
+.flint-diagram .node.kernel :is(rect, polygon, path, circle, ellipse) { fill: var(--role-kernel-fill) !important; stroke: var(--role-kernel-line) !important; }
+.flint-diagram .node.pkg    :is(rect, polygon, path, circle, ellipse) { fill: var(--role-pkg-fill) !important;    stroke: var(--role-pkg-line) !important; }
+.flint-diagram .node.host   :is(rect, polygon, path, circle, ellipse) { fill: var(--role-host-fill) !important;   stroke: var(--role-host-line) !important; }
+.flint-diagram .node.file   :is(rect, polygon, path, circle, ellipse) { fill: var(--role-file-fill) !important;   stroke: var(--role-file-line) !important; stroke-dasharray: 5 4; }
+.flint-diagram .node.gpu    :is(rect, polygon, path, circle, ellipse) { fill: var(--role-gpu-fill) !important;    stroke: var(--role-gpu-line) !important; }
+.flint-diagram .node.you    :is(rect, polygon, path, circle, ellipse) { fill: var(--role-you-fill) !important;    stroke: var(--role-you-line) !important; stroke-width: 1.6px !important; }
+
+.flint-diagram .cluster rect { rx: 6px; ry: 6px; }
+
+/* A diagram the column shrank opens at its drawn size over the page. */
+.flint-diagram-zoomable { cursor: zoom-in; }
+.flint-diagram-zoomable:focus-visible { outline: 2px solid var(--role-kernel-line); outline-offset: 2px; }
+.flint-diagram.flint-diagram-zoomed {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    margin: 0;
+    padding: 2rem;
+    border-radius: 0;
+    overflow: auto;
+    cursor: zoom-out;
+}
+.flint-diagram-zoomed svg { max-width: none !important; margin: 0 auto; display: block; }
+/* No weight or size change on labels: Mermaid sizes each box from the text as it
+   measured it, so a bolder label is clipped. */
+.flint-diagram code {
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+    font-size: 0.92em;
+}
+
+/* The roles' legend under a diagram: `<p class="diagram-key">` with spans */
+.diagram-key {
+    margin: -0.9em 0 1.6em;
+    font-size: 0.85em;
+    color: var(--flint-text-dim);
+    text-align: center;
+}
+.diagram-key span::before {
+    content: "";
+    display: inline-block;
+    width: 0.8em;
+    height: 0.8em;
+    margin: 0 0.35em 0 0.9em;
+    border: 1.5px solid currentColor;
+    border-radius: 2px;
+    vertical-align: -0.05em;
+}
+.diagram-key .kernel { color: #E8913A; }
+.diagram-key .pkg    { color: #4fb3c4; }
+.diagram-key .host   { color: #a08be0; }
+.diagram-key .file   { color: #8a8a8a; }
+.diagram-key .gpu    { color: #6fbf73; }
+.light .diagram-key .kernel, .rust .diagram-key .kernel { color: #b9691c; }
+.light .diagram-key .pkg,    .rust .diagram-key .pkg    { color: #1f7f90; }
+.light .diagram-key .host,   .rust .diagram-key .host   { color: #6a52b8; }
+.light .diagram-key .gpu,    .rust .diagram-key .gpu    { color: #3b8a40; }
+
+/* With scripts off a diagram is its source, like any code block */
+.flint-diagram-failed pre { text-align: left; }
+
+@media print {
+    .flint-diagram { background: #ffffff; border-color: #cccccc; }
+}

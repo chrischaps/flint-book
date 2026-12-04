@@ -4,6 +4,27 @@ A frame is usually seen as one picture. Underneath it are a dozen passes or more
 
 ![The frame debugger on the stylize_props capture: the pass tree on the left with the Scene pass selected and its draw-list layers under it, the HDR scene tonemapped in the middle with a texel read under the cursor, the barrel's draws from every pass on the right, and the frame's GPU time by pass along the bottom](../images/frame-debugger-overview.jpg)
 
+This guide covers the window. To follow it you need a capture, and the next section says how to take one.
+
+A capture is one folder, and every `flint frame` command reads it. `flint render` or the running player writes the folder. `show` prints it as text or JSON, `image` writes a picture of one of its targets, `diff` compares two captures, and `open` is the window this page describes. Those four read only the folder. `replay` is the one that draws the frame again, so it also needs the scene, its assets and a GPU, and it writes what it drew as a new capture the others can read.
+
+```mermaid
+flowchart TB
+    r["flint render --frame-capture"] --> cap
+    p["the player<br/>--capture-frame-at, --capture-on-hitch,<br/>Shift+F2, an input script's capture frame line"] --> cap
+    cap["NAME.flintframe<br/>manifest.json, the targets' images,<br/>replay inputs, a trace when one was recording"]
+    cap --> show["flint frame show<br/>the frame as text or JSON"]
+    cap --> img["flint frame image<br/>one target as a picture"]
+    cap --> diff["flint frame diff A B<br/>what differs between two captures"]
+    cap --> win["flint frame open<br/>the window on this page"]
+    cap --> rep["flint frame replay<br/>draws the frame again<br/>needs the scene, its assets and a GPU"]
+    rep -. "writes a new capture" .-> cap
+    class r,p,show,img,diff,win,rep kernel
+    class cap file
+```
+
+<p class="diagram-key"><span class="kernel">a command</span><span class="file">the capture on disk</span></p>
+
 ## Opening a capture
 
 A capture is the folder `flint render --frame-capture` writes, or the player's `--capture-frame-at`, Shift+F2 and `--capture-on-hitch` ([Profiling: a frame's images](profiling.md#a-frames-images)). Open one with:
@@ -111,6 +132,8 @@ flint frame image grove-cost.flintframe Overdraw --target overdraw -o heat.png
 **How it replays** (ADR 0126 decision 4): the authored scene is loaded the way `flint render` loads it (models, splines, living props, terrain and grass), the captured world is laid over it by entity name, and no game step runs: no scripts, physics, animation or particle simulation. Then the renderer's own state goes back (bone, shadow and echo palettes, part tints, motion holds, the selection), with the camera, the drawn post-process config, the quality and the frame's inputs. A capture the player wrote has its scene's procgen assets resolved as the player resolves them (a render resolves them only for living props), and its final image is compared at the renderer's last pass, since the HUD's `UI` pass is the player's and a replay doesn't draw it. Measured exact: the tavern captured by `flint render` and by the running player at t = 1 s (scripts' torches, particles, an animated patron, a procgen floor), the woozy grove (living trees with echoes, compute grass, shallow wooze), and the fixture scenes. Hiding the lantern of `two_crates` draws every pass image as the same scene written without the lantern does.
 
 **A style's history comes with it** (#1136). ASCII keeps last frame's cells (each cell's tone and depth, its edge length, direction and glyph) to hold a glyph steady from frame to frame, and a user style keeps its `history` targets. A frame read that past and never wrote it, so after the captured frame it still holds the frame before. The capture keeps it under `replay/history/` (`ascii.tone.cells.bin`, `ascii.edges.slots.bin`...; `renderer.style_history` in `inputs.json` names each part, its key and whether the frame drew with it), and the replay hands it back before it draws. A style trusts it only when its own key for the frame is the captured one: the size, the grid and cell, the font and ramp (ASCII), each history target's name, format and size (a user style). Otherwise that part draws fresh, and the replay says why (`history: ascii: the captured tone history was another frame's (cell [9.0,9.0] vs [8.0,8.0]): drawn fresh`, the captured key first); when it takes it, it says that too. Measured on the frozen ASCII motion bench with the camera circling at 0.5 rad/s, the frame at 29/30 s of a 30 fps run at 1280x720: 205,431 of 921,600 pixels off drawn fresh, byte-identical with the history. A capture from before #1136 has no history and its styles draw fresh, as they did.
+
+**A render feature's share comes as its own section** (#1737, ADR 0141 section 9). A package that draws in the renderer's frame (its render feature) writes what it read from the frame's inputs, and what it held, under its own name, so the kernel's format names no package. Its input is `frame.features.<package>` in `inputs.json`, written by the feature from the input it was lent; its state is `renderer.features.<package>`; and the manifest's `features.<package>` holds both, `input` and `state`, as the frame drew them. A replay hands each section back to the feature of that name, which makes its input again and lends it to the frame the way its package did, then draws. A section for a feature the replaying build lacks is named in the replay's notes (`feature-missing: ocean`) and the frame is drawn without it. A capture made before sections existed (no `features` in its `frame` table) still replays: each feature is handed the frame's old fields instead, so one that moved out of the core (the ocean's `ocean_tint`, grass's `grass_time`) reads them from there. `flint frame diff` names each section that differs, by feature and part (`changed  ocean input: tint`), and each one only one capture has. A frame with no feature writes none of this, so its files are what they were.
 
 **What it can't match**, and says so: a game's runtime meshes, grass mask repaints and terrain edits aren't captured. The capture lists these under `replay` in its header, and a replay that differs names them. Each asset is checked against its hash: one that moved, changed or is gone is named (`model card is missing (was models/card.glb)`) and drawn as the load draws any missing asset, and the frame still replays. A capture names the engine commit that drew it: the commit the binary was built from, stamped at compile time, the player's and `flint render`'s alike (since #1290; before it, the HEAD of the checkout the project was in, which in a game's repository was the game's). The replay compares it with the commit the replaying binary was built from, and says whether it draws at that commit or across commits (`captured at engine commit beef94170 and replayed at c798c07fe: the comparison below is across commits`). A capture from another commit replays too, and the comparison says whether this engine draws it the same. A capture with no `replay/` (the frozen fixtures, older writers) opens in every static view and is refused by replay, saying so.
 

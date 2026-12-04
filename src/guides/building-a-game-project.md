@@ -1,10 +1,42 @@
 # Building a Game Project
 
-This guide walks through setting up a standalone game project that uses Flint's engine schemas while defining its own game-specific components, scripts, and assets.
+This guide walks through setting up a standalone game project that uses Flint's engine schemas while defining its own game-specific components, scripts, and assets. It ends with a game that builds, checks and plays from its own repository. You need git, a Rust toolchain and a built `flint` ([Installation](../getting-started/installation.md)).
+
+| On this page | What it covers |
+|---|---|
+| [Setting Up a Game Repository](#setting-up-a-game-repository) | `flint init`, the engine subtree, templates |
+| [Directory Structure](#directory-structure) | Which folder each kind of file lives in |
+| [The Project Manifest](#the-project-manifest) | `flint.toml` |
+| [Packages a game uses](#packages-a-game-uses) | `[packages]`, `flint build`, a game's own binary and packages |
+| [Multi-Schema Layering](#multi-schema-layering) | The game's schemas over the engine's, then components, archetypes and a scene |
+| [Running the Game](#running-the-game) | Playing it, and where assets are found |
+| [Engine Subtree Workflow](#engine-subtree-workflow) | Pulling a newer engine, and reading its changelog |
 
 ## Setting Up a Game Repository
 
 Game projects live in their own git repositories with the Flint engine included as a git subtree at `engine/`. This gives you a single clone with everything needed to build and play, while keeping game and engine commits separate.
+
+The repository has three parts. `flint.toml` at its root marks the project and lists the schema folders, the engine's first and the game's own after it. The game's own files sit in folders beside it, one folder per kind. `engine/` is the Flint repository's tree, brought in and updated by `git subtree`, and `flint build` writes the game's `flint-player` and `flint` into its `target/` folder.
+
+```mermaid
+flowchart TB
+    flint["the Flint repository"]
+    subgraph repo["my_game, your git repository"]
+        direction TB
+        toml["flint.toml<br/>marks the root, lists the schema folders,<br/>the start scene and [packages]"]
+        own["the game's own files<br/>scenes/, scripts/, schemas/, config/, ui/,<br/>models/, sprites/, audio/"]
+        eng["engine/<br/>the engine's crates, schemas and packages"]
+        bins["engine/target/<br/>the game's flint-player and flint"]
+    end
+    flint -- "git subtree add, later pull" --> eng
+    toml -- "schemas: engine/schemas first" --> eng
+    toml -- "then the game's schemas" --> own
+    eng -- "flint build" --> bins
+    class flint,toml,own,bins file
+    class eng kernel
+```
+
+<p class="diagram-key"><span class="file">files and folders</span><span class="kernel">the engine</span></p>
 
 ### 1. Start the project with `flint init`
 
@@ -147,7 +179,7 @@ Error: no scene given: pass one (a path to a .scene.toml), or name the project's
 
 ## Packages a game uses
 
-The engine comes in packages ([Packages](../concepts/packages.md) says what one is and walks through adding one; [The `package` Command](../cli-reference/overview.md#the-package-command) lists them): the kernel every game has, the standard `procgen` and `debug-hud`, and the features `living` (living props and the wooze field), `music`, `rhythm` and `ai`. `[packages]` in `flint.toml` lists the ones the game uses:
+The engine comes in packages ([Packages](../concepts/packages.md) says what one is and walks through adding one; [The `package` Command](../cli-reference/overview.md#the-package-command) lists them): the kernel every game has, the standard packages a game has unless it leaves one out (`procgen`, `debug-hud`, `physics`, `audio` and the rest), and the features `living` (living props and the wooze field), `music`, `rhythm`, `ai`, `rig-2d` and `vehicle`. `[packages]` in `flint.toml` lists the ones the game uses:
 
 ```toml
 [packages]
@@ -202,24 +234,25 @@ procgen = false   # nothing scanned uses it
 (a `= false` line is yours to add: `--write` never writes one, since it changes what `flint build` gives the game)
 ```
 
-`--write` prints the same line under `not written` and leaves it out of the file. With it added by hand, `flint build --dry-run` says `left out  procgen, ai, living, music, rhythm`, and the player has no `procgen` feature.
+`--write` prints the same line under `not written` and leaves it out of the file. With it added by hand, `flint build --dry-run` says `left out  procgen, ai, living, music, rhythm, rig-2d, vehicle`, and the player has no `procgen` feature.
 
 Under `--json` it is one document: `root`, `packages` (each with `name`, `tier`, `uses` as `file`, `kind`, `item`, `required_by`, and `set_to_false`), `lines` (what `--write` would add), `leave_out` (each standard package to leave out, as `name` and `line`), `unused` (listed with a version, reached by nothing scanned) and `written`. A player links what it was built with, whatever the list says; [`flint build`](#building-the-game-flint-build) builds one with the listed packages and nothing else.
 
 ### Building the game: `flint build`
 
-`flint build` builds the project's `flint-player` and `flint` from its package list. It reads `[packages]` against the engine's manifests, turns each package that is in into the Cargo features its manifest names (on `flint-player`, `flint-cli`, or both: whichever has the feature), keeps each crate's build options (`audio`, `gamepad`, `frame-history`, `dialogs`), and runs `cargo build --no-default-features` with those features in the engine workspace. It prints the plan, the exact cargo command and where the binaries landed. `--dry-run` prints the same and builds nothing:
+`flint build` builds the project's `flint-player` and `flint` from its package list. It reads `[packages]` against the engine's manifests, turns each package that is in into the Cargo features its manifest names (on `flint-player`, `flint-cli`, or both: whichever has the feature), keeps each crate's build options (`sound`, `gamepad`, `frame-history`, `dialogs`; [Leaving out build options](#leaving-out-build-options) says how to drop them), and runs `cargo build --no-default-features` with those features in the engine workspace. It prints the plan, the exact cargo command and where the binaries landed. `--dry-run` prints the same and builds nothing. This is a project with an empty `[packages]` table (the long lists are cut short here with `...`):
 
 ```text
 $ flint build --dry-run
 project   C:/games/my_game
 engine    C:/games/my_game/engine (the project's engine/)
-packages  engine (the kernel), debug-hud (standard), procgen (listed)
-left out  ai, living, music, rhythm
-player    debug-hud, procgen + audio, gamepad, frame-history
-flint     procgen + audio, gamepad, dialogs
+packages  engine (the kernel), animation (standard), ascii (standard), audio (standard), ... watercolor (standard)
+left out  ai, living, music, rhythm, rig-2d, vehicle
+launcher  flint-player, its stock list from these features: engine, animation, ascii, audio, ... watercolor
+player    animation, ascii, audio, ... watercolor + sound, gamepad, frame-history
+flint     animation, ascii, audio, ... watercolor + sound, gamepad, dialogs
 
-cargo build -p flint-player -p flint-cli --bin flint-player --bin flint --no-default-features --features flint-player/debug-hud,flint-player/procgen,flint-player/audio,flint-player/gamepad,flint-player/frame-history,flint-cli/procgen,flint-cli/audio,flint-cli/gamepad,flint-cli/dialogs
+cargo build -p flint-player -p flint-cli --bin flint-player --bin flint --no-default-features --features flint-player/animation,flint-player/ascii,...,flint-cli/dialogs
   in C:/games/my_game/engine
 
 Would write (--dry-run built nothing):
@@ -227,11 +260,73 @@ Would write (--dry-run built nothing):
   flint         C:/games/my_game/engine/target/debug/flint.exe
 ```
 
+The same steps as a picture. A game with packages of its own takes the branch on the right: `flint build` writes a small launcher crate for the project in the engine's `launch/` folder, which lists the engine's packages and then the game's, and builds that in place of the stock pair. Either way the binaries land in the engine's `target/` folder.
+
+```mermaid
+flowchart TB
+    toml["flint.toml<br/>[packages]"] --> plan
+    man["the engine's package manifests<br/>engine/packages/NAME/package.toml"] --> plan
+    plan["the plan<br/>which packages are in, which are left out"]
+    plan --> feat["Cargo features<br/>each package that is in, plus the build options<br/>sound, gamepad, frame-history, dialogs"]
+    feat --> q{"does the game have<br/>packages of its own?"}
+    q -- "no" --> stock["cargo build --no-default-features<br/>flint-player and flint-cli<br/>with those features"]
+    q -- "yes" --> launch["a launcher crate written in engine/launch/<br/>the engine's packages, then the game's"]
+    launch --> lbuild["cargo build of the launcher<br/>its flint-player and flint"]
+    stock --> bins["engine/target/debug or release<br/>flint-player and flint"]
+    lbuild --> bins
+    class toml,man,bins file
+    class plan,feat,q,stock,launch,lbuild kernel
+```
+
+<p class="diagram-key"><span class="file">files</span><span class="kernel">what flint build does</span></p>
+
 - `--release` builds optimized binaries, `--target <triple>` for another platform (the binaries land under `target/<triple>/`).
 - The engine is `--engine-path <dir>`, else the project's `engine/` subtree, else the engine its schemas name, else the tree this `flint` was built from.
 - With no `[packages]` table every package is in: the same binaries as a plain `cargo build`.
 - A project that drops `debug-hud` is built in two cargo runs, the player alone and then the CLI. `flint-cli` turns on the player's debug panels (its windows draw them), and one run would give them back to the player.
-- Under `--json` it is one document: `packages` (each with `name`, `tier` and `why`), `left_out`, `features`, `games`, `commands`, `argv`, `runs` (each with `command`, `argv`, `dir` and `binaries`), `binaries`, `dry_run`, and after a build `built`, `seconds` and `set_aside`.
+- Under `--json` it is one document: `packages` (each with `name`, `tier` and `why`), `left_out`, `without` (each option left out, as `name` and `by`), `features` (each crate's `packages`, `options` and `without`), `games`, `commands`, `argv`, `runs` (each with `command`, `argv`, `dir` and `binaries`), `binaries`, `dry_run`, and after a build `built`, `seconds` and `set_aside`.
+
+#### Leaving out build options
+
+A build option is a crate's default feature that is no package's: it reaches the machine rather than adding to the game. There are four:
+
+| Option | Crates | What it brings |
+|---|---|---|
+| `sound` | `flint-player`, `flint` | The sound device (the `audio` package's sounds play through it) |
+| `gamepad` | `flint-player`, `flint` | Gamepads (libudev on Linux) |
+| `dialogs` | `flint` | The editors' file dialogs |
+| `frame-history` | `flint-player` | The always-on frame history: the last few hundred frames kept whether or not `--perf` is on, so a hitch can be asked about after it happened (without it, `FLINT_FRAME_HISTORY=1` still turns it on for a run) |
+
+`--without` leaves them out of a build, comma-separated, and `[build] without` in `flint.toml` does the same for every build of the project. The two add up. A headless or CI build of a game's tools, on a machine with no sound card, no libudev and no file dialogs:
+
+```bash
+flint build --dry-run --without sound,gamepad,dialogs
+```
+
+```text
+without   sound (--without), gamepad (--without), dialogs (--without)
+player    animation, ascii, audio, ... watercolor + frame-history (without sound, gamepad)
+flint     animation, ascii, audio, ... watercolor (without sound, gamepad, dialogs)
+
+cargo build -p flint-player -p flint-cli --bin flint-player --bin flint --no-default-features --features flint-player/animation,flint-player/ascii,...,flint-player/frame-history,flint-cli/animation,...,flint-cli/watercolor
+```
+
+A shipped game that wants no frame history says so once:
+
+```toml
+[build]
+without = ["frame-history"]
+```
+
+`flint` turns on the player's `frame-history` in the player it links, so this player is built in a cargo run of its own, then `flint` (the plan says `Two runs:` and why). The JSON's `without` names each option and who named it (`--without`, `flint.toml`, or both), and each crate's `features` entry lists its `without`.
+
+A name that is no option is refused before anything builds, naming the options there are:
+
+```text
+Error: --without soud: no build option of flint-player or flint-cli is called that (did you mean `sound`?); the build options are sound, gamepad, frame-history, dialogs
+```
+
+A package's name is refused too, since a package leaves the build through `[packages]`: `--without audio` says to write `audio = false` there, and that the sound device alone is `sound`. A game's own binary (next section) that would turn a left-out option back on is refused naming the line: its launcher dependency pinning it in `features`, a default feature of the game's that turns it on, or, for `frame-history`, a dependency on `flint-cli`, which turns it on in the player.
 
 #### A game's own binary
 
@@ -240,7 +335,7 @@ A game that embeds `PlayerApp` in a crate of its own ([Player Extensions](player
 ```text
 game      lantern-game (C:/games/lantern-game/Cargo.toml): its own binary, on flint-player's features
 
-cargo build -p lantern-game --bin lantern-game --no-default-features --features flint-player/debug-hud,flint-player/procgen,flint-player/audio,flint-player/gamepad,flint-player/frame-history
+cargo build -p lantern-game --bin lantern-game --no-default-features --features flint-player/debug-hud,flint-player/procgen,flint-player/sound,flint-player/gamepad,flint-player/frame-history
   in C:/games/lantern-game
 ```
 
@@ -261,19 +356,50 @@ Added the `toy` package, the game's own, in packages/toy:
   packages/toy/crates/toy-package/src/cli.rs
 ```
 
-It brings a component (`toy_spin`, which turns an entity about its up axis), a script module (`toy`, with `toy_spinners`), a command (`flint toy spins <scene>`) and the crate that holds them. The crate's `player` part is a `Package` with a scene subsystem, as the engine's packages have, and its `cli` part is a `CliExtension`. Its `Cargo.toml` names the engine's crates by path: from `engine/` in a subtree project, by the engine's own path otherwise. A game package is listed like a feature package: it is in when `[packages]` names it, or when there is no `[packages]` table. Its schemas load after the game's own `schemas/`, so `flint check` names the line to add when a scene uses its component and the list leaves it out.
+It brings a component (`toy_spin`, which turns an entity about its up axis), a script module (`toy`, with `toy_spinners`), a command (`flint toy spins <scene>`) and the crate that holds them. The crate's `player` part is a `Package` with a scene subsystem, as the engine's packages have, and its `cli` part is a `CliExtension`. Its `Cargo.toml` names the engine's crates by path: from `engine/` in a subtree project, by the engine's own path otherwise. A game package is listed like a feature package: it is in when `[packages]` names it, or when there is no `[packages]` table. Its schemas load after the game's own `schemas/`, so `flint check` names the line to add when a scene uses its component and the list leaves it out. `flint package list` lists it after the engine's packages, by tier `game`, and `flint package used` names it for a scene that uses it, so `--write` adds its line.
 
-When a listed game package has Rust (`[rust] player` or `cli` in its manifest), `flint build` writes a launcher crate for the game into the engine, `<engine>/launch/<game id>/`, and builds that in place of the stock binaries. That folder is gitignored and a member of the engine's workspace, so the engine's crates are reused and the engine's `.cargo/config.toml` applies. The launcher's `flint-player` and `flint` are the stock list of the build's features, then each game package. `Cargo.lock` is put back as it was afterwards, so a subtree stays clean:
+When a listed game package has Rust (`[rust] player` or `cli` in its manifest), `flint build` writes a launcher crate for the game into the engine, `<engine>/launch/<game id>/`, and builds that in place of the stock binaries. That folder is gitignored and a member of the engine's workspace while the build runs, so the engine's crates are reused and the engine's `.cargo/config.toml` applies. The launcher's `flint-player` and `flint` are the stock list of the build's features, then each game package. Afterwards `Cargo.lock` is put back as it was, and the launcher waits in the engine's target folder (`target/flint-launch/<game id>/`) until the next build moves it back, already compiled. So the engine, whether a subtree or a checkout a game's `--engine path` names, is left as the build found it:
 
 ```text
 launcher  flint-launch-lantern (engine/launch/lantern, written by this build): flint-player and flint with engine, debug-hud, procgen, toy
+          toy-package (toy's): player, cli
 
 cargo build -p flint-launch-lantern --bin flint-player --bin flint
 ```
 
-The binaries land where the stock ones do. The stock `flint` and `flint-player` can't run the package's code, so with it listed they stop with the `unbuilt-package` error below. To take a package out, delete its folder and its `[packages]` line: the next `flint build` removes the launcher it wrote and builds the stock pair again.
+The line under `launcher` is each of the package's crates, with the features the launcher turns on in it. A game package's manifest can have the two tables an engine package's has ([Packages](../concepts/packages.md)), and the launcher reads them itself:
 
-**Which to use.** Write a game package for anything the engine's packages could have been: components and scene subsystems, a hand in each fixed physics step, script modules, commands. A game package gets the same hooks as the engine's, `flint check` knows its components, and leaving it out takes all of it out. Keep a [game binary](#a-games-own-binary) when you need what only an embedder has: your own `main`, window or event-loop setup, or a `PlayerExtension` you already have and don't want to move yet. `PlayerExtension` gets no new hooks; new ones go on `Subsystem` ([ADR 0137](https://github.com/chrischaps/Flint/blob/main/docs/adr/0137-the-public-package-api.md), decision 7). One build doesn't do both yet: a game binary at the project root links the stock packages, not the game's own.
+```toml
+[rust.devices]
+sound = ["toy-package/device"]     # on unless the build leaves out sound
+
+[with.debug-hud]
+features = ["toy-package/debug-hud"]   # on unless flint.toml says debug-hud = false
+```
+
+A `[rust.devices]` line is on when the build has that device, so `flint build --without sound` builds the crate without `device`. A `[with.<other>]` line is on when the build has `<other>`: a standard package unless `[packages]` sets it to `false`, a feature package only when `[packages]` lists it, and any package when there is no `[packages]` table. Both name `crate/feature`, and the crate must be one of the package's `[provides] crates`. A crate that only such a line names joins the launcher while the line is on. `flint build --dry-run` shows the result before anything is built (`launcher.crates` in its JSON).
+
+The binaries land where the stock ones do. The stock `flint` and `flint-player` can't run the package's code, so with it listed they stop with the `unbuilt-package` error below. Nor can the web player, which is the engine's own page: `flint export web` of a game whose list lets in a game package with `[rust] player` stops before writing anything, naming the package. To take a package out, delete its folder and its `[packages]` line: the next `flint build` removes the launcher it wrote and builds the stock pair again.
+
+**Which to use.** Write a game package for anything the engine's packages could have been: components and scene subsystems, a hand in each fixed physics step, script modules, commands. A game package gets the same hooks as the engine's, `flint check` knows its components, and leaving it out takes all of it out. Keep a [game binary](#a-games-own-binary) when you need what only an embedder has: your own `main`, window or event-loop setup, or a `PlayerExtension` you already have and don't want to move yet. `PlayerExtension` gets no new hooks; new ones go on `Subsystem` ([ADR 0137](https://github.com/chrischaps/Flint/blob/main/docs/adr/0137-the-public-package-api.md), decision 7). A build can do both.
+
+**A game binary with game packages.** Cargo can't add a crate to someone else's binary, so a game binary takes its game packages the way the launcher does: its crate depends on each package's crate, and its `main` hands their parts to the kernel first, before anything loads a scene:
+
+```rust
+fn main() -> anyhow::Result<()> {
+    // The stock list of this build, then the game's own packages
+    flint_player::packages::launch_with(&[&toy_package::player::PACKAGE]);
+    // ... PlayerApp as before
+}
+```
+
+`flint init --package <name>` adds the dependency for you when the project root is a crate on `flint-player` or `flint-cli` (`toy-package = { path = "packages/toy/crates/toy-package", features = ["player"] }`), and prints that line. `flint build` then turns on the package's `player` part in the binary's run (and its `cli` part for a crate on `flint-cli`, whose `cli::extensions()` go to `flint_cli::run_with`), and names it on the plan's game line:
+
+```text
+game      spin-game (C:/games/spin-game/Cargo.toml): its own binary, on flint-player's features, with toy
+```
+
+It refuses before anything builds, naming both lines, when the crate doesn't depend on a listed game package, and when it depends on one the list leaves out. A binary whose `main` forgot the call refuses to start before its window, and says the call to add.
 
 On Windows a running binary can't be overwritten, and the `flint.exe` running the build is one of the two it writes. So before Cargo runs, `flint build` renames each output binary that exists to `<name>.old.exe` beside it. Windows allows that while it runs. A failed build renames it back. A copy still running is deleted the next time that binary starts ([ADR 0136](https://github.com/chrischaps/Flint/blob/main/docs/adr/0136-the-package-model.md), decision 10).
 
@@ -285,6 +411,18 @@ flint.toml: 1 error
   error[unbuilt-package]: this flint was built without the `living` package, which flint.toml uses
       hint: run `flint build` in the project: it builds a flint, a flint-player and the game's own binary with the packages flint.toml lists (`flint build --dry-run` shows the cargo commands)
 ```
+
+A script that calls a function of the missing package hears it at the call too, as the package's rather than as a function nobody has: the manifest's `[provides] script_functions` lists every function its script modules declare, which is how a `flint` built without the package knows the name (`flint init --package` writes the list; add each function you declare to it).
+
+```text
+scripts/toy_probe.rhai: 2 errors
+  error[unbuilt-package] 2:13: `toy_spinners` is a script function of the `toy` package, which this flint was built without
+      hint: run `flint build` in the project: it builds a flint, a flint-player and the game's own binary with the packages flint.toml lists (`flint build --dry-run` shows the cargo commands)
+  error[unknown-function] 3:13: no script function `toy_spinnerz`
+      hint: `flint script api --filter <text>` lists the API; a game's own function passes with `--allow <name>` or `--api <listing.json>`
+```
+
+A name no package has, like the typo on line 3, is still `unknown-function`.
 
 When the package's folder is in the engine's `packages/` but `scripts/package-sync.py` hasn't run since it was added, `flint build` can't build it either, so the hint names the script first ([A package is a folder](../concepts/packages.md#a-package-is-a-folder)):
 

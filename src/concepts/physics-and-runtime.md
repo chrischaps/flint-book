@@ -4,20 +4,63 @@
 
 Flint's runtime layer transforms static scenes into interactive, playable experiences. The `flint-runtime` crate provides the game loop infrastructure, and `flint-physics` (the physics package's crate, `packages/physics/`) integrates the Rapier 3D physics engine for collision detection. The player walks on it through the `first-person` package ([First-person walking](#first-person-walking)).
 
+This page says what runs each frame and in what order, how a scene gives an entity a body and a collider, and how keys, pads and touches become the actions a script reads.
+
+### On this page
+
+| Section | What it answers |
+|---|---|
+| [The Game Loop](#the-game-loop) | What a frame runs, in order, and how fixed physics steps fit a variable frame rate |
+| [Physics with Rapier 3D](#physics-with-rapier-3d) | The `rigidbody`, `collider` and `joint` components, and who moves each kind of body |
+| [Joints](#joints), [Scaled colliders](#scaled-colliders), [Mesh and convex colliders](#mesh-and-convex-colliders), [Collision layers](#collision-layers) | The details of each |
+| [Raycasting](#raycasting), [Navigation](#navigation) | Asking the physics world a question from a script |
+| [First-person walking](#first-person-walking) | The built-in character controller |
+| [Input System](#input-system) | Bindings, actions, the config layers, Escape, debug keys, pads and rebinding |
+| [Runtime Physics Updates](#runtime-physics-updates) | What physics syncs with the world at each fixed step |
+
 ## The Game Loop
 
 The game loop uses a **fixed-timestep accumulator** pattern. Physics simulation steps at a constant rate (1/60s by default) regardless of how fast or slow the rendering runs. This ensures deterministic behavior across different hardware.
 
-The loop structure:
+The loop structure, in the order a frame runs it ([A Frame, Start to Finish](../architecture/frame.md) has every stage):
 
-1. **Tick the clock** --- advance time, accumulate delta into the physics budget
-2. **Process input** --- read keyboard and mouse state into `InputState`
-3. **Fixed-step physics** --- while enough time has accumulated, step the physics simulation
-4. **Character controller** --- apply player movement based on input and physics state
-5. **Update audio** --- sync listener position to camera, process trigger events, update spatial tracks
-6. **Advance animation** --- tick property tweens and skeletal playback, write updated transforms to ECS, upload bone matrices to GPU
-7. **Run scripts** --- execute Rhai scripts (`on_update`, event callbacks), process deferred commands (audio, events)
-8. **Render** --- draw the frame with the current entity positions, HUD overlay (crosshair, interaction prompts)
+1. **Tick the clock** --- the wall time since the last frame, clamped to 0.25 s and multiplied by the time scale, is the frame's `delta_time`, and is added to the accumulator
+2. **Input and events** --- the frame's keys, buttons, pads and touches are in `InputState`, and the frame's events are gathered: the contacts the last frame's physics steps found, the events extensions and scripts fired, and one for each action pressed or released
+3. **Run scripts** --- `on_init` for new scripts, the event callbacks, then `on_update`
+4. **Fixed-step physics** --- while a whole step (1/60 s) is due, run one and take its time off the accumulator: the character controller walks, entity transforms are copied into Rapier, forces are applied, Rapier steps, and dynamic bodies' transforms are written back. A frame runs no step, one, or several
+5. **Camera** --- follows the player's eye
+6. **Tweens and script commands** --- property tweens advance, then what scripts asked for (a sound, a style, a scene change) is applied
+7. **Script UI** --- `on_draw_ui`
+8. **Sound, animation, particles** --- the listener follows the camera, skeletal playback writes transforms and bone matrices, particles step
+9. **Render** --- draw the frame with the current entity positions and the HUD
+
+```mermaid
+flowchart TB
+    tick["Tick the clock:<br/>wall time, clamped to 0.25 s,<br/>times the time scale"]
+    acc["Added to the accumulator"]
+    scripts["Input, events, then scripts:<br/>on_update with this frame's delta_time"]
+    due{"Is a whole step<br/>(1/60 s) due?"}
+    step["One fixed step:<br/>walk, transforms in, forces,<br/>Rapier, transforms out"]
+    take["Take one step's time<br/>off the accumulator"]
+    rest["The rest of the frame:<br/>camera, tweens, script commands,<br/>script UI, sound, animation, particles"]
+    render["Render"]
+
+    tick --> acc
+    acc --> scripts
+    scripts --> due
+    due -- "yes" --> step
+    step --> take
+    take --> due
+    due -- "no" --> rest
+    rest --> render
+
+    class tick,acc,scripts,due,take,rest kernel
+    class step pkg
+    class render gpu
+```
+<p class="diagram-key"><span class="kernel">the kernel</span><span class="pkg">the physics package</span><span class="gpu">on the GPU</span></p>
+
+Scripts run **before** the frame's physics steps, so a transform or a joint target a script writes in `on_update` is what this frame's steps read, and the contacts those steps find reach `on_collision` at the start of the next frame. A game state that pauses physics, and a headless capture, still take each due step's time off the accumulator but run nothing in it.
 
 Scripts, audio, animation and particles implement the `RuntimeSystem` trait: `initialize()` when a scene is entered and `update()` once a frame. Nothing holds a list of them: the player calls each by its type, in the order above, and skips one the game state pauses (see [Game states](scripting.md#game-state-machine-api)). Physics is stepped at the fixed rate instead, by `PhysicsSystem::fixed_update(world, dt, events)`; a subsystem that pushes bodies once a step (a raycast vehicle's suspension) runs inside each step, after the sync-in and before Rapier's step, through `PhysicsSystem::fixed_update_in` and `Subsystem::fixed_update`, which finds physics in its context's resources (`flint_physics::of_mut(ctx.resources)`, #1616) ([ADR 0137](https://github.com/chrischaps/Flint/blob/main/docs/adr/0137-the-public-package-api.md), #1551), so it acts the same at 30 frames a second as at 144. Optional parts of the player, such as living props, are its subsystems ([ADR 0117](https://github.com/chrischaps/Flint/blob/main/docs/adr/0117-player-subsystems-and-one-game-step.md)).
 
@@ -39,15 +82,40 @@ Three component schemas define physics properties:
 
 **Rigidbody** (`rigidbody.toml`) --- determines how an entity participates in physics:
 - `body_type`: `"static"` (immovable world geometry, the default), `"dynamic"` (simulated), or `"kinematic"` (script-controlled; `"kinematic_velocity"` for a velocity-based one). A misspelt value fails `flint validate`
-- `mass`, `gravity_scale`, `linear_damping`, `angular_damping`
+- `mass`: the body's whole mass in kilograms (default 1), whatever the size of its collider. The collider gives the mass its shape, so the body's centre of mass and its inertia are the collider's, but the collider adds no weight of its own: a 0.5 m box and a 2 m box with `mass = 1.5` both weigh 1.5 kg. A body with no collider holds its mass as a small sphere at its origin. A mass of 0 or less weighs 1 kg, with a warning
+- `gravity_scale`, `linear_damping`, `angular_damping`
 - `mode_2d`: lock to the XY plane (Z = 0, Z rotation only)
+- `ccd`, `soft_ccd`: keep a fast body from passing through thin colliders; see [Fast bodies and thin walls](#fast-bodies-and-thin-walls)
+
+The body type says who moves the body. A **static** body stays where it was made. A **kinematic** body follows its entity's transform: whatever a script, a tween or a controller wrote there is copied into Rapier at each fixed step, and the body pushes dynamic bodies out of its way. A **dynamic** body is moved by Rapier (gravity, contacts, joints), and after each fixed step its pose is written back to the entity's `position` and `rotation_quat`. A script can still place a dynamic body: a `set_position` on it is carried over at the next step, and the body keeps its velocity.
+
+```mermaid
+flowchart TB
+    writer["A script, a tween or a controller<br/>writes the entity's transform"]
+    kin["Kinematic body<br/>follows the transform"]
+    stat["Static body<br/>stays where it was made"]
+    dyn["Dynamic body<br/>moved by gravity, contacts and joints"]
+    back["The entity's position<br/>and rotation_quat"]
+
+    writer -- "copied in at each fixed step" --> kin
+    writer -- "set_position: moved there at the next step, velocity kept" --> dyn
+    kin -- "pushes" --> dyn
+    stat -- "blocks" --> dyn
+    dyn -- "written back after each fixed step" --> back
+
+    class writer,back file
+    class kin,stat,dyn pkg
+```
+<p class="diagram-key"><span class="file">the world and your scripts</span><span class="pkg">the physics package</span></p>
 
 **Collider** (`collider.toml`) --- defines the collision shape:
 - `shape`: `"box"`, `"sphere"`, `"capsule"`, `"cylinder"` (Y axis, `size = [diameter, height]`), `"sprite"` (auto-sized from the `sprite` component), `"mesh"` (the triangles of the entity's model) or `"convex"` (their hull); see [Mesh and convex colliders](#mesh-and-convex-colliders)
 - `size`: dimensions of the collision volume, before the entity's scale
 - `model`: the model a `mesh` or `convex` takes its triangles from, when not the entity's own `model.asset`
-- `friction`, `restitution`: surface response
+- `friction`, `restitution`: surface response (0.5 and 0 unsaid), combined with the other collider's at each contact; see [How two surfaces combine](#how-two-surfaces-combine)
+- `friction_combine`, `restitution_combine`: how they combine, `"average"` (the default), `"min"`, `"multiply"` or `"max"`
 - `is_sensor`: detect overlaps without producing contacts
+- `double_sided`: a `mesh` whose faces meet things from both sides; see [Mesh and convex colliders](#mesh-and-convex-colliders)
 - `offset`, `rotation`: collider pose relative to the entity (added to the `bounds` centre; `rotation = [0, 0, 90]` lays a cylinder on its side as a wheel)
 - `layer`, `mask`: the collision layer it is on and the layers it meets; see [Collision layers](#collision-layers)
 
@@ -59,6 +127,20 @@ Three component schemas define physics properties:
 - `motor_target`, `motor_stiffness`, `motor_damping`, `motor_max_force`, `motor_model`: a position motor that scripts retarget each frame
 - `motor_axis`: which angular axis a spherical joint's motor and limits act on
 - `contacts_enabled`: let the two jointed bodies collide
+
+#### How two surfaces combine
+
+A contact has one friction and one restitution, made from the two colliders' values. Unless either collider says otherwise they are **averaged**, so a ball with `restitution = 0.9` dropped on a floor that says nothing (0) bounces as 0.45 and comes back to about 20% of its drop, not 81%. Each collider can choose the rule with `restitution_combine` and `friction_combine`, and of the two colliders' rules the later in this list wins: `"average"`, `"min"`, `"multiply"`, `"max"`. So a superball keeps its own bounce on any floor:
+
+```toml
+[entities.superball.collider]
+shape = "sphere"
+size = [0.5, 0.5, 0.5]
+restitution = 0.9
+restitution_combine = "max"   # the higher of the two: 0.9 on a floor of 0
+```
+
+Dropped 2 m on a default floor it comes back 1.62 m, 0.81 of the drop (e² for e = 0.9). In the same way an ice block saying `friction_combine = "min"` slides on anything, at its own friction or the surface's, whichever is lower. The terrain and spline colliders always average.
 
 **A collider needs a rigidbody.** Colliders are given to the physics world as part of their entity's rigidbody, so a `collider` on an entity with no `rigidbody` collides with nothing. For scenery, add `[entities.<name>.rigidbody]` with `body_type = "static"`. The player says so when it finds one:
 
@@ -106,6 +188,62 @@ Then play the scene:
 ```bash
 flint play my_scene.scene.toml
 ```
+
+### Gravity
+
+Bodies fall at 9.81 m/s² straight down unless something says otherwise.
+A project sets its own gravity in `flint.toml`, beside its
+[collision layers](#collision-layers), and a scene sets its own in a
+`[physics]` table, which wins over the project's:
+
+```toml
+# flint.toml: every scene of the game, unless it says its own
+[project.physics]
+gravity = [0.0, -3.71, 0.0]   # Mars
+```
+
+```toml
+# moon.scene.toml: this scene only
+[physics]
+gravity = [0, -1.62, 0]
+```
+
+On the Moon a body dropped from rest falls 0.81 m in its first second
+(0.82 by the physics' 1/60 s steps), and the first-person walker's jump
+rises about six times as high: the walker falls by the world's gravity,
+times its own `character_controller.gravity_scale`, as a body does by its
+`rigidbody.gravity_scale`.
+
+A script changes it while the scene plays, from the next physics step:
+a whole hall's "on the Moon" switch, or a pull that turns sideways to tip
+everything into a corner. Every body is woken to feel the change, even one
+that had come to rest. The next scene starts from its own `[physics]`
+again.
+
+```rhai
+fn on_interact() {
+    let g = get_gravity();
+    if g.y < -5.0 {
+        set_gravity(0.0, -1.62, 0.0);
+    } else {
+        set_gravity(0.0, -9.81, 0.0);
+    }
+}
+```
+
+<!-- script-api:begin set_gravity get_gravity -->
+<!-- Generated by `flint script api --book` from the engine's declarations (crates/flint-script/src/api/, or the ScriptModule of a feature that owns its module): edit the doc there, not here. CI's headless job runs --check-book. -->
+
+| Function | Returns | Description |
+|---|---|---|
+| `set_gravity(x: num, y: num, z: num)` | — | Set the world's gravity (metres a second a second, world space) from the next physics step, for the rest of the scene: \``set_gravity(0.0, -1.62, 0.0)`\` is the Moon, a sideways pull tips a hall. Every body is woken to feel it, and a character controller falls by its y. The next scene starts from its own \`\[physics\] gravity\` again. |
+| `get_gravity()` | `map`: `#{x, y, z}`: the scene's \`\[physics\] gravity\`, else the project's, else `#{x: 0, y: -9.81, z: 0}`, until a script sets it; () with no physics | The world's gravity in metres a second a second, as the last physics step pulled (a \``set_gravity`\` this frame reads back from the next frame). |
+
+<!-- script-api:end -->
+
+`set_time_scale` is not the same: a slowed fall still lands at the speed
+its height gives it, only later. The walker falls by gravity's `y` alone,
+so a sideways pull moves bodies and leaves the walker standing.
 
 ### Joints
 
@@ -164,6 +302,22 @@ Rules that follow from the implementation:
   parent's scaled frame. A joint's `anchor` stays metres along the entity's
   axes, its scale not applied; a scaled jointed body is warned about once.
   See [Scaled colliders](#scaled-colliders).
+- **A round body needs no model.** Since a jointed body keeps unit scale, give
+  it a `bounds` the size of its collider with the same `shape`, and it is drawn
+  as its collider ([Shapes drawn from bounds](rendering.md#shapes-drawn-from-bounds)).
+  A capsule link of a chain:
+
+  ```toml
+  [entities.link_1.bounds]
+  min = [-0.08, -0.3, -0.08]
+  max = [0.08, 0.3, 0.08]
+  shape = "capsule"
+  [entities.link_1.collider]
+  shape = "capsule"
+  size = [0.16, 0.6, 0.16]
+  ```
+
+  ![A chain of three capsule links and a sphere bob on spherical joints, let go level and swinging down, at 0, 0.3, 0.6 and 0.9 s, drawn from their bounds with no model](../images/bounds-shapes-pendulum.png)
 - **Units are degrees and metres in TOML.** Hinge and spherical targets and
   limits are degrees, prismatic ones metres; the engine converts to Rapier's
   radians internally. `motor_target = 0` is the rest pose the joint was
@@ -172,8 +326,9 @@ Rules that follow from the implementation:
   picked up on the next fixed step), and retargeted in place afterwards: field
   writes to `joint.*` are compared against the last push and only differences
   reach Rapier. Removing either entity removes the joint.
-- **Script writes land next frame.** Scripts run after the fixed-physics loop,
-  so a target written this frame is applied on the next step.
+- **Script writes land at the next step.** Scripts run before the frame's
+  fixed-physics loop, so a target written in `on_update` is applied by the
+  first step of that frame, or of a later frame when this one runs no step.
 - `flint render` and the scene viewer do not simulate physics; a `joint`
   component is inert there and the authored rest pose is what renders.
 
@@ -182,6 +337,24 @@ sprung prismatic slider on a yawing kinematic base, a gimballed pod with a
 driven spherical motor, and a cylinder wheel.
 
 ![Joint test bench at rest: pendulum anchor and bob on the left, slider base and block in the middle, gimbal base and pod on the right, wheel on the floor](../images/joint-test-bench.png)
+
+### Fast bodies and thin walls
+
+Physics steps 60 times a second, and between two steps a body jumps. A ball falling at 33 m/s moves 55 cm a step: if the plate under it is 5 cm thick, one step finds the ball above it and the next below it, and the two never touch. The ball comes to rest on the floor under the plate. This is tunnelling, and by default nothing prevents it.
+
+Two `rigidbody` fields turn on continuous collision detection (CCD) for one body:
+
+```toml
+[entities.marble.rigidbody]
+body_type = "dynamic"
+ccd = true          # sweep the path each step: never through anything
+# soft_ccd = 1.0    # or: predict contacts this many metres ahead, cheaper
+```
+
+- **`ccd = true`** casts the body's shape along its motion each step and, when it would hit something, substeps it to the moment of impact. Nothing it meets is too thin. Use it for a bullet, a dropped coin, a marble on a glass shelf.
+- **`soft_ccd = <metres>`** (0, off, by default) makes contacts that far ahead of the body before it reaches them, with no shape casts or substeps. It holds when the distance is at least what the body travels in one step (speed / 60): 1.0 keeps a 33 m/s ball on the 5 cm plate, 0.05 does not. A large distance makes the body meet more colliders in the broad phase.
+
+**What they cost.** Measured (release, this repository's `ccd_cost` test: 400 balls rained from 30 to 60 m onto a 2 cm pane over a floor, four seconds): with neither, 90 of the 400 stayed on the pane; with `soft_ccd = 1.0` or `ccd = true`, all 400. A step took about the same with `soft_ccd` as with neither, and 20 to 30% longer with `ccd`. The cost is only paid for the bodies that say so, and mostly while they move fast, so turn it on for the few bodies that outrun their thinnest wall, not for every body in the scene. Both are read when the body is made: a script changing them later is not heard.
 
 ### Scaled colliders
 
@@ -228,6 +401,21 @@ detail, and hands them to physics before the bodies are made. A model of
 several nodes, which the renderer expands into children, gives all of them.
 Several entities of one model and one scale share one shape.
 
+- **Edges between triangles are smooth.** A ball rolling over a mesh crosses
+  the edges between its triangles as if the surface were one piece, however
+  finely it is cut: a marble down an 8 m trough cut every 6 cm takes 5.8 s,
+  the same as down the trough built from boxes (it took 10.4 s before
+  #1767). Triangles with two corners at one point, such as a lathed bowl's
+  pole, are left out.
+- **A face meets things from its front only.** The front is the side its
+  triangle winds counter-clockwise, the side the renderer draws. A model
+  you can see from where things touch it is right as it is. One drawn
+  inside out lets things through from behind. So does an open sweep whose
+  profile is listed the wrong way round, since it faces the left of the
+  way it is listed. Reverse its winding or its profile, or say
+  `double_sided = true`: the faces then meet things from both sides, and a
+  ball bumps at every edge, as all meshes did before.
+
 - **`convex`** is the triangles' hull: what a dynamic body should use.
   Rapier makes no contacts between two triangle meshes, so a dynamic body's
   `mesh` is made `convex`, with a warning.
@@ -236,7 +424,9 @@ Several entities of one model and one scale share one shape.
   that draws nothing.
 - **A procgen model** (a `specs/<name>.procgen.toml` names it) gives the
   triangles its spec generated, the ones it draws, ahead of a file of the
-  same name. One the frame-budgeted queue makes later
+  same name. A spec named only by `collider.model` is made too, for its
+  triangles alone, and draws nothing; `flint check` finds it there as it
+  does for `model.asset`. One the frame-budgeted queue makes later
   (`ProcGenMode::Deferred`) is a box of `size` until it is made, without a
   warning, and its collider is made again from it on the next frame.
 - **A runtime mesh** (`model.runtime = true`, from a game binary's
@@ -339,6 +529,47 @@ character's collider meets: a player whose mask leaves out `pickup` walks
 through pickups. `move_character(id, dx, dy, dz, mask)` moves against the
 layers of `mask` instead.
 
+### Contacts: where and how hard
+
+When two solid colliders begin touching, each entity's script hears
+`on_collision`. A script that takes a second parameter also hears where they
+met and how hard:
+
+```rust
+// A chime bar: as loud as the marble struck it, rung where it struck
+fn on_collision(other, contact) {
+    let volume = (0.55 * (contact.impulse / 0.05) ** 0.6).min(1.0);
+    play_sound_at("chime", contact.x, contact.y, contact.z, volume);
+}
+```
+
+`contact` is a map of floats:
+
+| Key | What it is |
+|---|---|
+| `x`, `y`, `z` | Where they touched, in world space (the contact points weighted by the impulse each took) |
+| `nx`, `ny`, `nz` | The unit normal, pointing away from `other` towards this entity: a ball landing on a floor reads `ny = 1`, the floor `ny = -1` |
+| `impulse` | How hard, in N·s: the impulse the solver used to stop the two, about the mass times the speed it took away |
+
+The impulse grows with speed and mass. A 1 kg ball dropped 0.5 m onto a
+floor reads 3.27 N·s, and from 2 m 6.38 N·s: four times the height is twice
+the speed. A bouncy ball reads more, (1 + e) times what a dead one does,
+since the floor stops it and throws it back up. A slow roll onto a surface
+reads close to nothing. `fn on_collision(other)` is still called as it always
+was.
+
+A contact starts when the step that meets the two is over. Rapier sees a pair
+one step before they touch, when it predicts they will; Flint waits for the
+next step, whose solve stops them, and reads the impulse from that solve.
+A pair that was predicted but never met (a ball that grazed past) still
+starts, with the predicted point and normal and an impulse of 0.
+
+In Rust, the event is `GameEvent::CollisionStarted { entity_a, entity_b,
+contact }`, where `contact` is an `Option<flint_runtime::Contact>` (`point`,
+`normal` from `entity_a` towards `entity_b`, `impulse`; its `flipped` method turns it
+round). It is `None` for an event no physics step made, such as one a player
+extension pushed itself, and a script then reads a contact of zeros.
+
 ### Raycasting
 
 The physics system provides raycasting for line-of-sight checks, hitscan weapons, and interaction targeting. `PhysicsSystem::raycast()` casts a ray through the Rapier collision world and returns the first hit, and `raycast_masked()` meets only the colliders on a layer of a `LayerMask` (`PhysicsSystem::layer_mask(&["world", "enemy"])`):
@@ -355,6 +586,47 @@ pub struct EntityRaycastHit {
 The function resolves Rapier collider handles back to Flint `EntityId`s through the collider-to-entity map maintained by `PhysicsSync` (a map each way, so a hit or a contact finds its entity at once). An optional `exclude_entity` parameter lets callers exclude a specific entity (typically the shooter) from the results. A ray is on every layer: a collider's own mask doesn't keep it from a ray, only the ray's mask does.
 
 Raycasting is exposed to scripts via the `raycast()` function, whose eighth argument is a mask: a layer's name or an array of names (`raycast(x, y, z, dx, dy, dz, 50.0, ["world", "enemy"])`; an unknown name is a script error naming the nearest). `collision_layers()` lists the names. See [Scripting: Physics API](scripting.md#physics-api) for the script-level interface and examples.
+
+### Pushing bodies
+
+A script moves a dynamic body by pushing it: it never writes the body's position, since a body the solver moves takes no teleport. Everything is in world space and SI units:
+
+| Function | What it does |
+|---|---|
+| `apply_impulse(id, x, y, z)` | A kick of newton-seconds through the centre of mass: the velocity changes by the impulse over the body's mass |
+| `apply_torque_impulse(id, x, y, z)` | A turning kick of newton-metre-seconds about a world axis |
+| `apply_force(id, x, y, z)` / `apply_torque(id, x, y, z)` | A push in newtons (or newton-metres) for this frame: an impulse of the value times `delta_time()`, so a call every frame is a steady push at any frame rate, and nothing carries over |
+| `set_velocity(id, vx, vy, vz)` | The body's velocity from now, metres a second |
+| `set_angular_velocity(id, x, y, z)` | Its spin from now, degrees a second about each axis |
+| `get_velocity(id)` / `get_angular_velocity(id)` | `#{x, y, z}` as of the last physics step (the spin in degrees a second); `()` for an entity with no body |
+
+```rhai
+// Roll a ball at the dominoes, and say how fast it hits
+fn on_action(action) {
+    if action == "launch" {
+        let ball = spawn_entity("ball");
+        set_position(ball, 0.0, 1.3, 0.0);
+        set_field(ball, "rigidbody", "body_type", "dynamic");
+        set_field(ball, "collider", "shape", "sphere");
+        set_field(ball, "collider", "size", [0.5, 0.5, 0.5]);
+        set_velocity(ball, 2.0, 6.0, 0.0);    // a body spawned this frame takes it too
+    }
+}
+
+fn on_collision(other) {
+    let v = get_velocity(self_entity());
+    let speed = (v.x * v.x + v.y * v.y + v.z * v.z).sqrt();
+    play_sound("chime", #{ volume: (speed / 8.0).min(1.0) });
+}
+```
+
+**When a push lands.** A push goes into the same frame's physics steps. The script's call is a module command marked to go before the steps (`ModuleCommand::before_steps`), and physics applies it at the next step's sync-in, after that step has made any new bodies. So a ball spawned and thrown in one `on_update` flies from its body's first step. A frame with no step (most frames above 60 Hz) keeps the push for the next one. Pushes asked in one frame apply in the order asked, so `set_velocity` then `apply_impulse` adds the kick to the velocity set. `set_velocity_2d` goes the same way. A push on an entity with no `rigidbody` is warned about once and skipped. A static body takes none.
+
+**What a read sees.** `get_velocity` is the body's velocity after the last step. In `on_update`, that is the last frame's steps: this frame's haven't run yet. A dynamic body reads what the solver gave it, a kinematic one the velocity of its move, and a static one zero.
+
+**How exact it is.** Rapier steps at 1/60 s with a semi-implicit integrator: each step adds g·dt to the velocity, then moves by the new velocity. A body falling from rest reads exactly g·t after each step. A thrown ball follows the parabola of a launch at `vy - g·dt/2`, so it comes down one step early. At 2 m/s across and 6 m/s up it lands 2.413 m away, where the textbook says 2.447. It lands in the same place at 30 and at 144 frames a second (2.4129 and 2.4130 m in the engine's playtest), because the steps don't depend on the frame rate.
+
+A headless capture (`flint render --scripts`) steps no physics and skips every push, saying so once.
 
 ### Navigation
 
@@ -383,9 +655,9 @@ fn on_update() {
 
 **Where a point stands**: on the highest floor no more than a step above it and no more than the agent's height below, so an entity's feet, its middle or its eyes all find the floor under it. A point with no floor under it (inside a wall's margin) takes the nearest within about a metre. The path's first point is where `from` stands and its last where `to` does; between them are only the corners, and the foot and top of each ramp, since a straight leg is kept only while the floor under it stays within 0.1 m of its height. `[]` means no way: either point is on no floor, nothing joins them, or the search visited `max_nodes` columns first.
 
-**Walking**: `move_along_path(entity, path, speed)` moves the entity `speed * delta_time()` metres along the path, keeping the height above it the entity started at (an entity whose middle is 0.75 m up stays 0.75 m above the path, up a ramp too). It sets the position and doesn't collide: the path already keeps it off what is fixed. It returns `#{x, y, z, dir_x, dir_z, next, remaining, arrived}`: where it is, the way it went this frame (for turning a model: `atan2(dir_x, dir_z)` is its yaw), the index of the point it walks to (draw the rest of the way from there), the metres left, and whether it is at the end. Hand it a new path and it starts again from that path's second point.
+**Walking**: `move_along_path(entity, path, speed)` moves the entity `speed * delta_time()` metres along the path, keeping the height above it the entity started at (an entity whose middle is 0.75 m up stays 0.75 m above the path, up a ramp too). It sets the position and doesn't collide: the path already keeps it off what is fixed. The walk is in world space, as the path is: a child of a moved or turned entity (an exhibit's part, a carriage's passenger) walks the same way as one with no parent, its position written back in its parent's frame. It returns `#{x, y, z, dir_x, dir_z, next, remaining, arrived}`: where it is in the world, the way it went this frame (for turning a model: `atan2(dir_x, dir_z)` is its yaw), the index of the point it walks to (draw the rest of the way from there), the metres left, and whether it is at the end. Hand it a new path and it starts again from that path's second point.
 
-**What it costs**: the grid is baked a 16 x 16 tile at a time, when a search first reaches it, and baked again when a static collider comes or goes. In a release build a room or garden's first search costs a few milliseconds, and later ones well under one; in a debug build the first can take most of a second. A scene that would rather pay at load asks once in `on_init`. A search round a wall hundreds of metres long needs a larger `max_nodes`, or a coarser `cell`.
+**What it costs**: the grid is baked a 16 x 16 tile at a time, when a search first reaches it. When a static collider comes, goes, turns sensor or changes shape, only the columns within the agent's reach of it are baked again, so a door that opens by turning sensor costs the next search a millisecond or two, not a new grid. In a release build a room or garden's first search costs a few milliseconds, and later ones well under one; in a debug build the first can take most of a second. A scene that would rather pay at load asks once in `on_init`. A search round a wall hundreds of metres long needs a larger `max_nodes`, or a coarser `cell`.
 
 [`flint-examples/nav_lamplighter.scene.toml`](https://github.com/chrischaps/flint-examples/blob/main/nav_lamplighter.scene.toml) is the whole of it: a lamplighter walks round two hedges and up a terrace's ramp to light four lanterns, drawing the way ahead with `draw_world_line`, and passes `flint playtest` when the last is lit.
 
@@ -396,7 +668,7 @@ fn on_update() {
 |---|---|---|
 | `find_path(from_x: num, from_y: num, from_z: num, to_x: num, to_y: num, to_z: num)` | `array`: \[`#{x, y, z}`, ...\] on the floor, the first where \`from\` stands and the last where \`to\` does; \[\] when either is on no floor, no way joins them, or there is no physics | The way from one point to another over the floors the scene's fixed colliders make, for an agent 0.8 m across and 1.8 m tall that climbs 0.35 m steps and 45-degree slopes. |
 | `find_path(from_x: num, from_y: num, from_z: num, to_x: num, to_y: num, to_z: num, opts: map)` | `array`: \[`#{x, y, z}`, ...\] on the floor, the first where \`from\` stands and the last where \`to\` does; \[\] when either is on no floor, no way joins them, or there is no physics | \``find_path`\` for the agent \`opts\` describes: \`radius\`, \`height\`, \`step\` (metres), \``max_slope`\` (degrees), \`cell\` (the grid's, metres, under the agent's diameter) and \``max_nodes`\` (the most cells a search visits). |
-| `move_along_path(id: entity, path: array, speed: num)` | `map`: `#{x, y, z, dir_x, dir_z, next, remaining, arrived}`: where it is now, the way it went this frame (0, 0 once arrived), the index of the point it walks to, metres of path left, and whether it is at the end | Walk the entity \`speed\` metres a second along a path from \``find_path`\`, keeping the height above it it started at; a new path starts again from its second point. |
+| `move_along_path(id: entity, path: array, speed: num)` | `map`: `#{x, y, z, dir_x, dir_z, next, remaining, arrived}`: where it is now in the world, the way it went this frame (0, 0 once arrived), the index of the point it walks to, metres of path left, and whether it is at the end | Walk the entity \`speed\` metres a second along a path from \``find_path`\`, keeping the height above it it started at; a new path starts again from its second point. The walk is in world space, so a child of a moved or turned entity follows the path too. |
 
 <!-- script-api:end -->
 
@@ -412,12 +684,15 @@ The `first-person` package's crate, `flint-first-person` (`packages/first-person
 - `look_sensitivity` (0.172 degrees per unit of raw mouse motion) and `pitch_limit` (80 degrees from level)
 - `gravity_scale` (1, times the physics world's gravity), `step_height` (0.5, the tallest ledge walked up; 0 turns it off), `snap_to_ground` (0.2; 0 turns it off)
 - `height` (the eye sits at 0.85 of it). The capsule is the entity's `collider`, and the camera is first person: the `radius` and `camera_mode` fields went in #1212, and a scene that still writes one is told so (`unknown-field`, with why)
+- `push_force` (400 newtons; 0 pushes nothing): the most the walker leans on a dynamic body it walks into
 
 **One player.** The player is the first entity by name with a `character_controller`; another one's controller is never read. A scene with two says so at load and in `flint check`:
 
 ```text
 warning[second-player] entity 'zed' component 'character_controller': `hero` is the player (the first entity by name with a `character_controller`), so this one's controller is never read
 ```
+
+**Pushing.** A dynamic body the walker walks into gives way: each fixed step it is brought up to the walker's speed along the contact, with no more than `push_force` behind it, so a light crate slides ahead at walking pace and the walker follows it. A heavy one is pushed less: a body whose friction on the floor holds more than `push_force` (an 81 kg crate on a default floor, 0.5 x 81 x 9.81 = 397 N) doesn't move, and the walker stops at it as at a wall. Static and kinematic bodies are always walls. A row of bodies is pushed body by body, each one the walker touches (#1766).
 
 A character a script walks needs no controller: `move_character(id, dx, dy, dz)` moves any entity's collider and slides it along what it meets.
 
@@ -439,12 +714,44 @@ All input flows through a unified `Binding` model:
 - **Mouse buttons** (`MouseButton { button }`) --- `"Left"`, `"Right"`, `"Middle"`, `"Back"`, `"Forward"`
 - **Mouse delta** (`MouseDelta { axis, scale }`) --- raw mouse movement for camera look
 - **Mouse wheel** (`MouseWheel { axis, scale }`) --- scroll wheel input, in lines (notches) this frame, up and right positive; a touchpad's pixel scroll counts 50 px to a line. Bind it to an `axis1d` action (`type = "mouse_wheel"`, `axis = "y"`) and read it with `action_value`. A wheel turned over egui doesn't reach it
-- **Gamepad buttons** (`GamepadButton { button, gamepad }`) --- any gilrs button name (e.g., `"South"`, `"RightTrigger"`)
-- **Gamepad axes** (`GamepadAxis { axis, gamepad, deadzone, scale, invert, threshold, direction }`) --- analog sticks and triggers with full processing pipeline
+- **Gamepad buttons** (`GamepadButton { button, gamepad, deadzone, curve }`) --- any gilrs button name (e.g., `"South"`, `"RightTrigger"`); an analog one, a trigger, reads its travel past `deadzone` (default 0), shaped by `curve`
+- **Gamepad axes** (`GamepadAxis { axis, gamepad, deadzone, scale, invert, threshold, direction, curve }`) --- one axis of a stick or a trigger, with its own dead zone
+- **Gamepad sticks** (`GamepadStick { stick, x, y, gamepad, deadzone, outer, scale, invert_x, invert_y, curve }`) --- a whole stick as one push, for an `axis2d` action ([Sticks and response curves](#sticks-and-response-curves))
 
-Actions have two kinds:
+- **Gamepad sticks** (`GamepadStick { stick }`) --- a whole stick as one push, for an `axis2d` action
+- **Touch** (`TouchZone { zone }`, `Swipe { direction }`) --- a finger in a screen region, or a swipe ([Touch Input](touch-input.md))
+
+Actions have three kinds:
 - **Button** --- discrete on/off (pressed/released). Any binding value >= 0.5 counts as pressed.
 - **Axis1d** --- continuous analog value. All binding values are summed.
+- **Axis2d** --- a direction and how far: a stick's push, read with `action_vec2`. Its bindings are `gamepad_stick`s, summed.
+
+From a device to a script, input takes one path. A device event may be stopped before the game ([Cursor Capture and Input Gates](input-gates.md): egui, an extension, a capture run); what passes updates `InputState`. Each frame the bindings in the layered config ([Config Layering](#config-layering)) turn that state into a value for each action. A script either asks for it during `on_update` (`is_action_pressed`, `action_value`), or hears the press: an action that went down this frame calls `on_action` on every script that defines it, before `on_update`.
+
+```mermaid
+flowchart TB
+    device["A key, mouse, pad or touch event"]
+    gates{"Stopped before the game?<br/>egui, an extension, a capture run"}
+    stopped["The game never sees it"]
+    state["InputState<br/>what is held down, axes, raw mouse motion, touches"]
+    config["The input config's bindings<br/>built-in, game, user, command line"]
+    action["Each action's value this frame<br/>button, axis1d or axis2d"]
+    poll["A script asks:<br/>is_action_pressed, action_value, action_vec2"]
+    event["Just pressed:<br/>on_action, before on_update"]
+
+    device --> gates
+    gates -- "yes" --> stopped
+    gates -- "no" --> state
+    state --> action
+    config --> action
+    action --> poll
+    action --> event
+
+    class device you
+    class gates,stopped,state,action kernel
+    class config,poll,event file
+```
+<p class="diagram-key"><span class="you">the player</span><span class="kernel">the kernel</span><span class="file">the game's files</span></p>
 
 ### Input Configuration Files
 
@@ -489,6 +796,36 @@ deadzone = 0.15
 scale = 1.0
 gamepad = "any"
 ```
+
+### Sticks and response curves
+
+A stick read as two `gamepad_axis` bindings has a square dead zone: each axis drops what is inside its own `deadzone`, so a small push just off the x axis loses its y and reads as straight along x. Near the centre, where steering and edging live, the angle snaps to the nearest axis. An `axis2d` action reads the stick as one push instead (#1820):
+
+```toml
+[actions.lean]
+kind = "axis2d"
+bindings = [{ type = "gamepad_stick", stick = "LeftStick", deadzone = 0.12, outer = 0.95, curve = { expo = 0.3 } }]
+
+[actions.edge]
+kind = "axis1d"
+bindings = [{ type = "gamepad_button", button = "RightTrigger2", deadzone = 0.05, curve = 1.6 }]
+```
+
+The dead zone is round. Inside `deadzone` (default 0.15) of the centre the stick reads still, whatever the angle. Past `outer` (default 0.95, a little in from the rim, which a worn stick or a round gate may never reach) it reads 1. In between, the length past the inner zone is rescaled to 0..1 and shaped by `curve`, and the push keeps the hand's own angle at every distance. A stick halfway between its dead zone and its rim at 30 degrees reads 30 degrees and 0.5. `stick = "LeftStick"` reads `LeftStickX` and `LeftStickY`; `x` and `y` name any two axes instead. Both axes come from one pad: with `gamepad = "any"`, the pad pushed furthest. `invert_x`, `invert_y` and `scale` work as on an axis.
+
+Scripts read the push with `action_vec2(name)`, a map `#{x, y}` of length 0 to 1. `action_value` is its length and `is_action_pressed` is true while it's pushed. Any other action reads `#{x: action_value(name), y: 0}`. A package reads the same through `InputState::action_vec2` on the input its contexts lend. An `axis2d` action takes only `gamepad_stick` bindings, and a `gamepad_stick` binding only an `axis2d` action: the config is refused, naming the action, when one is in the other. Keys and the touch controls' sticks don't drive an `axis2d` action yet.
+
+**A response curve** shapes any analog binding after its dead zone: `gamepad_stick` (the push's length), `gamepad_axis` (before `invert`, `direction` and `threshold`) and `gamepad_button` (a trigger's travel). It is written one of three ways:
+
+| `curve =` | Shape |
+|---|---|
+| `2.0` | the power: `out = in^2`. Above 1 is finer near the centre, below 1 quicker off it |
+| `{ power = 1.5, expo = 0.3 }` | the power, then an RC transmitter's expo, `(1 - e) x + e x^3`; both keep a full push at 1 |
+| `{ points = [[0.3, 0.1], [0.7, 0.5]] }` | a line through the points from (0, 0) to (1, 1); a point at x 0 or 1 replaces that end, so `[[0, 0], [1, 0.8]]` tops out at 0.8 |
+
+Points take the place of power and expo. The config is refused for a power of 0 or less, an expo outside 0..1, or points outside 0..1 or not rising in x. With no `curve` a binding is linear, a trigger's `deadzone` is 0, and the one-axis bindings keep their per-axis dead zone, so nothing an existing config reads has moved.
+
+An [input script](../cli-reference/overview.md) sets a stick's two axes together with `<t> stick LeftStick <x> <y>`, and with a last `<seconds>` glides there in a straight line, a step a frame; `<t> pull RightTrigger2 <v>` sets a trigger's travel. On a playtest's fixed clock a sweep lands the same values on the same frames every run.
 
 ### Config Layering
 
@@ -576,10 +913,10 @@ Key names are the ones bindings use (`F5`, `Backquote`, `KeyK`), with `Shift+` t
 Gamepad input is handled via the [gilrs](https://gitlab.com/gilrs-project/gilrs) crate. The player polls gamepad events each frame and routes them through the same binding system as keyboard/mouse:
 
 - **Buttons** are matched by gilrs `Debug` names: `South`, `East`, `North`, `West`, `LeftTrigger`, `RightTrigger`, `DPadUp`, etc.
-- **Axes** support deadzone filtering, scale, invert, and optional threshold for button-like behavior
+- **Axes** support deadzone filtering, scale, invert, a response curve, and optional threshold for button-like behavior; a **stick** as one push has a round dead zone ([above](#sticks-and-response-curves))
 - **Multi-gamepad** is supported via `GamepadSelector::Any` (first match) or `GamepadSelector::Index(n)` (specific controller)
 - Disconnected gamepads are automatically cleaned up
-- **Rumble**: a script's `rumble(pad, strength, seconds)` buzzes both motors of a pad, or every pad with `-1` ([Scripting](scripting.md#input-and-cursor-api)). It goes through gilrs's force-feedback server, so lengths are whole 50 ms ticks; a music session's haptics are a separate, clock-stamped path in `flint-input-capture`, and own the motors while a session runs
+- **Rumble**: a script's `rumble(pad, strength, seconds)` buzzes both motors of a pad, or every pad with `-1`, and `rumble(pad, low, high, seconds)` gives the heavy low motor and the light high one each its own strength ([Scripting](scripting.md#input-and-cursor-api)). It goes through gilrs's force-feedback server, so lengths are whole 50 ms ticks; a music session's haptics are a separate, clock-stamped path in `flint-input-capture`, and own the motors while a session runs
 
 The backend lives in `flint-runtime` (`flint_runtime::pad`), beside `InputState`: gilrs with the `gamepad` feature, or a stand-in that never finds a backend without it, so a headless build has no gamepad code to cut around. Read pads through it, never `gilrs` directly. The player's ordinary pad polling and rumble don't touch the rhythm crates; `flint-input-capture` reads pads through the same module for its 1 kHz capture thread.
 
@@ -595,6 +932,40 @@ Bindings can be remapped at runtime from Rust (scripts have no rebinding functio
    - **Swap** --- remove this binding from any other action, assign to target
 4. User overrides are automatically saved to `<config>/flint/input_{game_id}.toml`, or back to the project-local `.flint/input.user.toml` if that's the one that was loaded. The user override is looked up once the game default has set `game_id`, so a game's rebinds are found on the next start
 
+## Seeing the colliders
+
+> **Package:** `physics`.
+
+A collider and the mesh drawn for it can differ: a swept track whose collider fell back to a box, a cylinder drawn from its base and collided round its centre, a wall standing taller than the run that crosses it. The physics view draws what Rapier collides with, where Rapier has it, as lines over the picture:
+
+```bash
+# A still: the scene as authored, every collider, joint and contact at rest
+flint render levels/machine.scene.toml --debug-mode physics -o colliders.png
+
+# The game, with the view on from the first frame
+flint play levels/machine.scene.toml --debug-mode physics
+```
+
+| Colour | What |
+|---|---|
+| sky blue | a static body's collider |
+| orange | a kinematic body's |
+| mint | a dynamic body's, awake |
+| lavender grey, fainter | a dynamic body's, asleep |
+| dashed, in its body's colour | a sensor |
+| purple | a joint: each body's centre to its anchor, a cross at each anchor, and a hinge's or slider's free axis |
+| vermillion | a contact point and its normal, and the gap between two joint anchors that have drifted apart |
+
+The lines are depth-tested, so a collider inside its mesh shows only where it pokes out; `--debug-mode wireframe` together with the view isn't possible, but `--wireframe-overlay --debug-mode physics` is. A still makes its simulation from the scene and steps it once, for a microsecond, so bodies resting on something show their contacts and nothing moves; it has no spline or terrain surfaces, so those colliders are drawn only in the player. `flint render` says what it drew:
+
+```
+physics view: 200 colliders on 111 static, 34 kinematic and 55 dynamic bodies (0 asleep), 22 joints, 4 contact points, as 13136 lines
+```
+
+In the player, `F3` has a **Physics** panel in any scene with a body or a collider: the bodies by type, how many dynamic bodies are awake and asleep, colliders and sensors, joints, the contact pairs and points of the last step, the step's time and the gravity. Its **Draw the physics view** box turns the view on and off (it starts ticked under `--debug-mode physics`), with a box each for colliders, joints and contacts, and the colours' legend.
+
+A word `--debug-mode` doesn't know lists every shading mode and every view the build's packages registered.
+
 ## Runtime Physics Updates
 
 > **Package:** `physics`.
@@ -604,7 +975,8 @@ The physics system handles several runtime updates beyond the core simulation:
 - **Sensor flag updates** --- when game logic marks an entity as dead, its collider can be set to a sensor (non-solid) so other entities pass through it
 - **Kinematic body sync** --- script-controlled transforms (world matrix, `rotation_quat` honoured) are pushed to Rapier kinematic bodies each fixed step; dynamic bodies write back both `position` and `rotation_quat`
 - **Joint retargeting** --- changed `joint.motor_target` / gains / limits are pushed into the live impulse joint each fixed step and the child body is woken
-- **Collision event drain** --- the `ChannelEventCollector` collects collision and contact events each physics step; these are drained and dispatched as script callbacks (`on_collision`, `on_trigger_enter`, `on_trigger_exit`)
+- **Script pushes** --- the impulses, forces and velocities scripts asked for this frame are applied after the step's new bodies are made (see [Pushing bodies](#pushing-bodies))
+- **Collision event drain** --- the step's event handler collects collision events each physics step, and measures each contact that began in the step before from that step's solve (where, which way, how hard); these are dispatched as script callbacks (`on_collision`, `on_trigger_enter`, `on_trigger_exit`), each start one step after Rapier predicted it ([Contacts: where and how hard](#contacts-where-and-how-hard))
 
 ## Further Reading
 

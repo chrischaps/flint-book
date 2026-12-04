@@ -14,6 +14,26 @@ PASS flint-examples/phase4_runtime.scene.toml: ended by exit_after at 8.000 s, 4
 
 A screenshot shows what a frame looked like. A playtest shows what the game *did*: whether the player reached the bar, whether the bartender answered, whether the door opened. It says so in words a test can read, and the same run gives the same bytes every time.
 
+To follow this guide you need a scene that loads (`flint check` says so). An input script or a test script is what turns the run from a smoke test into a test.
+
+The run takes a scene, an input script and any test scripts, and plays the player's own frames with no window, GPU or sound device, each frame a fixed step of game time (1/60 s unless `--frame-step` says otherwise). It ends at the first of a script's verdict, `quit_game()`, a failed transition, `--exit-after` or `--timeout`, then writes its report and exits 0 or 1. The sections below take each part in turn.
+
+```mermaid
+flowchart TB
+    scene["the scene<br/>and its project"] --> run
+    inp["--input-script<br/>keys, pads, the pointer,<br/>expect and wait lines"] --> run
+    ts["--test-script<br/>Rhai checks on an entity<br/>named playtest"] --> run
+    run["the player's own frames<br/>no window, no GPU, no sound device<br/>a fixed step of game time a frame"]
+    run --> ends{"ends at the first of:<br/>test_pass or test_fail, quit_game,<br/>a failed transition,<br/>--exit-after, --timeout"}
+    ends --> rep["the report<br/>JSON with --json or --report"]
+    rep --> ok(["exit 0<br/>nothing failed"])
+    rep --> bad(["exit 1<br/>a check or assertion that failed, test_fail,<br/>any script error, a failed transition, a timeout,<br/>with --strict a load warning or a flint check finding"])
+    class scene,inp,ts,rep file
+    class run,ends kernel
+```
+
+<p class="diagram-key"><span class="file">files in and out</span><span class="kernel">the run</span></p>
+
 ## A playtest is an input script that asks questions
 
 The input script `flint-player --input-script` plays (keys, pads, the mouse, touch; [the format](../cli-reference/overview.md#player-screenshots-hud-included)) takes two more verbs, `expect` and `wait`. Here is the tavern's, checked in beside the scene and run by `cargo test`:
@@ -141,6 +161,16 @@ The playtest spawns an entity named `playtest` in the scene and attaches the fil
 
 A file that isn't there stops the run before it starts (`start_failed`). One that doesn't compile is a script error at its line, and so is a scene that already has an entity named `playtest`. `--strict` holds the test scripts to the script API before the run, as it holds the scene's, so a misspelt function is a `preflight` failure even on a line the run never reaches.
 
+## Steering it with a timeline: `--expression-timeline`
+
+A scene a timeline steers (a showcase's director that takes `{"station": 6, "cut": true}` and moves the camera there) is played headless with the same file the player takes:
+
+```bash
+flint playtest demos/cascade/cascade.scene.toml --render     --expression-timeline demos/cascade/shots/timelines/06_dominoes.timeline.json     --screenshot shots/dominoes.png --screenshot-at 9
+```
+
+Each state reaches the scripts' `on_expression(state)` on the frame its `t` falls in, on the playtest's stepped clock, exactly as `flint-player --expression-timeline` delivers it on the game clock; an input script's `expect` lines and the scripts' `test_*` calls see what it did. Physics steps in a playtest, which `flint render --expression-timeline` doesn't, so this is the headless way to look at a station whose bodies have to fall first. A timeline that is missing or doesn't parse is a run that didn't start (`start_failed`), naming the file. There is no `--expression-listen`: a playtest runs as fast as it steps, so nothing outside the process could time a state to it.
+
 ## Starting from a save: `--save-from`
 
 A playtest begins with an empty `persist_*` store, which tests a new player. To test a returning one, a save from an older version of the game, or a save that got corrupted, start it from a file:
@@ -172,9 +202,11 @@ A run ends at the first of these:
 | `test_pass` / `test_fail` | a script called one |
 | `quit_game` | a script called `quit_game()` |
 | `scene_failed` | a scene transition failed |
-| `exit_after` | game time reached `--exit-after` (10 s when neither it nor `--timeout` is given) |
+| `exit_after` | game time reached `--exit-after` (10 s when neither it nor `--timeout` is given, unless a test script decides the run: below) |
 | `timeout` | game time reached `--timeout`, a failure: the run should have ended itself by then |
 | `start_failed` | the scene didn't load |
+
+With neither `--exit-after` nor `--timeout`, the run still ends at 10 s, but what that end means depends on the test scripts. A `--test-script` that calls `test_pass()` anywhere in its file decides the run, so reaching 10 s without its verdict is a `timeout`, a failure that names the script, and the report's `awaits_verdict` lists it. A test script that only asserts or calls `test_fail()` doesn't decide the run, and the run passes at 10 s if nothing failed. A lap that a referee passes at 12 s therefore fails at 10 s rather than passing before the lap is done: give it `--timeout 30`, or `--exit-after 10` to pass at the end anyway. The call is found in the script's code, so a `test_pass()` in a comment doesn't count, and neither does one inside a module the script imports.
 
 It **fails** on a failed `test_assert`, a `test_fail`, an `expect` or `wait` that didn't hold, **any** script error (load, compile or run time, each with its file and line), a failed transition, a timeout, and with `--strict`, any warning while the scene loaded. `--strict` also runs [`flint check`](../cli-reference/overview.md#the-check-command) on the scene first and fails on what it finds, which catches what a run with no renderer can't see, such as a model that isn't there.
 
@@ -206,6 +238,7 @@ It **fails** on a failed `test_assert`, a `test_fail`, an `expect` or `wait` tha
 | `failures` | every reason it failed: `kind` (`assertion`, `test_fail`, `check`, `script_error`, `scene`, `timeout`, `start`, `load_warning`, `screenshot`, `save_from`, `preflight`), the message, and the file and line where there is one |
 | `checks` | each `expect` and `wait`: its line, when it was due and settled, whether it held, and what was found (`2 matches: door1, door2`, `no entity named \`dor\``) |
 | `assertions`, `verdict`, `log` | what scripts said |
+| `awaits_verdict` | the test scripts that call `test_pass()`, when neither `--exit-after` nor `--timeout` was given, which made the default end a timeout; left out when there are none |
 | `script_errors` | as `flint render --report json` lists them: file, line, column, entity, callback, message, count |
 | `warnings` | the engine's warnings by message, counted while loading and while running (a library's, such as the Vulkan loader's, are left out, as the load summary leaves them out) |
 | `persist` | the `persist_*` store at the end |
@@ -225,7 +258,8 @@ A playtest is the player without the presentation. Without `--render` there's no
 |------|--|
 | `--input-script <file>` | Keys, pads, the pointer, and `expect` / `wait` lines |
 | `--test-script <file>` | The playtest's own Rhai checks, on an entity named `playtest` (repeatable: `playtest_2` ...) |
-| `--exit-after <s>` | End here, passing if nothing failed |
+| `--expression-timeline <file>` | Feed `on_expression` from this timeline at its game times |
+| `--exit-after <s>` | End here, passing if nothing failed (default 10, a timeout when a test script calls `test_pass()`) |
 | `--timeout <s>` | End here as a failure |
 | `--frame-step <s>` | Game seconds a frame (default 1/60) |
 | `--seed <n>` | `random()`'s seed |
@@ -239,4 +273,5 @@ A playtest is the player without the presentation. Without `--render` there's no
 | `--screenshot-at <s>` | When (default 0) |
 | `--screenshot-every <s>` | Numbered frames every so many seconds from then |
 | `--save-from <file>` | Start from this save, loaded as the player loads one; the file is left as it is |
+| `--expression-timeline <file>` | Feed the scripts' `on_expression` from this timeline on the run's game clock (the format is `flint-player --expression-timeline`'s) |
 | `--schemas <dir>` | As for every command |

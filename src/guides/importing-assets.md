@@ -40,6 +40,7 @@ Imported: 3 mesh(es), 2 texture(s), 2 material(s)
 Asset 'tavern_door' registered.
   Hash: sha256:a1b2c3...
   Type: Mesh
+  Stored in: .flint\assets
   Sidecar: assets/meshes/tavern_door.asset.toml
 ```
 

@@ -2,6 +2,40 @@
 
 Two tools say where a frame's time goes. **GPU timing** shows how long the GPU spends on each phase of the frame, in the F2 overlay and in `RenderStats`. The **`profile` feature** sends the frame loop's CPU time to [Tracy](https://github.com/wolfpld/tracy), scope by scope. Both are off until asked for, and a build without the feature carries none of the profiler. For what a frame drew and with which GPU state, [capture it in RenderDoc or PIX](#capturing-a-frame-in-renderdoc), where Flint's frames are named part by part. Below the scopes, [a sampling profiler](#when-scopes-arent-enough) sees what no scope covers: wgpu, the driver, Rapier, Rhai. On a phone, start with [the next section](#profiling-on-a-phone): there most GPU times read zero.
 
+## Start from the question
+
+This page is long because each tool answers a different question. Start from the question you have. You need a scene that plays, and for the GPU's side an adapter that reports timestamps (most desktop ones do).
+
+Three chains run from cheap to costly. For a slow frame, the F2 graph, the `--perf` line and the hitch log say which phase or script took the time, a scope trace says which scope inside it, and a sampling profiler says which function. For the GPU, its timing says what each pass cost, a frame capture says what each pass drew and left behind, and RenderDoc or PIX shows the GPU's state call by call. For a change, two perf reports compared say whether it helped. Load time has its own report.
+
+```mermaid
+flowchart TB
+    q0{"what do you want to know?"}
+    q0 -- "was a frame slow,<br/>and whose time was it?" --> t1["the F2 graph, the --perf line,<br/>--hitch-log"]
+    t1 -- "which scope<br/>inside that phase?" --> t2["a scope trace<br/>--trace or Shift+F3, read by flint profile<br/>or Tracy with the profile feature"]
+    t2 -- "which function<br/>inside that scope?" --> t3["a sampling profiler<br/>on the profiling build"]
+    q0 -- "what does each pass<br/>cost on the GPU?" --> g1["GPU timing<br/>F2, or flint render --gpu-time"]
+    g1 -- "what did a pass draw,<br/>and into what?" --> g2["a frame capture<br/>--frame-capture or Shift+F2,<br/>read by flint frame"]
+    g2 -- "with which GPU state,<br/>call by call?" --> g3["RenderDoc or PIX"]
+    q0 -- "did my change make it<br/>faster or slower?" --> c1["--perf-report from both builds<br/>scripts/perf-compare.py"]
+    q0 -- "why does it take<br/>so long to load?" --> l1["--load-report"]
+    class t1,t2,g1,g2,c1,l1 kernel
+    class t3,g3 host
+```
+
+<p class="diagram-key"><span class="kernel">Flint's own tools</span><span class="host">another program</span></p>
+
+| The question | Where on this page |
+|---|---|
+| Is it a phone or a tablet? | [Profiling on a phone](#profiling-on-a-phone) |
+| What does each pass cost on the GPU? | [GPU timing](#gpu-timing), [Timing headless](#timing-headless), [Costing a part without timestamps](#costing-a-part-without-timestamps) |
+| What did the frame draw? | [A frame's description](#a-frames-description), [A frame's images](#a-frames-images), [Capturing from the running player](#capturing-from-the-running-player), [Capturing a frame in RenderDoc](#capturing-a-frame-in-renderdoc) |
+| Where does a frame's CPU time go? | [The perf line](#the-perf-line), [The `profile` feature](#the-profile-feature), [Recording a trace](#recording-a-trace), [Reading a trace from the CLI](#reading-a-trace-from-the-cli), [The flame view](#the-flame-view) |
+| Why did it stutter? | [Frame pacing](#frame-pacing), [Hitches](#hitches), [The frame-time graph](#the-frame-time-graph), [Finding a hitch](#finding-a-hitch) |
+| Did a change help? | [Comparing two runs](#comparing-two-runs) |
+| Why is loading slow? | [Load time](#load-time) |
+| Which function, below what Flint times? | [When scopes aren't enough](#when-scopes-arent-enough) |
+
 ## Profiling on a phone
 
 On a phone most of this page reads wrong or not at all, and the two obvious fallbacks measure nothing. This is what works in the web player on a Pixel 8 Pro (Mali-G715, Chrome), learned in #378 and #568. The drivers are in [`tools/phone-perf/`](https://github.com/chrischaps/Flint/blob/main/tools/phone-perf/README.md), which says how to build the site and bundle and reach the phone over adb.
@@ -160,6 +194,19 @@ BASE='&scale=1' node tools/phone-perf/submits.mjs out \
 
 The page that skips a part, run against the same page without the skip, gives that part's milliseconds. With `repeat_pass=<label>:4` instead, the page adds three more of the part's milliseconds. #568 needed a hand-patched wasm and a copy of the site for each pass to measure this.
 
+A knobbed frame isn't the game's, so everything that reports one says which knobs it drew with (#1412), in the start-up line's words:
+
+| Where | What it says |
+|---|---|
+| `--perf` and `?perf=1`'s copied line | a `knobs: skipping Style edges; repeating Scene x8` part right after `scene`, which `tools/web-perf/perfline.mjs` reads as `knobs` (`said`, `skip`, `repeat`) |
+| `?perf=1`'s readout | a first row, `knobs  skipping Style edges; repeating Scene x8: not the game's frame` |
+| F2 | `Pass knobs: …` in amber, under the frame graph and above every number |
+| a trace | `pass_knobs` in its header; `flint profile` prints it under its first line and in its JSON's `trace`, and `flint profile diff` notes when two traces' knobs differ |
+| a frame capture or `--frame-dump` | `frame.pass_knobs` in the manifest; `flint frame show` prints it as `Knobs` |
+| `--perf-report` | `pass_knobs` (#1429), which `scripts/perf-compare.py` refuses to compare against a report without the same |
+
+A run with no knobs says none of this, so a plain line, overlay, trace or manifest reads as it always did.
+
 ### What a pass costs before it draws
 
 Every pass has a floor: what it costs with nothing to do. Measure the floor before you spend effort cutting a pass's work or merging passes. If the floor is most of the pass's time, cheaper work won't show. If the floor is the gap you're trying to close, only fewer passes will close it.
@@ -286,7 +333,7 @@ INFO player: [capture] wrote captures/tavern_hub-t2.004.flintframe: 18 images fr
 - **The folder** is the one `flint render --frame-capture` writes, named `<scene>-t<game time>.flintframe`. The player adds its own `UI` pass at the end, the HUD drawn over the frame, with the presented image. It also adds `trigger` (why), `scene` (path, `[scene] name`, SHA-256), `engine` (version, the commit the binary was built from and whether that tree had changes), `project` (the commit of the checkout the game's project is in, which in a game's repository is the game's own), `captured_at`, `frame.index`, `frame.game_time` and `frame.dt`, and `cpu`: the frame history's record of the frame and the second of frames before it, each with its phases, script callbacks, notes, physics steps and GPU time.
 - **A hitch can't be captured itself.** It is over by the time the detector judges it, because its clock comes in on the next tick. So `--capture-on-hitch` captures the frame after it. The manifest's `cpu.hitch` holds the hitch: its frame, ms, the median it stood out from, `player` or `elsewhere`, and the cause line the hitch log writes. Its record in `cpu.window` (`"hitch": true`) shows what it cost by phase. The images show the scene one frame later.
 - **Startup hitches are passed over.** The first 2 s of game time are loading's: scripts warming up, physics catching up, the first pipeline compiles. The exit report counts them on their own line, the hitch log marks them `startup` and `--max-hitches` doesn't hold them against a run ([Finding a hitch](#finding-a-hitch)), so `--capture-on-hitch` skips them too, and its N captures go to hitches from t = 2 s on. The first one it skips is said on the console (`[capture] passed over a startup hitch at t=1.32 s ...`). To capture the load itself, add `--capture-on-hitch-startup`.
-- **Replay inputs** go under `replay/` (ADR 0126 decision 4), for the replay to come (#1089). `world.toml` is every entity by name in a scene's encoding. `inputs.json` holds every `FrameInputs` field, the drawn config's styles, the quality, MSAA, render scale, debug mode, the selected entity, motion holds' kept matrices and ticks, part tints and softness, and the palette and particle indexes. `skinning.bin` holds every bone, shadow and echo palette, read back from the GPU. `particles.bin` is the packed particle stream as drawn. The camera is the manifest's `camera`, the one the renderer drew the frame with (#1176), written once there so the replay and `flint frame image`'s depth in metres can't disagree; a capture from before it keeps the camera in `inputs.json`, and the replay reads it from there. `history/` holds each style's frame-to-frame history as the frame read it (#1136: ASCII's tone and edge cells, a user style's `history` targets; `inputs.json`'s `renderer.style_history` names each part and its key), so a replay of a moving ASCII frame draws it exactly. The manifest's `replay.assets` lists each model and texture by path and SHA-256, never a copy. `replay.fresh_only` lists what a replay will draw fresh for this frame (runtime meshes, grass and terrain edits, a style's reveal region).
+- **Replay inputs** go under `replay/` (ADR 0126 decision 4), for the replay to come (#1089). `world.toml` is every entity by name in a scene's encoding. `inputs.json` holds every `FrameInputs` field, the drawn config's styles, the quality, MSAA, render scale, debug mode, the selected entity, motion holds' kept matrices and ticks, part tints and softness, the palette indexes, and each renderer feature's input as a section under its package's name (the particles' draws, #1738). `rig/skinning.bin` holds every bone, shadow and echo palette, read back from the GPU, indexed by the rig package's section of `inputs.json` (`renderer.features.rig`, #1744; a capture from before has `skinning.bin` and the index in `renderer.skinning`). A feature's own files go in a folder of its name: `particles/particles.bin` is the packed particle stream as drawn (a capture from before #1738 has it as `replay/particles.bin`, and still replays). The camera is the manifest's `camera`, the one the renderer drew the frame with (#1176), written once there so the replay and `flint frame image`'s depth in metres can't disagree; a capture from before it keeps the camera in `inputs.json`, and the replay reads it from there. `history/` holds each style's frame-to-frame history as the frame read it (#1136: ASCII's tone and edge cells, a user style's `history` targets; `inputs.json`'s `renderer.style_history` names each part and its key), so a replay of a moving ASCII frame draws it exactly. The manifest's `replay.assets` lists each model and texture by path and SHA-256, never a copy. `replay.fresh_only` lists what a replay will draw fresh for this frame (runtime meshes, grass and terrain edits, a style's reveal region).
 - **Two stepped runs give the same capture.** With `--frame-step`, two runs of the tavern wrote byte-identical images and replay files, and manifests that differ only in their timings.
 - **It never waits on the frame.** The capture is armed for one frame, and its copies go into that frame's one submission. The frames after poll the read-back, and a writer thread copies it out, encodes it and writes the folder on a quarter of the machine's cores, manifest last. One capture is in flight at a time, and a request made meanwhile waits for it. The capturing frame and every frame until the writer takes over are marked `capturing` in the frame history, and the hitch detector passes over them, so the capture isn't counted as the hitch it may cause.
 - **The writer runs behind the game.** Writing still shares the machine with the frames after it. Before #1178, small hitches showed in the hot-reload poll of a debug build while a capture was written to disk. So the writer and each of its encoder threads ask the operating system for background priority. On Windows that is the scheduler's background mode, which lowers the thread's CPU, disk and memory priority. On Linux it is nice 10, and on macOS the background QoS class. The frames while it writes are the game's frames and are judged as usual, but each one carries a `capture write <folder>` [frame note](#hitches). A hitch then names the write as its likely cause (`reload poll 15 scripts watched, 21.3 ms; capture write tavern_hub-t4.005.flintframe`), unless a script took the time itself (`script stall.rhai:on_update 150.2 ms (also: capture write)`). `--capture-on-hitch` passes over such a hitch, because it may be the last capture's own cost, and says so once on the console. Measured in a release build of the tavern at 1280×720 under vsync, over 24 captures each: with a normal-priority writer, four of the seconds after a capture had a frame over 25 ms. In the background, none did. The price is on a busy machine, where a write waits behind every other program: most still took about half a second, but the slowest took 8 s instead of 2. Until such a write ends, it keeps its read-back (about 75 MB) in memory, and `--capture-on-hitch` passes over hitches.
@@ -319,7 +366,7 @@ One frame's time snaps to whole refreshes under vsync: a frame whose GPU work ta
 … | frame p50 33.4 p90 50.0 p99 50.1 max 50.1 ms (260 frames/10s) | mean 38.40 ms a frame, GPU-bound (guess: unpaced, player 2.48 ms, refresh 16.67 ms) | …
 ```
 
-It is a guess from the CPU side, so it names its inputs. All three must hold:
+It is a guess from the CPU side, so it names its inputs. All three must hold, and where the GPU's timestamps can be read, a fourth: the GPU was busy at least half the frame (#1414: a frame that idles the GPU isn't the GPU's, however the CPU side reads):
 
 - **unpaced**: the web player has no `?fps=` pacer (`fps=native`). A paced frame waits for the pacer, so `?fps=60` or the phone's default `auto` never says GPU-bound.
 - **the player's work**, every phase but the swapchain's `acquire` and `present` waits, is under half the frame. A GPU-bound desktop frame spends its time in `acquire`, waiting for a free image, and that wait isn't counted as work.
@@ -342,19 +389,34 @@ In the browser the page also counted 258 to 261 submissions between two reads 10
 A renderer that makes a buffer or a bind group for each entity every frame gets slow on the CPU long before the GPU is busy: removing such allocations took a 270-entity scene from about 17 ms to 4. The renderer counts every GPU object it creates and every byte it uploads (`flint_render::gpu_counts`), so a steady frame can be checked to create nothing. Two parts of the perf line say it, natively and in the browser:
 
 ```text
-… | gpu/frame create 0.0 (buffer 0.0 bindgroup 0.0 texture 0.0 pipeline 0.0) in 0 frames write 17.0 (27.4 KB) | gpu mem textures 102.1 MB (scene 8.2 style 8.5 shadow 64.0 model 21.3 glyph 0.0) meshes 6.3 MB device 9.2/114.6 MB | …
+… | gpu/frame create 0.0 (buffer 0.0 bindgroup 0.0 texture 0.0 pipeline 0.0) in 0 frames write 17.0 (27.4 KB) | gpu mem textures 141.7 MB (scene 14.6 style 25.7 shadow 80.0 model 21.3 glyph 0.0) buffers 8.7 MB (geometry 8.3 storage 0.1 uniform 0.3 staging 0.0 other 0.0) meshes 6.3 MB device 9.3/158.3 MB | …
 ```
 
-`gpu/frame` is the window's mean a frame: objects created (buffers, bind groups, textures, and pipelines with shader modules), how many frames of the window created any, and the buffer and texture writes with their bytes. Writes are expected every frame (uniforms, bones); objects are not. `gpu mem` is the texture memory the renderer knows it holds, by class: the frame's own targets (HDR, SSAO, bloom, MSAA, render scale, the water's grab), the style chain's, the shadow maps, model and material textures and glyph atlases, then mesh buffers. `device` is the device's own live buffer and texture memory, as wgpu tracks it on Vulkan and DX12 (it includes egui's and the player's targets, and drivers pad); the web has no such total, so the part ends at `meshes`. In the browser the same line also carries the page's `webgpu/frame` part, which wraps WebGPU's calls in JavaScript: two counts of the same frames, which should agree.
+`gpu/frame` is the window's mean a frame: objects created (buffers, bind groups, textures, and pipelines with shader modules), how many frames of the window created any, and the buffer and texture writes with their bytes. Writes are expected every frame (uniforms, bones); objects are not. `gpu mem` is the texture memory the renderer knows it holds, by class: the frame's own targets (HDR, SSAO, bloom, MSAA, render scale, the water's grab), the style chain's, the shadow maps, model and material textures and glyph atlases.
 
-F2's overlay shows the same under the draw counts, for the frame just ended (the overlay draws before its own frame is submitted): `Alloc/frame: 0` in grey on a steady frame and in amber with what was made (`Alloc/frame: 5 (3 buffers, 2 bind groups)`, a box spawned by a script) on one that created anything, a dim `last 1.2s ago:` row with what it made for ten seconds after, the frame's writes, and `GPU memory` by class with the device's totals. `--exit-after`'s report adds two lines:
+Then come the buffers, by class: every buffer flint-render and its packages hold (#1403). The classes are vertex and index data (`geometry`, the grass's instances among it), `storage`, `uniform`, `staging` (read-backs) and `other` (indirect arguments, query resolves). A buffer counts from when it is made until it is dropped, so they add up the same in the browser. `meshes` is the models' vertex, index and bone buffers, and is part of `geometry`.
+
+`device` is the device's own live buffer and texture memory, as wgpu tracks it on Vulkan and DX12. It includes the player's targets and egui's, and drivers pad. Its buffers also hold wgpu's own: a 512 KB zero buffer, plus 2 MB of indirect-draw validation for each frame in flight once a draw is indirect, as grass's is. So on a grass scene `device` reads about 4.5 MB over `buffers` (9.1 against 13.7 MB at two frames in flight), and on the scene above, 0.6 MB over. The web has no device total, so its part ends at `meshes`, and the panel says the buffers are flint-render's own.
+
+In the browser the same line also carries the page's `webgpu/frame` part, which wraps WebGPU's calls in JavaScript: two counts of the same frames, which should agree.
+
+F2's overlay shows the same under the draw counts, for the frame just ended (the overlay draws before its own frame is submitted):
+
+- `Alloc/frame: 0` in grey on a steady frame, and in amber with what was made on a frame that created anything (`Alloc/frame: 5 (3 buffers, 2 bind groups)`, a box spawned by a script).
+- A dim `last 1.2s ago:` row with what it made, for ten seconds after.
+- The frame's writes.
+- `GPU memory` by class.
+- `Buffers:` by class.
+- The device's totals with how much of its buffers isn't flint-render's (`4.6 MB of its buffers not flint-render's`). On the web that row is `flint-render's own; no device total`.
+
+`--exit-after`'s report adds two lines:
 
 ```text
 [perf] GPU objects a frame: 0.00 (0.00 buffers, 0.00 bind groups, 0.00 textures, 0.00 pipelines), in 0 of 600 frames; 17.0 writes (27.4 KB)
-[perf] GPU memory at exit: textures 102.1 MB (scene 8.2 style 8.5 shadow 64.0 model 21.3 glyph 0.0) meshes 6.3 MB device 9.2/114.6 MB
+[perf] GPU memory at exit: textures 141.7 MB (scene 14.6 style 25.7 shadow 80.0 model 21.3 glyph 0.0) buffers 8.7 MB (geometry 8.3 storage 0.1 uniform 0.3 staging 0.0 other 0.0) meshes 6.3 MB device 9.3/158.3 MB
 ```
 
-A frame that creates objects also leaves a `gpu objects` frame note (`2 buffers, 1 bind group`), so a hitch's line names it beside its cause (`render +60.0 ms (also: gpu objects)`). A count is evidence, not a measured time, so it never takes the blame by itself. A host reads the frame's count with `SceneRenderer::frame_gpu_calls()` and the memory with `SceneRenderer::gpu_memory()`; `RenderStats` carries both as `gpu_calls` and `gpu_memory`.
+A frame that creates objects also leaves a `gpu objects` frame note (`2 buffers, 1 bind group`), so a hitch's line names it beside its cause (`render +60.0 ms (also: gpu objects)`). A count is evidence, not a measured time, so it never takes the blame by itself. A host reads the frame's count with `SceneRenderer::frame_gpu_calls()` and the memory with `SceneRenderer::gpu_memory()`; `RenderStats` carries both as `gpu_calls` and `gpu_memory`. The buffers are the process's live totals, `flint_render::gpu_counts::live_buffers()`. Every counted `create_buffer_*` returns a `CountedBuffer`, which takes its size off the total when it drops. Rust that keeps one keeps the `CountedBuffer`, in an `Arc` to share it: a `.clone()` is the plain `wgpu::Buffer`, which isn't counted.
 
 #### When the adapter's timestamps read zero
 
@@ -364,7 +426,7 @@ Some GPUs write timestamps that carry no time. On the Pixel 8 Pro (Mali-G715, Ch
 … | worst scripts: … | GPU pass times unavailable on this adapter (5 of 7 scopes read 0 ticks for 60 frames) | 8 draws 90.9K tris
 ```
 
-A trace's `gpu` track then holds one mark of that name instead of the zero spans, and its header a `gpu_pass_times` line; `--exit-after` adds a warning under its `[perf] avg GPU` line, since that total counts only the scopes that read. A real pass is never exactly zero ticks for a whole window: an empty one is about 2 µs, and a browser that rounds timestamps to 100 µs still reads a small pass as a step on some frames, so desktop GPUs and browsers keep their lists. Each window is judged afresh. To cost passes on such a GPU, count GPU-bound frames instead: the perf line's `GPU-bound` mean ([The mean frame](#the-mean-frame-and-when-it-is-the-gpus)), or `tools/phone-perf/submits.mjs` at `?scale=1` (#568).
+A trace's `gpu` track then holds one mark of that name instead of the zero spans, and its header a `gpu_pass_times` line; `--exit-after` adds a warning under its `[perf] avg GPU` line, since that total counts only the scopes that read. A real pass is never exactly zero ticks for a whole window: an empty one is about 2 µs, and a browser that rounds timestamps to 100 µs still reads a small pass as a step on some frames, so desktop GPUs and browsers keep their lists. Each window is judged afresh. To cost passes on such a GPU, count GPU-bound frames instead: the perf line's `GPU-bound` mean ([The mean frame](#the-mean-frame-and-when-it-is-the-gpus)), a `--perf-report`'s `throughput` over a whole run, which the compare reads as `gpu.throughput.mean_ms` ([Comparing two runs](#comparing-two-runs)), or `tools/phone-perf/submits.mjs` at `?scale=1` (#568).
 
 ### From a game
 
@@ -404,7 +466,7 @@ To have the scope show up in a GPU debugger too, open it with `flint_render::gpu
 
 The `[perf]` lines are prose. To ask "did this change make the frame slower" of a script rather than by eye, write the same numbers as data and compare two files (#1093).
 
-`--perf-report <file.json>` beside `--exit-after` writes, when the run ends, what the `[perf]` lines print: the run's frames and mean (`run`), the present-to-present spread (`frame`) and the clock's (`dt`), each as `p50_ms`, `p90_ms`, `p99_ms`, `max_ms`, `mean_ms` and `frames`; the draws; each phase's and script callback's mean and max over every frame after the first 2 s (`cpu`); the GPU's passes as spreads (`gpu`, each pass with the fields `--gpu-time-json` gives it, above); the hitch counts; and the machine: adapter, backend, driver, present mode, window and scene size, render scale, build profile and opt-level, engine commit. The lines are printed from the same numbers the file is written from, so the two can't disagree. A report records every frame, times every script callback and turns GPU timing on where the adapter has it, as `--hitch-log` and `--perf` do, so a run with a report is a run that measures itself a little: compare reports with reports.
+`--perf-report <file.json>` beside `--exit-after` writes, when the run ends, what the `[perf]` lines print: the run's frames and mean (`run`), the present-to-present spread (`frame`) and the clock's (`dt`), each as `p50_ms`, `p90_ms`, `p99_ms`, `max_ms`, `mean_ms` and `frames`; the draws; each phase's and script callback's mean and max over every frame after the first 2 s (`cpu`); the GPU's passes as spreads (`gpu`, each pass with the fields `--gpu-time-json` gives it, above); the hitch counts; the GPU memory at the exit (`gpu_memory`: the `[perf] GPU memory at exit` line's figures in MB, `textures_mb`, `scene_targets_mb`, `style_targets_mb`, `shadow_maps_mb`, `model_textures_mb`, `glyph_atlases_mb`, `meshes_mb`, and the device's `device_buffers_mb` / `device_textures_mb`, `null` where wgpu has no totals); and the machine: adapter, backend, driver, present mode, window and scene size, render scale, build profile and opt-level, engine commit. A run with [pass knobs](#costing-a-part-without-timestamps) names them in `pass_knobs` (`"repeating SSAO x4"`), and a run without has no such key; `--gpu-time-json` writes it too. The lines are printed from the same numbers the file is written from, so the two can't disagree. A report records every frame, times every script callback and turns GPU timing on where the adapter has it, as `--hitch-log` and `--perf` do, so a run with a report is a run that measures itself a little: compare reports with reports.
 
 ```bash
 flint play flint-examples/phase4_runtime.scene.toml --exit-after 12 --perf-report a.json
@@ -434,9 +496,57 @@ REGRESSION gpu.passes.ASCII.p50_ms: 0.166 -> 0.218 (+31.5%), past the 10% tolera
 
 At 600 fps that scene's frame is the CPU's, so `frame.p50_ms` didn't move (`within noise`): a GPU change is gated on a GPU metric. A whole-screen Kuwahara in the same place took the frame from 1.25 to 3.18 ms p50 and failed the default gate.
 
-**The noise floor** is the largest of `--noise` (5%), 0.01 ms (or one hitch, for a count), each metric's run-to-run range over the quieter half of a set's runs, and the change of `--control <metric>`, a metric the change can't touch (a pass it doesn't draw): a change under it is said `within noise`. The 5% is measured: two sets of five runs of one binary on that scene read frame p50 1.254 and 1.318 ms, 5.1% apart, while each set's quiet runs agreed to 0.04 ms. A set drifts more than a run does, so take the base and the change in turns (base, change, base) when the difference you're after is small. A run whose pick metric reads 1.5x its set's least was disturbed (another build, a sleep): it is left out of every metric and named in a warning. A worst frame (`max_ms`) is one frame, listed only with `--all`. Each value is the least of its set's runs (the most, for fps), metric by metric, as the method below takes the least of five.
+**The noise floor** is the largest of `--noise` (5%), 0.01 ms (or one hitch, for a count), each metric's run-to-run range over the quieter half of a set's runs, and the change of `--control <metric>`, a metric the change can't touch (a pass it doesn't draw): a change under it is said `within noise`. The 5% is measured: two sets of five runs of one binary on that scene read frame p50 1.254 and 1.318 ms, 5.1% apart, while each set's quiet runs agreed to 0.04 ms. A set drifts more than a run does, so when the difference you're after is small, take the base and the change in turns (below). A run whose pick metric reads 1.5x its set's least was disturbed (another build, a sleep): it is left out of every metric and named in a warning. A worst frame (`max_ms`) is one frame, listed only with `--all`. Each value is the least of its set's runs (the most, for fps), metric by metric, as the method below takes the least of five.
 
-It refuses (exit 2) reports whose adapter, backend, resolution or build profile differ, and a player report against a `--gpu-time-json` file, which time different frames; `--force` compares them anyway. It reads `--gpu-time-json` files too, so two headless timings compare the same way (the run above read +6.7% for the frame and +48% for ASCII that way, in a debug build). `--json` prints one document. It is not a CI gate: CI has only WARP, and wall-clock numbers there are noise.
+**The base and the change in turns.** `--against <base player>` takes both in one session (#1408): one warm-up run of the base, kept by nobody, then `--runs` pairs, each swapping who goes first (base then change, change then base, ...), so whatever the machine drifts by falls on both alike. It writes two merged reports, `--out` (the `--player`'s) and `--out-base`. Keep the base's player before building the change:
+
+```bash
+cp target/release/flint-player.exe base-player.exe     # on main
+# (make the change, cargo build --release -p flint-player)
+bash scripts/perf-run.sh tests/fixtures/scenes/ascii_entities.scene.toml \
+    --player target/release/flint-player.exe --against base-player.exe \
+    --out new.json --out-base base.json -- --width 1280 --height 720
+python scripts/perf-compare.py base.json new.json
+```
+
+Both reports name their session, and the compare reads the two as pairs: run *i* of each set was taken one after the other, so each pair is an A/B of its own minute. Given three quiet pairs, it lowers `--noise` to 2%, adds half the pairs' spread to the floor, and believes a change only when the pairs' median makes it too. The same binary against a copy of itself, on the RTX 5070 laptop while other builds ran:
+
+```text
+one session in turns (20261201T115523-53447, 5 pairs, each swapping who goes first): the machine's drift is shared, so --noise defaults to 2%, not 5%
+noise floor: the largest of 2% (--noise), 0.01 ms or one hitch, 0.1 MB of memory, each metric's run-to-run range, half the pairs' spread
+  metric             base        new     change        %
+  frame.p50_ms      1.666      1.787     +0.120    +7.2%  within noise *
+  ... and 105 within noise or a single worst frame (--all shows them)
+  frame.p50_ms pair by pair (new/base, in session order): +7.5% -3.6% +1.3% +2.0% +3.9%; median +2.0%, spread 11.1%
+
+ok frame.p50_ms: within noise (0.233, from base runs)
+```
+
+Each set's least read the two copies 7.2% apart, and the pairs' median 2.0%. Over nine sessions in turns on that machine, the sets' least read one binary up to 22% apart and the pairs' median at most 6.9% (under 2% in five), and no metric of 106 was past the floor in any of them. Two sets of five taken minutes apart, the old way, put 12 past it, GPU passes 10 to 20% "slower". The floor there is still the machine's own spread (each set's runs moved 7 to 28%); on a quiet machine, whose runs agree to 0.04 ms, the 2% is what's left.
+
+**GPU memory** (`gpu_memory.*`) is compared too, but it isn't timing: the same scene at the same size holds the same bytes whatever else the machine is doing, so `--noise` and `--control` leave it alone. Its floor is 0.1 MB, the exit line's grain (or the runs' range, for a merged set), and a change past it is listed as `grew` or `shrank`, so a render target or a cache that grew shows though no frame got slower.
+
+**The mean frame, as the GPU's** (#1414). A report's `throughput` is the perf line's `mean` part ([The mean frame](#the-mean-frame-and-when-it-is-the-gpus)) over the whole run instead of ten seconds: `mean_ms`, the wall time between frames over every frame after the first 2 s; `steady_ms`, the same without the frames judged hitches (`hitch_frames` of them); and `gpu_bound`, the line's guess made over the run with the run's `cpu.work_ms`, or `null`:
+
+```json
+"throughput": {
+  "mean_ms": 44.73, "frames": 134, "steady_ms": 44.73, "hitch_frames": 0, "held_by_os": false,
+  "gpu_bound": { "guess": "unpaced, player 14.68 ms, no vsync", "work_ms": 14.68, "refresh_ms": null, "gpu_ms": 44.13 }
+}
+```
+
+That run's GPU timestamps read 44.13 ms a frame. Where a report reads GPU-bound, the compare reads its means twice: as `throughput.mean_ms` / `steady_ms`, and as the GPU metrics `gpu.throughput.mean_ms` / `steady_ms`, which a pair has only when both reports read GPU-bound. So a scripted A/B on an adapter whose timestamps read zero still has a GPU number to compare and gate on (`--metric gpu.throughput.mean_ms`). Each header names the guess (`..., GPU-bound (guess: unpaced, player 14.68 ms, no vsync)`), and a pair where only one side read GPU-bound is warned of, since its frames were held by different things. A run whose presents the OS held (a window hidden or behind others under vsync: the exit report's `frames held by the OS` line) has `held_by_os: true` and no flag, since its long frames with little work in them would read GPU-bound to the guess alone. Measured on an RTX 5070 laptop, a debug build, the watercolor fixture at 2560x1440 with `--vsync off`:
+
+| run | mean | steady | player | GPU timestamps | flag |
+|---|---|---|---|---|---|
+| `--repeat-pass Scene:40 --frame-latency 3` | 44.73 | 44.73 | 14.68 | 44.13 | GPU-bound |
+| `--repeat-pass Scene:40` | 45.87 | 45.50 | 30.30 | 45.87 | none (player's, see below) |
+| the plain scene | 18.09 | 17.39 | 16.46 | 6.50 | none (player's) |
+| `pbr_test` under vsync, a busy machine | 38.35 | 23.02 | 18.01 | 0.25 | none (the GPU idled) |
+
+The last run's frames waited in `acquire` (31 hitches `elsewhere`, up to 100 ms): long frames with little work in them, which the CPU side alone took for the GPU's. So where the adapter's timestamps read, a GPU busy under half the frame vetoes the flag, in the perf line and the report alike, and `gpu_bound.gpu_ms` carries the timestamps' mean when they agreed. The second run shows the guess's other limit: the GPU held that frame too (45.9 of 45.9 ms), but at the default frame latency of 2 the driver's back-pressure lands in `submit` (a scope trace of an 80-repeat run put 28 ms a frame there), which falls in the `hud` phase and so counts as the player's work. At `--frame-latency 3` the same wait is `acquire`, a wait, and the frame reads GPU-bound. The guess is a guess: read it beside the GPU times where there are any.
+
+It refuses (exit 2) reports whose adapter, backend, resolution, build profile or pass knobs differ, and a player report against a `--gpu-time-json` file, which time different frames; `--force` compares them anyway. A report from a `--repeat-pass SSAO:4` run is not the game's frame, and kept as somebody's `base.json` it would read as a slow build, so the refusal names the difference (`pass knobs: none against repeating SSAO x4`) and, forced past it, each report's header line ends with its knobs. It reads `--gpu-time-json` files too, so two headless timings compare the same way (the run above read +6.7% for the frame and +48% for ASCII that way, in a debug build). `--json` prints one document. It is not a CI gate: CI has only WARP, and wall-clock numbers there are noise.
 
 ## Capturing a frame in RenderDoc
 
@@ -926,7 +1036,7 @@ load (transition) showcase_game/levels/tavern_hub.scene.toml: 1272.5 ms to the f
                26.8 ms  scene read tavern_hub.scene.toml
 ```
 
-A start-up runs from the process's start to its first frame on screen. A transition runs from the frame that asked for it to the new scene's first frame, and a chunk from its load to the next frame. The stages are what the engine already notes for hitches ([frame notes](#hitches)): every model, texture, pipeline, style and script load, plus the bring-up's own steps (scene read, window, GPU device, audio device, renderer, HUD, teardown, made assets, physics, audio, animation, particles, `on_init`). The first frame is what ran after the bring-up, less what it built on first sight: a pipeline built on its first draw counts as a pipeline. Each stage counts its own time **less what ran inside it**, so a model's row leaves out its textures and the rows add up to the measured time. What no stage named is a row of its own, `not named`. On the desktop it is usually under 2%. On the web it holds the page's fetches and the device's promise, which nothing times. The slowest list is by each item's whole time, so a model there includes its textures.
+A start-up runs from the process's start to its first frame on screen. A transition runs from the frame that asked for it to the new scene's first frame, and a chunk from its load to the next frame. The stages are what the engine already notes for hitches ([frame notes](#hitches)): every model, texture, pipeline, style and script load, plus the bring-up's own steps (scene read, window, GPU device, audio device, renderer, HUD, teardown, made assets, looks, physics, audio, animation, particles, `on_init`). `looks` is every look the scene can see, read and parsed, once for its scripts' `list_looks()` and once for the F4 Look picker: 3 to 7 ms of a debug build's transition. The first frame is what ran after the bring-up, less what it built on first sight: a pipeline built on its first draw counts as a pipeline. Each stage counts its own time **less what ran inside it**, so a model's row leaves out its textures and the rows add up to the measured time. What no stage named is a row of its own, `not named`. On the desktop it is usually under 2%. On the web it holds the page's fetches and the device's promise, which nothing times. The slowest list is by each item's whole time, so a model there includes its textures.
 
 `flint render` takes the flag too, for a load with no window: its table runs to the first capture, and `--report json` carries it as `load` (`kind`, `name`, `total_ms`, `stages` of `stage`/`ms`/`count`, `unnamed_ms`, `slowest` of `kind`/`name`/`ms`):
 
@@ -935,6 +1045,8 @@ flint render levels/tavern_hub.scene.toml -o shot.png --load-report --report jso
 ```
 
 A headless render loads less than the player. It resolves procgen only for living props, opens no sound device and starts no scripts unless `--scripts` is given. So use it to measure what the renderer loads (models, textures, pipelines), and the player for a game's whole start-up. Time in other threads (a hot reload's compile, the frame-capture writer) never shows in a table: a load report is the frame thread's.
+
+`flint check --load-report` is a different table with the same flag: the pre-flight's own passes (parse, scene build, assets, styles, scripts...) and its slowest scenes and scripts, for when `flint check` itself is slow ([Where a check's time goes](../cli-reference/overview.md#where-a-checks-time-goes)).
 
 ## When scopes aren't enough
 
