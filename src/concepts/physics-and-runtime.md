@@ -287,7 +287,9 @@ Several entities of one model and one scale share one shape.
   that draws nothing.
 - **A procgen model** (a `specs/<name>.procgen.toml` names it) gives the
   triangles its spec generated, the ones it draws, ahead of a file of the
-  same name. One the frame-budgeted queue makes later
+  same name. A spec named only by `collider.model` is made too, for its
+  triangles alone, and draws nothing; `flint check` finds it there as it
+  does for `model.asset`. One the frame-budgeted queue makes later
   (`ProcGenMode::Deferred`) is a box of `size` until it is made, without a
   warning, and its collider is made again from it on the next frame.
 - **A runtime mesh** (`model.runtime = true`, from a game binary's
