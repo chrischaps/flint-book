@@ -60,6 +60,8 @@ flint/
 │   │   └── flint-terrain/      # Heightmap ground: chunks, splat layers, grass, the scene binder, the terrain editor
 │   ├── panels/crates/
 │   │   └── flint-panels/       # Comic panels: the [panels] layout, the page's compositor, the kernel's view composer
+│   ├── ocean/crates/
+│   │   └── flint-ocean/        # The sea, lakes and rivers and the contact foam: a render feature, the `ocean` module
 │   ├── vehicle/crates/
 │   │   └── flint-vehicle/      # Vehicles: Rapier's raycast wheels with arcade assists, driven each fixed step
 │   ├── first-person/crates/
@@ -183,10 +185,11 @@ The wooze field (#213): how woozy any place in a scene is, one function of posit
 
 ### flint-geometry
 
-- `ocean` --- the Gerstner wave spectrum, the one source of the ocean surface for the renderer and for scripts' buoyancy
+- `ocean` --- the Gerstner wave spectrum, the one source of the ocean surface for the ocean package's render feature and for scripts' buoyancy
+- `water_body` --- a lake's or a river's mesh (ADR 0094), the plain data the ocean package draws (#1741)
 - `spline` --- Catmull-Rom path sampling with twist
 - `ray_mesh` --- rays against the triangles a game draws (ADR 0105)
-- `components` --- the `ocean`, `ocean_contact`, `water_body` and `spline` component names
+- `components` --- the `spline` component names (the ocean's are `flint_ocean::components`)
 
 Depends only on `flint-core`.
 
@@ -507,6 +510,13 @@ The `panels` package's crate (`packages/panels/crates/flint-panels`, #1739): com
 - `PanelComposer`: the kernel's view composer (`flint_render::view_composer`, ADR 0141 section 13). The renderer draws each view it lays out through `encode_to` with the view's `ViewSlot` swapped in; with no composer the frame is one view
 - `player` feature: `player::PACKAGE`, which registers the composer (`Registry::view_composer`, made into every renderer a host builds), a subsystem and the `panels` script module, whose edits the subsystem lays on the renderer's composer
 - A game drops it with `panels = false` (the 2d template does): neither launcher links it, and a scene's `[panels]` is drawn as one view, said once
+### flint-ocean
+
+The `ocean` package's crate (`packages/ocean/crates/flint-ocean`, #1741): the sea, the lakes and rivers a game lays on its own meshes (ADR 0094) and the foam round what floats (#749).
+- With no feature: the `ocean`, `ocean_contact` and `water_body` component names, the sea's look and tint (`OceanVisuals`, `OceanTint`) and the frame's input (`OceanInput`) as plain data; the waves and a body's mesh are flint-geometry's
+- `render` feature: `OceanFeature`, a render feature on the renderer's seam (ADR 0141): its pipelines and shader, drawn at the `Water` band, and the refraction grab it asks for, which splits the scene pass around it
+- `player` feature: `player::PACKAGE`, which registers the feature for every host's renderer, a subsystem every scene has (it lends the frame's input) and the `ocean` script module; `physics`, its `[with.physics]` part, gives a hull on a dynamic body the solver's velocity
+- A game drops it with `ocean = false`: neither launcher links it, and a scene's `ocean` is `unlisted-package`
 
 ### flint-android
 

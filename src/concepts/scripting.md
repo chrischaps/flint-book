@@ -448,6 +448,8 @@ Each takes ints as well as floats (`sin(1)`, `clamp(n, 0, 10)`, `random_range(1,
 
 ### Ocean API
 
+> **Package:** `ocean`: the `ocean` module is the ocean package's, enabled in every scene where it is in the build.
+
 Available when the scene has an [`ocean`](ocean.md) component. All coordinates
 are world-space; all queries are evaluated on the same clock the renderer used
 this frame, so what you sample is what is on screen.
