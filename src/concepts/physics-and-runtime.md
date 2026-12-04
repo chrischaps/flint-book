@@ -488,12 +488,15 @@ The `first-person` package's crate, `flint-first-person` (`packages/first-person
 - `look_sensitivity` (0.172 degrees per unit of raw mouse motion) and `pitch_limit` (80 degrees from level)
 - `gravity_scale` (1, times the physics world's gravity), `step_height` (0.5, the tallest ledge walked up; 0 turns it off), `snap_to_ground` (0.2; 0 turns it off)
 - `height` (the eye sits at 0.85 of it). The capsule is the entity's `collider`, and the camera is first person: the `radius` and `camera_mode` fields went in #1212, and a scene that still writes one is told so (`unknown-field`, with why)
+- `push_force` (400 newtons; 0 pushes nothing): the most the walker leans on a dynamic body it walks into
 
 **One player.** The player is the first entity by name with a `character_controller`; another one's controller is never read. A scene with two says so at load and in `flint check`:
 
 ```text
 warning[second-player] entity 'zed' component 'character_controller': `hero` is the player (the first entity by name with a `character_controller`), so this one's controller is never read
 ```
+
+**Pushing.** A dynamic body the walker walks into gives way: each fixed step it is brought up to the walker's speed along the contact, with no more than `push_force` behind it, so a light crate slides ahead at walking pace and the walker follows it. A heavy one is pushed less: a body whose friction on the floor holds more than `push_force` (an 81 kg crate on a default floor, 0.5 x 81 x 9.81 = 397 N) doesn't move, and the walker stops at it as at a wall. Static and kinematic bodies are always walls. A row of bodies is pushed body by body, each one the walker touches (#1766).
 
 A character a script walks needs no controller: `move_character(id, dx, dy, dz)` moves any entity's collider and slides it along what it meets.
 
