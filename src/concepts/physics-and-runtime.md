@@ -46,7 +46,8 @@ Three component schemas define physics properties:
 - `shape`: `"box"`, `"sphere"`, `"capsule"`, `"cylinder"` (Y axis, `size = [diameter, height]`), `"sprite"` (auto-sized from the `sprite` component), `"mesh"` (the triangles of the entity's model) or `"convex"` (their hull); see [Mesh and convex colliders](#mesh-and-convex-colliders)
 - `size`: dimensions of the collision volume, before the entity's scale
 - `model`: the model a `mesh` or `convex` takes its triangles from, when not the entity's own `model.asset`
-- `friction`, `restitution`: surface response
+- `friction`, `restitution`: surface response (0.5 and 0 unsaid), combined with the other collider's at each contact; see [How two surfaces combine](#how-two-surfaces-combine)
+- `friction_combine`, `restitution_combine`: how they combine, `"average"` (the default), `"min"`, `"multiply"` or `"max"`
 - `is_sensor`: detect overlaps without producing contacts
 - `offset`, `rotation`: collider pose relative to the entity (added to the `bounds` centre; `rotation = [0, 0, 90]` lays a cylinder on its side as a wheel)
 - `layer`, `mask`: the collision layer it is on and the layers it meets; see [Collision layers](#collision-layers)
@@ -59,6 +60,20 @@ Three component schemas define physics properties:
 - `motor_target`, `motor_stiffness`, `motor_damping`, `motor_max_force`, `motor_model`: a position motor that scripts retarget each frame
 - `motor_axis`: which angular axis a spherical joint's motor and limits act on
 - `contacts_enabled`: let the two jointed bodies collide
+
+#### How two surfaces combine
+
+A contact has one friction and one restitution, made from the two colliders' values. Unless either collider says otherwise they are **averaged**, so a ball with `restitution = 0.9` dropped on a floor that says nothing (0) bounces as 0.45 and comes back to about 20% of its drop, not 81%. Each collider can choose the rule with `restitution_combine` and `friction_combine`, and of the two colliders' rules the later in this list wins: `"average"`, `"min"`, `"multiply"`, `"max"`. So a superball keeps its own bounce on any floor:
+
+```toml
+[entities.superball.collider]
+shape = "sphere"
+size = [0.5, 0.5, 0.5]
+restitution = 0.9
+restitution_combine = "max"   # the higher of the two: 0.9 on a floor of 0
+```
+
+Dropped 2 m on a default floor it comes back 1.62 m, 0.81 of the drop (e² for e = 0.9). In the same way an ice block saying `friction_combine = "min"` slides on anything, at its own friction or the surface's, whichever is lower. The terrain and spline colliders always average.
 
 **A collider needs a rigidbody.** Colliders are given to the physics world as part of their entity's rigidbody, so a `collider` on an entity with no `rigidbody` collides with nothing. For scenery, add `[entities.<name>.rigidbody]` with `body_type = "static"`. The player says so when it finds one:
 
