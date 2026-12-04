@@ -375,9 +375,9 @@ Audio functions produce deferred commands that the audio package plays after the
 | Function | Returns | Description |
 |---|---|---|
 | `play_sound(name: str)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound at full volume, not placed in the world. |
-| `play_sound(name: str, volume_or_opts: any)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound, not placed in the world: a volume (0..1), or a map of any of volume, pitch, looping (until `stop_sound`), bus (sfx, music or one the game declares). |
+| `play_sound(name: str, volume_or_opts: any)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound, not placed in the world: a volume (0..1), or a map of any of volume, pitch, looping (until `stop_sound`), bus (sfx, music or one the game declares), send (a second bus it is sent to, a reverb's) and `send_volume`. |
 | `play_sound(name: str, volume: num, pitch: num)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound at a volume and a pitch multiplier, not placed in the world. |
-| `play_sound_at(name: str, x: num, y: num, z: num, volume_or_opts: any)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound at a point: a volume, or a map of any of volume, pitch, looping, bus, `min_distance`, `max_distance`, rolloff. |
+| `play_sound_at(name: str, x: num, y: num, z: num, volume_or_opts: any)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound at a point: a volume, or a map of any of volume, pitch, looping, bus, send, `send_volume`, `min_distance`, `max_distance`, rolloff. |
 | `play_sound_at(name: str, x: num, y: num, z: num, volume: num, pitch: num)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound at a point, at a volume and a pitch multiplier. |
 | `stop_sound(sound: any)` | — | Stop a sound a script started: its handle, or a name for every one playing it. |
 | `stop_sound(sound: any, fade: num)` | — | Stop a sound a script started (a handle or a name), fading out over seconds. |
