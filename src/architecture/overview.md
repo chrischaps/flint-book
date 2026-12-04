@@ -1,6 +1,6 @@
 # Architecture Overview
 
-Flint is structured as a 42-member Cargo workspace (41 crates, 19 under `crates/` and the rest a package's under `packages/<name>/crates/`, plus the `tools/arch-analyzer` binary) with clear dependency layering. Each crate has a focused responsibility, and dependencies flow in one direction --- from the binaries down to core types.
+Flint is structured as a 43-member Cargo workspace (41 crates, 19 under `crates/` and the rest a package's under `packages/<name>/crates/`, plus the `tools/arch-analyzer` binary) with clear dependency layering. Each crate has a focused responsibility, and dependencies flow in one direction --- from the binaries down to core types.
 
 ## Workspace Structure
 
@@ -58,6 +58,8 @@ flint/
 │   │   └── flint-debug-ui/     # The F3 panel roster (camera, styles, ...) and the HUD the player asks
 │   ├── terrain/crates/
 │   │   └── flint-terrain/      # Heightmap ground: chunks, splat layers, grass, the scene binder, the terrain editor
+│   ├── panels/crates/
+│   │   └── flint-panels/       # Comic panels: the [panels] layout, the page's compositor, the kernel's view composer
 │   ├── vehicle/crates/
 │   │   └── flint-vehicle/      # Vehicles: Rapier's raycast wheels with arcade assists, driven each fixed step
 │   ├── first-person/crates/
@@ -497,6 +499,14 @@ The `terrain` package's crate (`packages/terrain/crates/flint-terrain`, #1623): 
 - `player` feature: `player::PACKAGE`, which registers the kernel's scene binder (run after `bind_scene` in the player, the viewer and `flint render`), its ground reader (the same ground with no renderer: `flint playtest`), a subsystem and the `terrain` script module (`terrain_height`)
 - `cli` feature: the terrain editor, on the kernel's `TerrainEditors` point (`flint edit x.terrain.toml`)
 - A game drops it with `terrain = false`: neither launcher links it, and a scene's `terrain` is `unlisted-package`
+
+### flint-panels
+
+The `panels` package's crate (`packages/panels/crates/flint-panels`, #1739): comic panels, the frame laid out as a page of views ([Comic Panels](../concepts/comic-panels.md)).
+- `layout`: a `[panels]` table parsed and edited (`PanelLayout`, `with_panel`, `without_panel`), each panel's pixel rectangle and camera, and the compositor that lays the pictures on the page over a gutter, inked round
+- `PanelComposer`: the kernel's view composer (`flint_render::view_composer`, ADR 0141 section 13). The renderer draws each view it lays out through `encode_to` with the view's `ViewSlot` swapped in; with no composer the frame is one view
+- `player` feature: `player::PACKAGE`, which registers the composer (`Registry::view_composer`, made into every renderer a host builds), a subsystem and the `panels` script module, whose edits the subsystem lays on the renderer's composer
+- A game drops it with `panels = false` (the 2d template does): neither launcher links it, and a scene's `[panels]` is drawn as one view, said once
 
 ### flint-android
 
