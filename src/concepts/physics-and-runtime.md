@@ -708,6 +708,40 @@ Bindings can be remapped at runtime from Rust (scripts have no rebinding functio
    - **Swap** --- remove this binding from any other action, assign to target
 4. User overrides are automatically saved to `<config>/flint/input_{game_id}.toml`, or back to the project-local `.flint/input.user.toml` if that's the one that was loaded. The user override is looked up once the game default has set `game_id`, so a game's rebinds are found on the next start
 
+## Seeing the colliders
+
+> **Package:** `physics`.
+
+A collider and the mesh drawn for it can differ: a swept track whose collider fell back to a box, a cylinder drawn from its base and collided round its centre, a wall standing taller than the run that crosses it. The physics view draws what Rapier collides with, where Rapier has it, as lines over the picture:
+
+```bash
+# A still: the scene as authored, every collider, joint and contact at rest
+flint render levels/machine.scene.toml --debug-mode physics -o colliders.png
+
+# The game, with the view on from the first frame
+flint play levels/machine.scene.toml --debug-mode physics
+```
+
+| Colour | What |
+|---|---|
+| sky blue | a static body's collider |
+| orange | a kinematic body's |
+| mint | a dynamic body's, awake |
+| lavender grey, fainter | a dynamic body's, asleep |
+| dashed, in its body's colour | a sensor |
+| purple | a joint: each body's centre to its anchor, a cross at each anchor, and a hinge's or slider's free axis |
+| vermillion | a contact point and its normal, and the gap between two joint anchors that have drifted apart |
+
+The lines are depth-tested, so a collider inside its mesh shows only where it pokes out; `--debug-mode wireframe` together with the view isn't possible, but `--wireframe-overlay --debug-mode physics` is. A still makes its simulation from the scene and steps it once, for a microsecond, so bodies resting on something show their contacts and nothing moves; it has no spline or terrain surfaces, so those colliders are drawn only in the player. `flint render` says what it drew:
+
+```
+physics view: 200 colliders on 111 static, 34 kinematic and 55 dynamic bodies (0 asleep), 22 joints, 4 contact points, as 13136 lines
+```
+
+In the player, `F3` has a **Physics** panel in any scene with a body or a collider: the bodies by type, how many dynamic bodies are awake and asleep, colliders and sensors, joints, the contact pairs and points of the last step, the step's time and the gravity. Its **Draw the physics view** box turns the view on and off (it starts ticked under `--debug-mode physics`), with a box each for colliders, joints and contacts, and the colours' legend.
+
+A word `--debug-mode` doesn't know lists every shading mode and every view the build's packages registered.
+
 ## Runtime Physics Updates
 
 > **Package:** `physics`.
