@@ -464,6 +464,47 @@ character's collider meets: a player whose mask leaves out `pickup` walks
 through pickups. `move_character(id, dx, dy, dz, mask)` moves against the
 layers of `mask` instead.
 
+### Contacts: where and how hard
+
+When two solid colliders begin touching, each entity's script hears
+`on_collision`. A script that takes a second parameter also hears where they
+met and how hard:
+
+```rust
+// A chime bar: as loud as the marble struck it, rung where it struck
+fn on_collision(other, contact) {
+    let volume = (0.55 * (contact.impulse / 0.05) ** 0.6).min(1.0);
+    play_sound_at("chime", contact.x, contact.y, contact.z, volume);
+}
+```
+
+`contact` is a map of floats:
+
+| Key | What it is |
+|---|---|
+| `x`, `y`, `z` | Where they touched, in world space (the contact points weighted by the impulse each took) |
+| `nx`, `ny`, `nz` | The unit normal, pointing away from `other` towards this entity: a ball landing on a floor reads `ny = 1`, the floor `ny = -1` |
+| `impulse` | How hard, in N·s: the impulse the solver used to stop the two, about the mass times the speed it took away |
+
+The impulse grows with speed and mass. A 1 kg ball dropped 0.5 m onto a
+floor reads 3.27 N·s, and from 2 m 6.38 N·s: four times the height is twice
+the speed. A bouncy ball reads more, (1 + e) times what a dead one does,
+since the floor stops it and throws it back up. A slow roll onto a surface
+reads close to nothing. `fn on_collision(other)` is still called as it always
+was.
+
+A contact starts when the step that meets the two is over. Rapier sees a pair
+one step before they touch, when it predicts they will; Flint waits for the
+next step, whose solve stops them, and reads the impulse from that solve.
+A pair that was predicted but never met (a ball that grazed past) still
+starts, with the predicted point and normal and an impulse of 0.
+
+In Rust, the event is `GameEvent::CollisionStarted { entity_a, entity_b,
+contact }`, where `contact` is an `Option<flint_runtime::Contact>` (`point`,
+`normal` from `entity_a` towards `entity_b`, `impulse`; its `flipped` method turns it
+round). It is `None` for an event no physics step made, such as one a player
+extension pushed itself, and a script then reads a contact of zeros.
+
 ### Raycasting
 
 The physics system provides raycasting for line-of-sight checks, hitscan weapons, and interaction targeting. `PhysicsSystem::raycast()` casts a ray through the Rapier collision world and returns the first hit, and `raycast_masked()` meets only the colliders on a layer of a `LayerMask` (`PhysicsSystem::layer_mask(&["world", "enemy"])`):
@@ -808,7 +849,7 @@ The physics system handles several runtime updates beyond the core simulation:
 - **Kinematic body sync** --- script-controlled transforms (world matrix, `rotation_quat` honoured) are pushed to Rapier kinematic bodies each fixed step; dynamic bodies write back both `position` and `rotation_quat`
 - **Joint retargeting** --- changed `joint.motor_target` / gains / limits are pushed into the live impulse joint each fixed step and the child body is woken
 - **Script pushes** --- the impulses, forces and velocities scripts asked for this frame are applied after the step's new bodies are made (see [Pushing bodies](#pushing-bodies))
-- **Collision event drain** --- the `ChannelEventCollector` collects collision and contact events each physics step; these are drained and dispatched as script callbacks (`on_collision`, `on_trigger_enter`, `on_trigger_exit`)
+- **Collision event drain** --- the step's event handler collects collision events each physics step, and measures each contact that began in the step before from that step's solve (where, which way, how hard); these are dispatched as script callbacks (`on_collision`, `on_trigger_enter`, `on_trigger_exit`), each start one step after Rapier predicted it ([Contacts: where and how hard](#contacts-where-and-how-hard))
 
 ## Further Reading
 
