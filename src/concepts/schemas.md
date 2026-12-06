@@ -115,7 +115,7 @@ A component schema with a name and **no fields** is open: the component is known
 
 ## Scene-level tables
 
-A scene file has tables that belong to no entity: `[camera]`, `[environment]`, `[post_process]`, `[living]`, `[wooze]`, `[panels]`, `[physics]`, `[field]`. Each is declared the way a component is, as a `[table.<name>]` in a file under the schema directory's `scene/`, and takes the same fields, types and constraints:
+A scene file has tables that belong to no entity: `[camera]`, `[environment]`, `[post_process]`, `[living]`, `[wooze]`, `[panels]`, `[physics]`, `[field]`, `[audio]`. Each is declared the way a component is, as a `[table.<name>]` in a file under the schema directory's `scene/`, and takes the same fields, types and constraints:
 
 ```toml
 # schemas/scene/camera.toml
@@ -127,6 +127,8 @@ projection = { type = "enum", values = ["perspective", "orthographic"], default 
 position = { type = "vec3", description = "Where the camera is, [x, y, z]" }
 fov = { type = "f32", description = "Field of view in degrees (perspective only)" }
 ```
+
+`[audio]` holds a scene's own mixer buses, `[audio.buses.<name>]` as in `flint.toml`, laid over the project's while the scene is loaded ([A scene's own buses](audio.md#a-scenes-own-buses)).
 
 `[table.field]` alone declares no fields: each field under it is a table whose name the scene chooses (`[field.weather]`), so its schema is open, and `flint check` holds a field's keys and zones to their rules as `bad-field` instead ([Fields a Scene Declares](scripting.md#fields-a-scene-declares)).
 
@@ -304,6 +306,8 @@ A schema file inside a Flint engine checkout (the engine's repository, or the `e
 | `bad-manifest` | error | `flint.toml` does not read, or a line of its `[packages]` names no package or leaves out one that can't be ([Packages a game uses](../guides/building-a-game-project.md#packages-a-game-uses)) |
 | `bad-package` | error | a package's `package.toml` does not read, or provides what another package's does ([The `package` Command](../cli-reference/overview.md#the-package-command)) |
 | `bad-schemas` | error | a schema directory is missing, or a schema file does not read |
+| `bad-buses` | error | a scene's `[audio.buses]` the mixer can't make (a parent that is no bus, a loop, an unknown key, a volume or cutoff out of range, a duck under no bus), named by the key; the scene plays on the project's buses ([A scene's own buses](audio.md#a-scenes-own-buses)) |
+| `unknown-bus` | warning | an `audio_source.bus` names no bus of the project's or the scene's `[audio.buses]`; the sound plays on `sfx`. The scripts pass raises it too (below) |
 | `unlisted-package` | error | a component, archetype, scene table or script function of a package the project's `[packages]` leaves out; the hint is the line to add (`living = "*"`) ([Packages a game uses](../guides/building-a-game-project.md#packages-a-game-uses)) |
 | `unbuilt-package` | error | `flint check`: the project's `[packages]` lists a package this `flint` was built without, or a script calls one of its functions (its manifest's `[provides] script_functions`), at the call; the hint is `flint build`, which builds a pair with it, or first `python3 scripts/package-sync.py` when the package's folder is newer than the engine's launchers ([Building the game](../guides/building-a-game-project.md#building-the-game-flint-build)) |
 | `missing-cargo-patch` | warning | a game's Cargo workspace root lacks a `[patch.crates-io]` line of the engine it builds by path, or points it elsewhere; the hint is the line to add ([Upgrading the Engine](../guides/upgrading-the-engine.md#cargo)) |
@@ -322,6 +326,7 @@ The scripts pass, which `flint check`, `flint validate` and [`flint script check
 | `missing-module` | error | `import "name"` finds no `scripts/lib/name.rhai`; `tried` lists the paths |
 | `deprecated-function` | warning | a call of a function the API marks deprecated; the hint says what to use |
 | `mixed-numbers` | warning | a call in `on_update` or `on_draw_ui` (or a function of the file they call) of a function with four or more number parameters, whose literal arguments mix ints and floats: the slow lookup |
+| `unknown-bus` | warning | a string literal naming a mixer bus (a parameter called `bus`, as in `set_bus_volume("bells", 0.5)`, or `bus` in `play_sound`'s and `play_sound_at`'s options) that no scene running the script has; a script two scenes run may name a bus of either, and a module one of any scene's |
 | `unknown-global` | error | a `global::NAME` read in a script with no top-level `const NAME`: `global::` reaches constants only, so the read fails every time it runs. The hint names a top-level `let` of the name, or the nearest constant |
 
 A component or archetype is known when **any** loaded schema directory declares it: the engine's, the game's, or one named by `--schemas`. Prefab instances are expanded first, so a prefab's entities are checked under the names they load with (`<prefix>_<name>`).

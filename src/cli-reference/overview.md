@@ -305,12 +305,13 @@ checked 2 scenes and 3 files: 6 errors, 1 warning
 | User styles load and compile; `[post_process.styles]`; the look | `bad-user-style` `bad-style-setting` `bad-look` |
 | Every look file (`*.look.toml`) the project holds reads, named by a scene or not, and each of its tables for a style that isn't built in names a style some folder that can take the look has, with keys that style takes | `bad-look` `bad-style-setting` |
 | `[wooze]` and `[living.species]` | `bad-wooze` `bad-species` |
+| A scene's `[audio.buses]` makes a mixer, and each `audio_source.bus` and each bus a script names is one of the buses of the scene that runs it ([A scene's own buses](../concepts/audio.md#a-scenes-own-buses)) | `bad-buses` `unknown-bus` |
 | Each field a scene declares, `[field.<name>]`: its keys and its zones | `bad-field` |
 | Constraints, and that each one can be evaluated | `constraint` `bad-constraint` |
 | `flint.toml` reads, its schema directories exist, its start scene is there | `bad-manifest` `bad-schemas` `missing-asset` |
 | A folder's `Cargo.toml` (a game with a Rust binary) names every `[patch.crates-io]` line of the engine it builds by path, since cargo applies only the root workspace's ([Upgrading the Engine](../guides/upgrading-the-engine.md#cargo)) | `missing-cargo-patch` |
 | That workspace's `Cargo.lock` gives gpu-allocator the `windows` crate wgpu-hal has: a lock moved forward from an engine before wgpu 30 can keep an older one, and wgpu-hal doesn't compile on Windows ([Upgrading the Engine](../guides/upgrading-the-engine.md#cargo)) | `stale-cargo-lock` |
-| Every script compiles, and its calls, callbacks and imports fit the script API ([`flint script check`](../concepts/scripting.md#checking-your-scripts)) | `script-syntax` `unknown-function` `wrong-arity` `bad-argument` `unknown-callback` `callback-arity` `missing-module` `deprecated-function` `mixed-numbers` `unknown-global` |
+| Every script compiles, and its calls, callbacks and imports fit the script API ([`flint script check`](../concepts/scripting.md#checking-your-scripts)) | `script-syntax` `unknown-function` `wrong-arity` `bad-argument` `unknown-callback` `callback-arity` `missing-module` `deprecated-function` `mixed-numbers` `unknown-global` `unknown-bus` |
 
 A model or texture name counts as found when the asset catalog holds it, when a procgen spec the scene can see is named that, or when the file search finds it, in that order, as at run time. A `model` with `runtime = true` has no file to find. A script is checked for the files its string literals name, and held to the script API as `flint script check` holds it; a script problem has a line and a column (`error[wrong-arity] 82:9: ...`).
 
