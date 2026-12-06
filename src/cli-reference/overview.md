@@ -411,6 +411,15 @@ Most expensive passes (GPU ms):
 
 `#` is the pass's place in the frame, the `NN` of its image files. `--top N` lists more or fewer passes. A pass's draws include its layers' (the shadow cascades under `Shadows`). A capture written since #1176 also has a `Camera` line after `Frame`: the camera the frame drew with, from the manifest's `camera` (a comic panel's is under its panel), such as `Camera   perspective, fov 50°, near 0.1 m, far 1000 m, at (3.4, 1.7, 9) looking at (0.7, 0.7, 4.2)`. The frozen fixture above was written before it and has none.
 
+A frame drawn with a render feature that keeps its own section in the manifest (`features.<package>`: what it read of the frame's inputs and what it held, #1737) has a `Features` line a feature after `Lights` (#1795), each part by its top-level keys, never its values:
+
+```text
+Features particles: no input; state emitters, live
+         toy: input glow_from, tint; state glow
+```
+
+`no state` is a part the capture lacks, `state empty` a table with no keys, and a part that isn't a table says what it is (`a list of 3`, `a number`). `--json` carries the same as `summary.features`, an array of `{name, input, state}` with each part `{kind, keys}` for a table (`{kind, len}` for a list, `null` when absent); a frame with no feature has `[]` and no line. The values are the manifest's to read, and `flint frame diff` names a section that differs and its keys.
+
 | View | What it lists |
 |------|---------------|
 | `--passes` | Every pass in the order the frame recorded it, a shadow map's layers indented under it: its GPU ms (`untimed` for a part the timer has no scope for), draws, triangles, and what it wrote, or `skipped:` and why |
