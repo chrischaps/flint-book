@@ -48,6 +48,7 @@ left = "move_left"
 right = "move_right"
 # x = "move_x"                     # or axis1d actions: right / up are +
 # y = "move_y"
+# action = "move"                  # or one axis2d action: both axes as one push
 # region = [0.0, 0.4, 0.5, 0.6]    # floating: where it can be grabbed (normalized x, y, w, h)
 
 [[touch_controls.buttons]]
@@ -76,7 +77,7 @@ cargo run --bin flint-player -- flint-examples/phase4_runtime.scene.toml \
 
 ### Sticks
 
-A stick's deflection is x right and y **up**, each in `[-1, 1]`, with the deadzone cut out and the rest rescaled to start at 0, clamped to the unit circle. Direction actions read their side's share (`up` reads `max(y, 0)`); a `button` action is pressed from 0.5, so a diagonal push presses two. Axis actions (`x`, `y`) add the signed value to the action's other bindings.
+A stick's deflection is x right and y **up**, each in `[-1, 1]`, with the deadzone cut out and the rest rescaled to start at 0, clamped to the unit circle. Direction actions read their side's share (`up` reads `max(y, 0)`); a `button` action is pressed from 0.5, so a diagonal push presses two. Axis actions (`x`, `y`) add the signed value to the action's other bindings. An `action` is an `axis2d` action's push, both axes at once, added to its keys' and sticks' ([Keys and touch sticks on one push](physics-and-runtime.md#keys-and-touch-sticks-on-one-push)); a stick that names none of `action`, `x`, `y` or a direction is refused.
 
 A **floating** stick's base jumps to wherever a thumb lands in its region (by default its anchor's side of the screen, below the top 40%) and returns to its rest place when the thumb lifts. A **fixed** stick must be grabbed within 1.5x its radius. A held stick can't be taken by a second finger.
 
