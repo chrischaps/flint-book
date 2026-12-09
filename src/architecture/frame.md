@@ -51,9 +51,9 @@ flowchart TB
 
 | Stage | It comes after | Who uses it |
 |---|---|---|
-| `Clock` | Nothing: the frame's start, before the clock ticks | `rhythm` drains its 1 kHz pad capture into input. Otherwise the player polls the pads here |
+| `Clock` | Nothing: the frame's start, before the clock ticks | The player polls the pads here. In a game built with `rhythm`, a package from its own repository, rhythm takes the pads and drains its 1 kHz capture into input instead |
 | `Input` | The clock tick and an input script's events | The kernel's expression feed queues outside input for scripts |
-| `PreScripts` | The scene transition, extensions' `pre_update`, and the frame's events being gathered | `vehicle` writes `vehicle_state` for scripts to read; `music` and `rhythm` set the beat and the `conducted_*` values; `audio`, `grass`, `terrain`, `ocean`, `living` |
+| `PreScripts` | The scene transition, extensions' `pre_update`, and the frame's events being gathered | `vehicle` writes `vehicle_state` for scripts to read; `music` sets the beat (and `rhythm`, in a game built with it, the `conducted_*` values); `audio`, `grass`, `terrain`, `ocean`, `living` |
 | `Scripts` | Every script's `on_update` | `physics` begins its frame; `first-person` takes the look and the jump press |
 | `FixedStep` | (inside each fixed step, below) | `vehicle`, and a game's own forces, through `fixed_update` |
 | `View` | The fixed steps | `physics` places bodies between steps; `first-person` and `vehicle`'s chase camera place the eye |
@@ -65,7 +65,7 @@ flowchart TB
 | `Animate` | The frame's sound | `animation` runs clips, layers and sequences, and the clip kinds other packages register (`rig`, `flipbook`, `rig-2d`). `on_animation_end`, `on_animation_event` and `on_sequence_cue` reach scripts from here |
 | `Pose` | Bones going to the GPU | `rig`: bone probes, then two-bone IK, the last writers of transforms |
 | `Animation` | Sound and animation | `particles` step |
-| `MadeAssets` | The asset makers' frame (the procgen queue) | `living` props move on; `music`, `rhythm`, `grass`, `terrain`, `ocean` |
+| `MadeAssets` | The asset makers' frame (the procgen queue) | `living` props move on; `music`, `grass`, `terrain`, `ocean`, and `rhythm` in a game built with it |
 | `Sync` | The renderer's sync, post overrides and a script's quality settings | `audio`, `grass`, `terrain`, `ocean`, `living` |
 | `PreRender` | (not an `update`: the frame's inputs and the encoder, below) | Any render feature |
 
