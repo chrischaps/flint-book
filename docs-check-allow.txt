@@ -12,7 +12,6 @@
 
 # User styles the pages make up to show the .shader.toml format
 concepts/assets.md: glow
-concepts/stylize-passes.md: greyscale darkroom
 
 # What `flint export web` / `flint bundle` write inside a flint-examples
 # clone (#984), cited as the paths they land at

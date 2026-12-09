@@ -1,6 +1,6 @@
 # Architecture Overview
 
-Flint is a 56-member Cargo workspace: 55 engine crates and the `tools/arch-analyzer` binary. The 19 crates under `crates/` are the **kernel**, which every game has. The other 36 live under `packages/<name>/crates/` and belong to the 30 **packages** a game picks from. Dependencies run one way, from the binaries down to `flint-core`.
+Flint is a 57-member Cargo workspace: 56 engine crates and the `tools/arch-analyzer` binary. The 19 crates under `crates/` are the **kernel**, which every game has. The other 37 live under `packages/<name>/crates/` and belong to the 31 **packages** a game picks from. Dependencies run one way, from the binaries down to `flint-core`.
 
 This page is the map. Read the first three diagrams and you know where everything is. The rest is reference.
 
@@ -243,6 +243,7 @@ flint/
 │   ├── display-bloom/          # flint-display-bloom   │
 │   ├── palette-style/          # flint-palette-style   │
 │   ├── invert/                 # flint-invert          ┘
+│   ├── user-styles/            # flint-user-styles: a scene's own styles, the style source the frame asks
 │   ├── living/                 # flint-living: living props; flint-wooze: the wooze field
 │   ├── music/                  # flint-music: suites, buses, tempo maps, the conductor
 │   ├── rhythm/                 # flint-rhythm: charts and judging; flint-input-capture: 1 kHz pads; flint-rhythm-game: its parts
@@ -472,6 +473,14 @@ The `reality` package's crate (`packages/reality/crates/flint-reality`): the rea
 ### flint-display-bloom
 
 The `display-bloom` package's crate (`packages/display-bloom/crates/flint-display-bloom`): the display bloom style, a glow over the displayed picture that crosses glyph cells.
+
+### flint-user-styles
+
+The `user-styles` package's crate (`packages/user-styles/crates/flint-user-styles`, [ADR 0143](https://github.com/chrischaps/Flint/blob/main/docs/adr/0143-the-style-frame-stays-the-kernels-and-the-styles-leave.md), #1929): a game's own styles, `styles/*.shader.toml` and their WGSL ([ADR 0112](https://github.com/chrischaps/Flint/blob/main/docs/adr/0112-user-authored-styles.md)). Book: [User-Authored Styles](../concepts/user-styles.md).
+- `SOURCE` --- the style source the kernel's style registry asks (`flint_render::stylize::source::StyleSource`): a scene's styles loaded, reloaded on a save, their errors, and a file checked or packed without a GPU
+- The format and its checks: the composed prelude, naga's checks into `file:line:col`, the loop guard and its proofs, the web's packed guarded modules, the uniformity warnings, images and options, passes and targets
+- `player` feature: `player::PACKAGE`, which registers the source on the Package API (`Registry::style_source`) and says what a scene loses when `[packages]` leaves it out; `cli` feature: `flint style new`, `check` and `prelude`
+- Depends on `flint-core`, `flint-render`, `flint-pixels` and, with `player` or `cli`, `flint-package`: the kernel only
 
 ### flint-grass
 
