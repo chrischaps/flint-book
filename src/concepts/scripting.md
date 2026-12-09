@@ -2010,14 +2010,14 @@ The draw API lets scripts render 2D overlays each frame via the `on_draw_ui()` c
 | `draw_rect(x: num, y: num, w: num, h: num, r: num, g: num, b: num, a: num)` | — | Fill a rectangle. |
 | `draw_rect(x: num, y: num, w: num, h: num, opts: map)` | — | Fill a rectangle; opts: color, rounding (a radius, or \[tl, tr, br, bl\]), layer. |
 | `draw_rect_outline(x: num, y: num, w: num, h: num, r: num, g: num, b: num, a: num, thickness: num)` | — | Outline a rectangle, the stroke outside its edge, thickness in points. |
-| `draw_rect_outline(x: num, y: num, w: num, h: num, opts: map)` | — | Outline a rectangle, the stroke outside its edge; opts: color, thickness (points, 1), rounding (a radius), layer. |
+| `draw_rect_outline(x: num, y: num, w: num, h: num, opts: map)` | — | Outline a rectangle, the stroke outside its edge; opts: color, thickness (points, 1), rounding (a radius), dash ([on, off] in points; solid when left out), layer. |
 | `draw_rect_gradient(x: num, y: num, w: num, h: num, opts: map)` | — | Fill a rectangle from one colour to another; opts: from, to (colours, white), vertical (top to bottom, true; false is left to right), layer. |
 | `draw_circle(x: num, y: num, radius: num, r: num, g: num, b: num, a: num)` | — | Fill a circle. |
 | `draw_circle(x: num, y: num, radius: num, opts: map)` | — | Fill a circle; opts: color, layer. |
 | `draw_circle_outline(x: num, y: num, radius: num, r: num, g: num, b: num, a: num, thickness: num)` | — | Outline a circle, thickness in points. |
-| `draw_circle_outline(x: num, y: num, radius: num, opts: map)` | — | Outline a circle; opts: color, thickness (points, 1), layer. |
+| `draw_circle_outline(x: num, y: num, radius: num, opts: map)` | — | Outline a circle; opts: color, thickness (points, 1), dash ([on, off] in points; solid when left out), layer. |
 | `draw_line(x1: num, y1: num, x2: num, y2: num, r: num, g: num, b: num, a: num, thickness: num)` | — | Draw a line between two points, thickness in points. |
-| `draw_line(x1: num, y1: num, x2: num, y2: num, opts: map)` | — | Draw a line between two points; opts: color, thickness (points, 1), layer. |
+| `draw_line(x1: num, y1: num, x2: num, y2: num, opts: map)` | — | Draw a line between two points; opts: color, thickness (points, 1), dash ([on, off] in points; solid when left out), layer. |
 | `draw_line_3d(x1: num, y1: num, z1: num, x2: num, y2: num, z2: num, r: num, g: num, b: num, a: num, thickness: num)` | — | A line between two world points, projected onto the HUD and clipped at the near plane. |
 | `draw_line_3d(x1: num, y1: num, z1: num, x2: num, y2: num, z2: num, opts: map)` | — | A line between two world points projected onto the HUD; opts: color, thickness (points, 1), layer. |
 | `draw_world_line(x1: num, y1: num, z1: num, x2: num, y2: num, z2: num, r: num, g: num, b: num, a: num, thickness: num)` | — | A line between two world points drawn in the 3D frame, depth-tested; thickness in points. |
@@ -2030,7 +2030,7 @@ The draw API lets scripts render 2D overlays each frame via the `on_draw_ui()` c
 | `draw_polygon(points: array, r: num, g: num, b: num, a: num, layer: int)` | — | Fill a convex polygon: points \[\[x, y\], ...\] or flat \[x0, y0, x1, y1, ...\]. |
 | `draw_polygon(points: array, opts: map)` | — | Fill a convex polygon (points \[\[x, y\], ...\] or flat); opts: color, layer. |
 | `draw_polygon_outline(points: array, r: num, g: num, b: num, a: num, thickness: num, closed: bool, layer: int)` | — | Stroke a polygon's edges, closing it back to the first point when closed. |
-| `draw_polygon_outline(points: array, opts: map)` | — | Stroke a polygon's edges; opts: color, thickness (points, 1), closed (back to the first point, true), layer. |
+| `draw_polygon_outline(points: array, opts: map)` | — | Stroke a polygon's edges; opts: color, thickness (points, 1), closed (back to the first point, true), dash ([on, off] in points; solid when left out), layer. |
 | `draw_sprite(x: num, y: num, w: num, h: num, name: str)` | — | Draw a whole image (a sprite name) into a rectangle. |
 | `draw_sprite(x: num, y: num, w: num, h: num, name: str, opts: map)` | — | Draw an image (a sprite name) into a rectangle; opts: uv \[u0, v0, u1, v1\] (0..1, the whole image), color (multiplies the image), layer. |
 
