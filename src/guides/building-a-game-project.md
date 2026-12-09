@@ -690,7 +690,7 @@ tag = "engine-v0.3.0"
 commit = "fea62c2fdb28b00e9a149a8f9b70fcba7e7d030f"
 ```
 
-Until the first `flint build`, a command that reads the engine's schemas (`flint check`, `flint render`) says to run it. The first build needs a `flint` from elsewhere, such as another game's or a checkout of the engine. The build's `flint` and player are then in the checkout's `target/`, as the build prints.
+Until the first `flint build`, a command that reads the engine's schemas (`flint check`, `flint render`) says to run it, and so does `flint bundle`, which packs the release's schemas once it is there. The first build needs a `flint` from elsewhere, such as another game's or a checkout of the engine. The build's `flint` and player are then in the checkout's `target/`, as the build prints.
 
 A tag is a release and should never move. If it does, a build keeps the commit `flint.lock` names and says so, and `flint build --locked` refuses, naming both commits.
 
