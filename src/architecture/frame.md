@@ -123,14 +123,14 @@ flowchart TB
     end
     subgraph post["the post chain"]
         direction LR
-        se["Style edges"] --> hs["HDR-stage styles"] --> ao["SSAO<br/>Volumetric<br/>Bloom"] --> ae["Auto exposure"] --> comp["Composite<br/>fog, tonemap, grade"] --> ds["display-stage styles"] --> fx["FXAA"]
+        se["Style edges"] --> hs["HDR-stage styles"] --> ao["SSAO<br/>Volumetric"] --> ae["Auto exposure"] --> blm["Bloom"] --> comp["Composite<br/>fog, tonemap, grade"] --> ds["display-stage styles"] --> fx["FXAA"]
     end
     subgraph over["over the frame"]
         direction LR
         wl["Selection outline<br/>World lines"] --> ui["UI<br/>script draws, the debug HUD"]
     end
     prep --> scenep --> masks --> post --> over --> submit(["one submit, then present"])
-    class g,sh,sky,opq,wat,bb,bl,fv,sm,sa,se,ao,ae,comp,fx,wl gpu
+    class g,sh,sky,opq,wat,bb,bl,fv,sm,sa,se,ao,ae,blm,comp,fx,wl gpu
     class hs,ds pkg
     class ui kernel
 ```

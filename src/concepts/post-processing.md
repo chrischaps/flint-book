@@ -33,12 +33,12 @@ flowchart TB
         hdrstyles["HDR-stage styles<br/>Kuwahara first, contour last"]
         ssao["SSAO"]
         vol["Volumetric<br/>god rays"]
-        bloom["Bloom<br/>downsample, then upsample"]
         meter["Auto exposure<br/>meters the picture"]
+        bloom["Bloom<br/>threshold, downsample, upsample"]
         hdrstyles --> ssao
         ssao --> vol
-        vol --> bloom
-        bloom --> meter
+        vol --> meter
+        meter --> bloom
     end
     subgraph composite["Composite: one shader, in this order"]
         direction TB
@@ -67,7 +67,7 @@ flowchart TB
 ```
 <p class="diagram-key"><span class="gpu">on the GPU</span><span class="host">the player or flint render</span></p>
 
-The same in words. After the scene pass, the effects that need a pass of their own run in a fixed order, each only when it is on: the HDR-stage styles ([Kuwahara](#kuwahara-painterly-filter) first, [contour](#contour-ink-lines) last), SSAO, the volumetric pass, the bloom chain, and the auto exposure meter. SSAO, the volumetric pass and bloom each write a texture of their own; none of them changes the HDR buffer. The **composite** is then one shader that reads the HDR picture (the HDR styles' result, where one ran) and those textures and does everything else in a single draw: the lens effects, adding the three textures, fog, exposure and tonemapping, then the grade, desaturation, vignette, grain and dither ([Shader Integration](#shader-integration) has the exact order). The display-stage styles draw over its result, and FXAA is the last pass. With MSAA on, the scene's depth is resolved to one sample first, since every pass here runs single-sample. [A Frame, Start to Finish](../architecture/frame.md#the-stages-of-render) shows these passes among the rest of the frame.
+The same in words. After the scene pass, the effects that need a pass of their own run in a fixed order, each only when it is on: the HDR-stage styles ([Kuwahara](#kuwahara-painterly-filter) first, [contour](#contour-ink-lines) last), SSAO, the volumetric pass, the auto exposure meter, and the bloom chain. SSAO, the volumetric pass and bloom each write a texture of their own; none of them changes the HDR buffer. The **composite** is then one shader that reads the HDR picture (the HDR styles' result, where one ran) and those textures and does everything else in a single draw: the lens effects, adding the three textures, fog, exposure and tonemapping, then the grade, desaturation, vignette, grain and dither ([Shader Integration](#shader-integration) has the exact order). The display-stage styles draw over its result, and FXAA is the last pass. With MSAA on, the scene's depth is resolved to one sample first, since every pass here runs single-sample. [A Frame, Start to Finish](../architecture/frame.md#the-stages-of-render) shows these passes among the rest of the frame.
 
 All scene pipelines --- PBR, skinned mesh, billboard sprite, particle, skybox, sky, ocean, terrain and grass --- render to the HDR buffer when post-processing is active. The PBR shader's built-in tonemapping is automatically disabled so it outputs linear HDR values for the composite pass to process. Kuwahara and FXAA resources are only allocated when their effect is enabled. Kuwahara is a [stylize pass](stylize-passes.md); stylize passes of the display stage (such as `invert`) run after the composite and before FXAA.
 
@@ -75,7 +75,7 @@ All scene pipelines --- PBR, skinned mesh, billboard sprite, particle, skybox, s
 
 Bloom creates the soft glow around bright light sources --- emissive materials, fire particles, bright specular highlights. The implementation uses the technique from Call of Duty: Advanced Warfare:
 
-1. **Threshold** --- pixels brighter than `bloom_threshold` are extracted
+1. **Threshold** --- pixels brighter than `bloom_threshold` are extracted. With [auto exposure](#auto-exposure) on, the brightness compared is the one on screen, after the adapted exposure
 2. **Downsample** --- a 5-level mip chain progressively halves the resolution using a 13-tap filter
 3. **Upsample** --- each mip level is upsampled with a 9-tap tent filter and additively blended back up the chain
 4. **Composite** --- the final bloom texture is mixed into the scene at `bloom_intensity` strength
@@ -92,7 +92,7 @@ Bloom creates the soft glow around bright light sources --- emissive materials, 
 |-------|------|---------|-------------|
 | `bloom_enabled` | bool | `true` | Enable bloom |
 | `bloom_intensity` | f32 | `0.04` | Mix strength of the bloom texture |
-| `bloom_threshold` | f32 | `1.0` | Minimum brightness extracted into the bloom chain |
+| `bloom_threshold` | f32 | `1.0` | Minimum brightness extracted into the bloom chain: the scene's light, or with `auto_exposure` the light after exposure |
 
 The mip chain depth is calculated as `floor(log2(min(width, height))) - 3`, capped at 5 levels, ensuring the smallest mip is at least 8x8 pixels.
 
@@ -412,7 +412,9 @@ Desaturation mixes toward `luma * 0.62` rather than neutral grey on purpose: it 
 
 A fixed `exposure` is tuned for one light. Snow is the hardest case: an exposure that keeps sunlit powder from clipping leaves a forest's shade nearly black, and one that shows the trees blows the snow out. With `auto_exposure = true` the frame meters itself and the exposure follows the light, as eyes do (#1891).
 
-Each frame, right before the composite, the HDR picture is measured on the GPU: a histogram of its luminance, every pixel counted, the middle of the frame counting more than its corners (`exposure_center_weight`). Two rules read it. The mean of its middle 80% (the darkest and brightest tenth left out, so a black trunk or the sun's disc can't pull it) is put at middle grey, times `exposure`. And the pixel at 98% of the histogram is held at or under where ACES reaches 95% of white, so the brightest of the picture keeps its shading whatever the mean asks: sunlit snow never clips. The lower of the two, kept between `exposure_min` and `exposure_max`, is where the exposure heads. It moves there in stops, at `exposure_speed_brighten` when the picture must come up and `exposure_speed_darken` when it must come down. The composite reads the result in the same frame: nothing waits on a read-back and nothing lags.
+Each frame, before bloom and the composite, the HDR picture is measured on the GPU: a histogram of its luminance, every pixel counted, the middle of the frame counting more than its corners (`exposure_center_weight`). Two rules read it. The mean of its middle 80% (the darkest and brightest tenth left out, so a black trunk or the sun's disc can't pull it) is put at middle grey, times `exposure`. And the pixel at 98% of the histogram is held at or under where ACES reaches 95% of white, so the brightest of the picture keeps its shading whatever the mean asks: sunlit snow never clips. The lower of the two, kept between `exposure_min` and `exposure_max`, is where the exposure heads. It moves there in stops, at `exposure_speed_brighten` when the picture must come up and `exposure_speed_darken` when it must come down. Bloom's threshold and the composite read the result in the same frame: nothing waits on a read-back and nothing lags.
+
+**What glows follows the exposure too** (#1919). With the meter on, `bloom_threshold` is compared with a pixel's brightness after the adapted exposure, the brightness the viewer sees before tonemapping, rather than its light in the scene. Snow that the meter has brought up to near white blooms as it looks, in the sun or under the trees, and a scene the meter darkens doesn't bloom more because its light is strong. A scene that tuned `bloom_threshold` without the meter may want it tuned again: 1.0 is where the exposed picture reaches white before ACES, and the soft knee (`bloom_soft_threshold`) starts the glow below it.
 
 With it on, **`exposure` is the compensation**, as on a camera. A meter makes whatever it sees middle grey, so a snowfield would come out grey; a snow scene says so with an `exposure` above 1 (the Mountain example uses 3, which on its open slope draws what its old fixed 0.9 did). An interior is usually fine at 1.
 
@@ -643,7 +645,7 @@ When the post-processing pipeline is active, the engine sets `enable_tonemapping
 5. **Volumetric** --- adds the god-ray texture
 6. **Bloom** --- adds the bloom texture at `bloom_intensity`
 7. **Fog** --- blends fog color by depth and optional height falloff, still in linear HDR
-8. **Exposure** and **ACES tonemapping** --- maps HDR to displayable range; with `auto_exposure` the exposure is the one the meter adapted to this frame, measured just before the composite
+8. **Exposure** and **ACES tonemapping** --- maps HDR to displayable range; with `auto_exposure` the exposure is the one the meter adapted to this frame, measured before bloom
 9. **Color grade** --- lift/gamma/gain on the display-referred image
 10. **Desaturation** --- mix toward ash grey
 11. **Vignette** --- edge darkening
