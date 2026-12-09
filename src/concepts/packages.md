@@ -79,11 +79,40 @@ debug-hud = false   # a standard package: in unless set to false
 
 - **With the table**, the game has the kernel, every standard package not set to `false`, every feature package listed, and what those come with (`living` brings `procgen`).
 - **Without the table**, the game has every package, as before packages existed. A project that never writes it changes nothing.
-- A value is a version requirement (`"*"` or `"^0.1"`). It is checked for its syntax and kept, but nothing holds a game to it until packages have versions of their own.
+- A value is a version requirement (`"*"` or `"^0.1"`), `false`, or a table naming where the package comes from ([below](#where-a-package-comes-from)). A requirement the version on disk doesn't meet is a `bad-manifest` error naming both numbers, unless a source can meet it.
 
 The list decides what the game's schemas and script API hold. A scene, prefab or script that uses a package the list leaves out is an `unlisted-package` error in `flint check`, `flint validate` and `flint script check`, and its hint is the line to add. That includes a field another package gives its meaning: a `music_session` with a `chart` in a game that lists `music` alone gets ``the field `music_session.chart` is the `rhythm` package's``, with the hint to add `rhythm = "*"`. A name no package has, such as `livng = "*"`, is a `bad-manifest` error that says `did you mean `living`?`. The player agrees with `flint check` even when it was built with the package: `flint play` words the scene's load summary the same way, and runs none of a left-out package. Its props stand still, its script modules are "not enabled", and one line at the scene's entry names `[packages]` and the line to add. With `procgen = false` no spec is made: a model or texture a spec names loads from its file, as in a build without procgen, and the line counts the names (`the scene's 1 asset named by a spec (rock) load from files, where there are any`). `flint render` follows the same list. [Packages a game uses](../guides/building-a-game-project.md#packages-a-game-uses) has the rules in full and the commands' output.
 
 A web bundle follows the same list. `flint bundle` packs and lists only the schema folders of the packages the game has, so a game that doesn't list `living` ships no `living_prop` and no `[wooze]`. A packed scene that uses a left-out package is refused with the same `unlisted-package` error and hint `flint check` gives, and nothing is written. A game with no `[packages]` table bundles as it always did, with every package's schemas.
+
+## Where a package comes from
+
+A package's folder comes from one of three places. By default it is the engine the game carries (its `engine/` subtree, or the checkout its schemas name). A `[packages]` line can name another:
+
+```toml
+[packages]
+toy = { version = "^0.2", git = "https://github.com/someone/flint-toy" }   # the newest release tag that fits
+vehicle = { version = "*", git = "https://github.com/chrischaps/Flint", tag = "vehicle-v0.1.0" }  # one release
+spring = { version = "*", path = "../spring" }                              # a folder, from flint.toml's
+sprite = "^0.3"                                                             # the engine's, or the default source
+```
+
+- **`git`** reads the repository's release tags: an annotated `<name>-v<version>` tag whose message opens with the package's manifest head ([Releasing a package](https://github.com/chrischaps/Flint/blob/main/scripts/CLAUDE.md#releasing-a-package-2117-adr-0145-sections-1-7-and-13)). `flint build` takes the newest release that meets the line, every `[requires]` range naming the package, and whose `engine` range admits this engine's API. A pre-release is taken only when the line names one. `tag = ".."` or `rev = ".."` pins one, and the line's `version` is held to it. The URL is `https://`, `ssh://`, `git@host:path` or `file://`.
+- **`path`** is a folder holding a `package.toml`, relative to `flint.toml`. One at the version the engine carries with different files is refused, naming both folders: bump one of them.
+- **A bare requirement** the carried package doesn't meet is looked up in the default source: `FLINT_PACKAGE_SOURCE`, else `[sources] default` in `flint.toml`, else the engine's repository.
+
+```toml
+[sources]
+default = "https://github.com/someone/flint-fork"
+```
+
+**Only `flint build` fetches** (its `--dry-run` too, since the plan needs the versions). It keeps one bare mirror a repository in the user cache (`%LOCALAPPDATA%\flint\git\..`, or `$XDG_CACHE_HOME/flint/git/..`; `FLINT_PACKAGE_CACHE` moves it), fetched with `--filter=tree:0`, and fetches again only when what the mirror holds meets no line. `--offline` makes a needed fetch an error naming the source. The package is written out for this engine in the game's `.flint/packages/<name>-<version>/` (`.flint/` is in `flint init`'s `.gitignore`), each crate's `Cargo.toml` with nothing inherited from a workspace, its Flint dependencies pointed at this build's copies, and a Cargo version of its own (`0.2.0+g<commit>`), so it never meets the carried crate of its name. A carried package that depends on the replaced one is written out again beside it, pointed at the new copy. The plan says which version it took and why, in one line:
+
+```text
+source    toy 0.2.0 from https://github.com/someone/flint-toy (toy-v0.2.0, 05cfa2fceb16): the newest release of "^0.2" for engine 0.1.0; 0.3.0 is newer and needs engine ^9.0 (this game's is 0.1.0)
+```
+
+Every other command reads `.flint/packages/` and never fetches: `flint package list` names each package's `source`, and `flint check`, `play` and `render` see the fetched package's schemas and script modules. With the folder missing, or written for another line, `flint check` reports a `bad-manifest` error naming `flint build`. The web player has no launcher for a fetched package yet: `flint build --web` and `flint export web` refuse a game that names a source.
 
 ## Asking what is used
 

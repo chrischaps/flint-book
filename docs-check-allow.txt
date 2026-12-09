@@ -24,3 +24,7 @@ guides/building-a-game-project.md: toy
 
 # The misspelling the chapter shows `bad-manifest` refusing (#1337)
 concepts/packages.md: livng
+
+# Packages from outside the engine, which a source line names (#2171): no
+# engine manifest has them
+concepts/packages.md: toy spring
