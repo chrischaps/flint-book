@@ -668,6 +668,43 @@ The entries live one file a month in `engine/changelog/` (`engine/CHANGELOG.md` 
 
 A pull that moves a dependency your own Rust uses too (wgpu and egui, in November 2026) has a port on [Upgrading the Engine](upgrading-the-engine.md).
 
+## The Engine from a Tag
+
+A game can build on an engine release instead of carrying the engine. In place of an `engine/` folder, its `flint.toml` names the release's tag:
+
+```toml
+[engine]
+tag = "engine-v0.3.0"
+# git = "https://github.com/you/your-flint-fork"   # else the default source
+```
+
+`tag` is an engine release, `engine-v` and its version (`flint package info engine` lists them, newest first, each with its notes). `git` is the repository. Without it, the engine comes from the default package source: `FLINT_PACKAGE_SOURCE`, else `[sources] default`, else the Flint repository. `[project] schemas` stays `["engine/schemas", "schemas"]`: `engine/` names the release's checkout.
+
+`flint build` checks the release out the first time, into the user cache (`flint/engines/<host>/<owner>/<repo>/<tag>/`, or `engines/` in `FLINT_PACKAGE_CACHE`). Every game on that tag shares the checkout, and it is fetched once a machine. The game records the checkout's folder in `.flint/engine.toml`, and `flint.lock`'s `[engine]` records the repository, the tag and the commit:
+
+```toml
+[engine]
+api = "0.3.0"
+source = "https://github.com/chrischaps/Flint"
+tag = "engine-v0.3.0"
+commit = "fea62c2fdb28b00e9a149a8f9b70fcba7e7d030f"
+```
+
+Until the first `flint build`, a command that reads the engine's schemas (`flint check`, `flint render`) says to run it. The first build needs a `flint` from elsewhere, such as another game's or a checkout of the engine. The build's `flint` and player are then in the checkout's `target/`, as the build prints.
+
+A tag is a release and should never move. If it does, a build keeps the commit `flint.lock` names and says so, and `flint build --locked` refuses, naming both commits.
+
+**Moving to a newer engine** is one command:
+
+```bash
+flint package update engine        # the newest release within the tag's caret: engine-v0.3.x
+flint package update engine@^0.4   # past it, to the newest 0.4
+```
+
+It rewrites `[engine] tag` alone, keeping the line's comment. It checks the new release out, writes `flint.lock`, and prints each release's notes between the two tags, oldest first. No other file of the game changes. Scenes and scripts that a release's notes say to change are changed by hand. `flint package outdated` shows the engine's row with the command that moves it. A package release that needs a newer engine names that command too.
+
+A game has a subtree or a tag, never both: with an `engine/` checkout and an `[engine]` table, every command refuses, naming both. To move a game from a subtree to a tag, delete its `engine/` folder, add the table and run `flint build`. A game whose own Rust patches the engine's crates stays on a subtree: the checkout in the cache is shared and is not yours to edit.
+
 ## Further Reading
 
 - [Schemas](../concepts/schemas.md) --- component and archetype schema system
