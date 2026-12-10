@@ -46,7 +46,7 @@ Every command that opens no window takes `--json` ([Machine-readable output](#ma
 | `flint package list [--json]` | The engine's packages, then the game's own (`packages/` at its root, tier `game`), from their manifests (`packages/<name>/package.toml`): each one's tier, version, requirements, build features, and the crates, components, archetypes, scene tables, script modules and commands it owns; `--built` lists only those this `flint` was compiled with ([The `package` Command](#the-package-command)) |
 | `flint build [--release] [--dry-run] [--web]` | Build the project's `flint-player` and `flint` with the packages its `flint.toml` lists: the cargo command it runs and where the binaries land; `--web` builds the web player instead; `--dry-run` builds nothing ([The `build` Command](#the-build-command)) |
 | `flint env [--json]` | Every `FLINT_*` environment switch, what it accepts and its value now; exit 1 on a value it can't take ([Environment Switches](environment.md)) |
-| `flint describe [--json] [--files \| --file <path>]` | The engine as one document: its packages, crates, frame stages, render passes, subsystems, render features, script modules and functions, callbacks, environment switches and debug keys, each entry naming its package by the name that package's entry carries. `--files` adds the project's files: what each holds, where each part is written and what it reaches for; `--file` gives one of them in full ([The `describe` Command](#the-describe-command)) |
+| `flint describe [--json] [--files \| --file <path>]` | The engine as one document: its packages, crates, frame stages, render passes, subsystems, render features, script modules and functions, callbacks, environment switches and debug keys, each entry naming its package by the name that package's entry carries, and a line about each component, scene table, archetype and command. `--files` adds the project's files: what each holds, where each part is written and what it reaches for; `--file` gives one of them in full ([The `describe` Command](#the-describe-command)) |
 | `flint schema <name>` | Inspect a component or archetype schema; an unknown name exits 1. `--list` names every one loaded (`--json`); `--format json` is the schemas as data; `--format json-schema [--output file]` is a JSON Schema for a `.scene.toml`, for editor completion ([Introspecting Schemas](../concepts/schemas.md#introspecting-schemas)) |
 | `flint script api` | Every function a script can call, with its parameters and a one-line doc, and the callbacks; `--json` for the same as data, `--filter <text>` for names or modules containing it. A function a game's extension registers on the Rhai engine directly is listed with its parameter types only. `--book` writes the book's [Script API Reference](../reference/script-api.md) and the generated tables in its chapters; `--check-book` fails when they are stale or a chapter calls a function that doesn't exist (CI runs it) ([Scripting](../concepts/scripting.md#api-reference)) |
 | `flint script check [dir\|scene\|file.rhai]` | Compile every script and the modules it imports, and check each call's name and argument count against the script API, each callback's name and parameters, and each import, reported as `file:line:col`. Exits 1 on an error; `--json`; `--allow` / `--api` for a game's own functions ([Checking your scripts](../concepts/scripting.md#checking-your-scripts)) |
@@ -133,8 +133,31 @@ flint describe --file scenes/track.scene.toml   # one of them in full, with valu
 | `script_modules`, `script_api`, `callbacks` | What `flint script api --json` lists, with each module's package |
 | `env` | What `flint env --json` lists, without the values set in this shell, so the document is the same in every shell |
 | `debug_keys` | The debug-key table `flint play --list-keys --json` prints, on its defaults and before any scene |
+| `components`, `scene_tables`, `archetypes` | Each name a package's `[provides]` lists, with its package, `doc` (the schema's `description`, the line `flint schema --list` prints), `from`, and the names of its `fields` (an archetype's `components`) |
+| `commands` | Each command a package's `[provides] commands` names (`render`, `music chart`), with its package and `about`, the line `flint --help`, or its parent command's help, prints for it |
 
 The packages are the project's: the engine's manifests the project's schemas come from, then the game's own `packages/`. The other sections describe this `flint`, which is everything it was built with, whatever the project lists. The document's `version` changes only when a section or field is taken away or its meaning changes. Adding one leaves it as it is.
+
+### A line about each name
+
+A package's entry lists its components, scene tables, archetypes and commands by name. The four sections of the same names give each one its first explanation, so a reader who meets `living_prop` in a package's list can read what it is beside it:
+
+```json
+{ "name": "living_prop", "package": "living", "from": "package",
+  "doc": "Keeps this entity's model, a spec with a [living] table, drifting between generated poses of one tree. Blank fields come from the spec.",
+  "fields": ["lineage_seed", "phase_offset", "pose_ring", "stagger"] }
+```
+
+That is the entry in a game whose `[packages]` leaves `living` out.
+
+A schema's line comes from the project where the project loads the schema, so a game that extends or overrides an engine component reads its own line here, as `flint schema` prints it, and `from` is `project`. A package the project's `[packages]` leaves out loads no schemas, so its names are read from the package's own `schemas/` folder and `from` is `package`. That way the reader learns what a left-out package would add before adding it. Only field names are given: `flint schema <name>` is where each field's type, default and range are.
+
+A command's `about` comes from the parser this `flint` runs with, a game binary's own commands included. A command of a package this `flint` was built without has no parser to ask, so its `about` is `null`.
+
+Two things the document says that are easy to misread:
+
+- `engine.commit` is the commit this `flint` was built from. In a game that carries the engine as a subtree, that is the game's commit, and `engine.subdir` is `engine`, the folder of the game's repository the engine is in. In the engine's own checkout `subdir` is `null`.
+- A package's `script_functions` is its manifest's list, which names a package module's functions so a `flint` built without the package still knows them. The kernel's manifest has none. A function's package is its module's: join `script_api`'s `module` to `script_modules`' `package`.
 
 ### The project's files
 
