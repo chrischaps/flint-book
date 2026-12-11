@@ -268,6 +268,7 @@ A playtest is the player without the presentation. Without `--render` there's no
 | `--report <file>` | Write the JSON report there too |
 | `--timings` | Wall-clock times in the report |
 | `--width`, `--height` | The screen scripts see, in points (1280 x 720); with `--render`, the frame's pixels |
+| `--pixels-per-point <f32>`, `--points-wide <n>`, `--points-high <n>` | The scale: scripts see `--width` x `--height` over it, and with `--render` the HUD draws at it. Without them, the game's `[project.ui]` layout over the frame, else one pixel a point |
 | `--render` | Draw every frame offscreen: models load, the HUD is painted, screenshots and `frame` checks see it |
 | `--screenshot <file>` | Write the frame at `--screenshot-at` as a PNG (needs `--render`) |
 | `--screenshot-at <s>` | When (default 0) |
