@@ -1,0 +1,97 @@
+# The book's side of a merged Flint PR, landed on main without a PR here.
+#
+# Flint's book-sync workflow dispatches `flint-merged` here on every push to
+# its main (with the FLINT_BOOK_TOKEN secret). Each run, whatever started it:
+#
+# - rewrites the generated parts (script API, environment, crate table,
+#   package releases, the book-collect block) from Flint's main, and commits
+#   them when they changed;
+# - squashes onto main each book branch a merged Flint PR names on a
+#   `Book-branch: <name>` line of its body, writes the generated parts
+#   again, runs the book's checks, and deletes the branch once pushed;
+# - opens a PR from a branch it can't land (a conflict outside the generated
+#   parts, a check it breaks) and fails, so the failure email says so.
+#
+# The script is .github/scripts/sync.py; CLAUDE.md here and Flint's
+# docs/CLAUDE.md say how a change uses it. Nightly too, before check.yml,
+# so a dispatch that never came is made up by morning. By hand, `branch`
+# lands a branch no merged Flint PR names.
+
+name: sync
+
+on:
+  repository_dispatch:
+    types: [flint-merged]
+  schedule:
+    - cron: "3 6 * * *"
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Also land this book branch (one no merged Flint PR names)"
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# One run at a time. GitHub keeps one waiting run and drops the rest, which
+# loses nothing: each run finds every pending branch itself
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: land the book's side of Flint's merges
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Flint's main
+        uses: actions/checkout@v4
+        with:
+          repository: chrischaps/Flint
+          ref: main
+          path: flint
+
+      - name: Make room at flint/docs/book
+        run: rm -rf flint/docs/book
+
+      # Every branch, so the script can squash one
+      - name: The book, at flint/docs/book
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: flint/docs/book
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: flint
+          key: book-check
+
+      - name: Build flint
+        working-directory: flint
+        run: cargo build -p flint-cli --no-default-features --features packages --bin flint
+
+      # package-releases.py reads the release tags, which a shallow checkout lacks
+      - name: Flint's release tags
+        working-directory: flint
+        run: git fetch -q --depth=1 origin '+refs/tags/*:refs/tags/*'
+
+      - name: mdBook
+        run: |
+          curl -sSL https://github.com/rust-lang/mdBook/releases/download/v0.5.2/mdbook-v0.5.2-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$RUNNER_TEMP"
+          echo "MDBOOK=$RUNNER_TEMP/mdbook" >> "$GITHUB_ENV"
+
+      - name: Sync
+        working-directory: flint
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.branch }}
+          FROM: ${{ github.event.client_payload.sha }}
+        run: |
+          [ -n "$FROM" ] && echo "Started by Flint's push of $FROM"
+          python3 docs/book/.github/scripts/sync.py ${BRANCH:+--branch "$BRANCH"}

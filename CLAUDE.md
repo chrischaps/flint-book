@@ -32,13 +32,15 @@ python scripts/docs-check.py                      # flags, styles, images, maps 
   `# book-collect:begin` / `end` lines (commit that block, never a copy).
   Edit a package's page in Flint, in the same PR as its code. `SUMMARY.md`
   here is the one table of contents: a new package page needs its link here
-  too, in a companion PR.
+  too, on the Flint PR's book branch (below).
 - **Generated parts are written by Flint, never by hand**: the script API
   reference and every `<!-- script-api:begin -->` region (`flint script api
   --book`), `cli-reference/environment.md` (`flint env --book`) and the
   table between the `crate-table` markers in `architecture/crate-graph.md`
-  (`flint-arch-analyzer --book`). Change the declaration in Flint, then
-  regenerate here.
+  (`flint-arch-analyzer --book`), and `reference/package-releases.md` and
+  the `.gitignore` block. Change the declaration in Flint: the sync (below)
+  writes them again here when the PR merges. A branch's edits to them are
+  thrown away.
 - **A page says what the code does**, checked against the code, not memory.
   What isn't drift (a style a page makes up, a name that isn't a script
   call) goes in `docs-check-allow.txt` or `script-api-allow.txt`, by page,
@@ -57,6 +59,40 @@ python scripts/docs-check.py                      # flags, styles, images, maps 
   outward-facing: only on request. `publish.sh` is the one implementation;
   `build.ps1` and `publish.bat` hand their switches to it through Flint's
   `scripts/sh.cmd`.
+
+## How a change lands
+
+No PRs here. A change goes straight to `main`, one of two ways:
+
+- **Following a Flint change** (most of them): write the prose on a branch
+  of this repository, push it, and name it in the Flint PR's body on a line
+  of its own, `Book-branch: <name>`. Open no PR for it. When the Flint PR
+  merges, Flint's `book-sync.yml` dispatches `sync.yml` here, which runs
+  `.github/scripts/sync.py`: it squashes the branch onto `main` as one
+  commit titled after the Flint PR (authored as the branch's last commit),
+  writes the generated parts again from Flint's `main`, runs every check
+  `check.yml` runs, pushes, and deletes the branch. A Flint change that only
+  moves the generated parts needs no branch: every sync writes them.
+- **The book's own** (a typo, a new diagram, a render): commit to `main`
+  and push, with `mdbook build` clean first.
+
+A branch the sync can't land gets a PR opened from it and a failed run (the
+failure email): a conflict outside the generated parts, or a check the
+branch breaks. A check `main` already fails doesn't hold a branch back,
+only a problem the branch adds. Resolve it in that PR and merge it; the
+next sync writes the generated parts again. A branch with an open PR is
+left to it.
+
+The sync runs on each dispatch, nightly before `check.yml`, and by hand
+(`gh workflow run sync.yml`, with `-f branch=<name>` to land a branch no
+merged Flint PR names). It finds the branches itself, from Flint's last 100
+merged PRs, so a dropped or missed run loses nothing. To try it locally,
+from a Flint checkout with this clone at `docs/book` and `flint` built:
+`python docs/book/.github/scripts/sync.py --dry-run` (`FLINT_BIN`, `PYTHON`
+and `MDBOOK` name the tools, for Windows), which commits locally and pushes,
+opens and deletes nothing. The sync's own pushes don't start `check.yml`
+(GitHub starts no workflow from its token's push); it has run the same
+checks first, and the nightly run holds `main` too.
 
 ## Diagrams
 
@@ -104,6 +140,7 @@ headless `flint` with every package and runs `book-collect.py --check`,
 `flint-arch-analyzer --check-book`, `docs-check.py`, Flint's `scene_tables`
 test and `mdbook build`. On every push and pull request, and nightly: a
 change on Flint's `main` that a page no longer matches turns it red the next
-morning, and the fix is a PR here. A book PR for a Flint PR that hasn't
-merged is checked by running the workflow by hand with `flint-ref` set to
-that branch; merge the Flint PR first.
+morning, and the fix is a commit here (most such drift, the generated
+parts, the sync fixes by itself). A book branch for a Flint PR that hasn't
+merged is checked by running `check.yml` by hand on the branch, with
+`flint-ref` set to the Flint PR's branch.
