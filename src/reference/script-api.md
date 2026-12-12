@@ -513,8 +513,8 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 
 | Function | Returns | Description |
 |---|---|---|
-| `load_data(path: str)` | `map`: the document as a map; () when it is missing or doesn't parse (logged) | A TOML data file from the project root, parsed once and cached for the session. |
-| `load_data(path: str, reload: bool)` | `map`: the document as a map; () when it is missing or doesn't parse (logged) | A TOML data file from the project root; reload true reads it again in place of the cached parse. |
+| `load_data(path: str)` | `map`: the document as a map; () when it is missing or doesn't parse (logged) | A data file from the project root, TOML or (for a .json) JSON, parsed once and cached for the session. |
+| `load_data(path: str, reload: bool)` | `map`: the document as a map; () when it is missing or doesn't parse (logged) | A data file from the project root, TOML or (for a .json) JSON; reload true reads it again in place of the cached parse. |
 
 ### expression
 
