@@ -126,7 +126,7 @@ The workspace has 53 engine crates, 19 under `crates/` and 34 in packages (`pack
 | 2 | `flint-import` | asset, core | asset-gen, cli, living (optional), physics (optional), player, procgen, procgen-ai, procgen-cli, render, rig, terrain (optional), viewer |
 | 3 | `flint-geometry` | core, ecs | cli, ocean, package, physics, player, procgen, render, script, terrain, viewer |
 | 3 | `flint-query` | core, ecs | cli, constraint, player |
-| 3 | `flint-runtime` | core, ecs | animation, audio, cli, first-person, living (optional), package, particles, physics, player, procgen-cli, rig, script, vehicle (optional), viewer |
+| 3 | `flint-runtime` | core, ecs | animation, audio, cli, first-person, living (optional), package, particles, physics, player, procgen-cli, rig, script, terrain (optional), vehicle (optional), viewer |
 | 3 | `flint-scene` | asset, core, ecs, schema | android, asset-gen (optional), cli, debug-ui, grass (optional), living, ocean (optional), package, player, procgen, render, viewer, widgets |
 | 3 | `flint-wooze` | core, ecs | grass (optional), living |
 | 4 | `flint-constraint` | core, ecs, query, schema | cli, viewer |
@@ -158,7 +158,7 @@ The workspace has 53 engine crates, 19 under `crates/` and 34 in packages (`pack
 | 7 | `flint-viewer` | constraint, core, ecs, geometry, import, package, render, runtime, scene, schema, widgets | cli, living (optional), particles (optional), procgen-cli, rig (optional), terrain (optional) |
 | 8 | `flint-particles` | core, ecs, package (optional), render (optional), runtime, script (optional), viewer (optional), widgets (optional) | cli (optional), player (optional) |
 | 8 | `flint-rig` | animation, core, ecs, import, package (optional), render (optional), runtime, viewer (optional) | cli (optional), living (optional), player (optional), procgen (optional), rig-2d |
-| 8 | `flint-terrain` | core, ecs, geometry, import (optional), package (optional), pixels (optional), render (optional), schema (optional), script (optional), viewer (optional) | cli (optional), grass (optional), player (optional), procgen (optional) |
+| 8 | `flint-terrain` | core, ecs, geometry, import (optional), package (optional), pixels (optional), render (optional), runtime (optional), schema (optional), script (optional), viewer (optional) | cli (optional), grass (optional), player (optional), procgen (optional) |
 | 9 | `flint-grass` | core, ecs, package (optional), render (optional), scene (optional), terrain (optional), widgets (optional), wooze (optional) | player (optional) |
 | 9 | `flint-procgen` | asset (optional), core, ecs (optional), geometry, import, package (optional), render (optional), rig (optional), scene, schema, terrain (optional) | asset-gen, living, player (optional), procgen-ai, procgen-cli |
 | 9 | `flint-rig-2d` | animation, core, ecs, package (optional), render (optional), rig, sprite (optional) | player (optional) |

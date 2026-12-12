@@ -19,4 +19,40 @@ A package that isn't listed has never been released past the version it began at
 How to release one: [scripts/CLAUDE.md](https://github.com/chrischaps/Flint/blob/main/scripts/CLAUDE.md),
 "Releasing a package".
 
-No package has a release tag yet.
+| Package | Version | Engine | Date | Tag |
+|---|---|---|---|---|
+| `terrain` | 0.5.0 | `>=0.1, <0.3` | 2026-12-12 | `terrain-v0.5.0` |
+| `terrain` | 0.4.0 | `>=0.1, <0.3` | 2026-12-11 | `terrain-v0.4.0` |
+| `terrain` | 0.3.0 | `>=0.1, <0.3` | 2026-12-11 | `terrain-v0.3.0` |
+| `watercolor` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `watercolor-v0.1.1` |
+| `vehicle` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `vehicle-v0.1.1` |
+| `user-styles` | 0.2.0 | `^0.2` | 2026-12-10 | `user-styles-v0.2.0` |
+| `terrain` | 0.2.1 | `>=0.1, <0.3` | 2026-12-10 | `terrain-v0.2.1` |
+| `sprite` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `sprite-v0.1.1` |
+| `rig-2d` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `rig-2d-v0.1.1` |
+| `rig` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `rig-v0.1.1` |
+| `reality` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `reality-v0.1.1` |
+| `procgen` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `procgen-v0.1.1` |
+| `physics` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `physics-v0.1.1` |
+| `pencil` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `pencil-v0.1.1` |
+| `particles` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `particles-v0.1.1` |
+| `panels` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `panels-v0.1.1` |
+| `palette-style` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `palette-style-v0.1.1` |
+| `ocean` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `ocean-v0.1.1` |
+| `living` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `living-v0.1.1` |
+| `kuwahara` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `kuwahara-v0.1.1` |
+| `invert` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `invert-v0.1.1` |
+| `grass` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `grass-v0.1.1` |
+| `flipbook` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `flipbook-v0.1.1` |
+| `first-person` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `first-person-v0.1.1` |
+| `engine` | 0.2.0 | `0.2.0` | 2026-12-10 | `engine-v0.2.0` |
+| `display-bloom` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `display-bloom-v0.1.1` |
+| `debug-hud` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `debug-hud-v0.1.1` |
+| `contour` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `contour-v0.1.1` |
+| `audio` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `audio-v0.1.1` |
+| `ascii` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `ascii-v0.1.1` |
+| `animation` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `animation-v0.1.1` |
+| `ai` | 0.1.1 | `>=0.1, <0.3` | 2026-12-10 | `ai-v0.1.1` |
+| `user-styles` | 0.1.0 | `^0.1` | 2026-12-09 | `user-styles-v0.1.0` |
+| `terrain` | 0.2.0 | `^0.1` | 2026-12-09 | `terrain-v0.2.0` |
+| `music` | 0.1.1 | `^0.1` | 2026-12-09 | `music-v0.1.1` |

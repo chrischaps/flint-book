@@ -51,7 +51,7 @@ A switch that is the alias of a flag or a quality key (`FLINT_VSYNC` of `--vsync
 | `FLINT_MESHY_API_KEY` | a key | the key in flint.toml's [providers.meshy] | The Meshy provider's API key, over the config file's |
 | `FLINT_ELEVENLABS_API_KEY` | a key | the key in flint.toml's [providers.elevenlabs] | The ElevenLabs provider's API key, over the config file's |
 | `FLINT_PACKAGE_SOURCE` | a path | flint.toml's [sources] default, else https://github.com/chrischaps/Flint | The git repository whose `<name>-v<version>` tags meet a bare [packages] requirement the carried engine doesn't (ADR 0145 section 5): https://, ssh://, git@host:path or file:// |
-| `FLINT_PACKAGE_CACHE` | a path | the user cache: %LOCALAPPDATA%\flint\git, or $XDG_CACHE_HOME/flint/git | The folder `flint build` keeps its bare git mirrors of package sources in, one a repository, shared by every game (ADR 0145 section 4) |
+| `FLINT_PACKAGE_CACHE` | a path | the user cache: %LOCALAPPDATA%\flint\git, or $XDG_CACHE_HOME/flint/git | The folder `flint build` keeps its bare git mirrors of package sources in, one a repository, shared by every game (ADR 0145 section 4); the engines `[engine] tag` names are checked out in its `engines/` (else the user cache's flint/engines) |
 
 ## Test harnesses
 
