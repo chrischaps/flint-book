@@ -43,6 +43,8 @@ Every command that opens no window takes `--json` ([Machine-readable output](#ma
 | `flint scene list` | List scene files |
 | `flint scene info` | Show scene metadata and entity count |
 | `flint query "<query>"` | Query entities with the Flint query language |
+| `flint package add <name>[@req]` / `remove <name>` | Edit `[packages]` in `flint.toml`, every other line kept: `add` writes a range on the version it resolved (`--git`, `--tag`, `--rev`, `--path` name a source) or deletes a standard package's `= false`; `remove` writes `= false` or deletes the line. Both bring what the package requires and write `flint.lock` ([Editing the list](#editing-the-list)) |
+| `flint package update [name[@req]]` / `outdated` / `info <name>` | Take newer releases (the lock alone, or one package's line), list what is newer in each package's source, and a package's releases with their notes ([Editing the list](#editing-the-list)) |
 | `flint package list [--json]` | The engine's packages, then the game's own (`packages/` at its root, tier `game`), from their manifests (`packages/<name>/package.toml`): each one's tier, version, requirements, build features, and the crates, components, archetypes, scene tables, script modules and commands it owns; `--built` lists only those this `flint` was compiled with ([The `package` Command](#the-package-command)) |
 | `flint build [--release] [--dry-run] [--web]` | Build the project's `flint-player` and `flint` with the packages its `flint.toml` lists: the cargo command it runs and where the binaries land; `--web` builds the web player instead; `--dry-run` builds nothing ([The `build` Command](#the-build-command)) |
 | `flint env [--json]` | Every `FLINT_*` environment switch, what it accepts and its value now; exit 1 on a value it can't take ([Environment Switches](environment.md)) |
@@ -191,6 +193,12 @@ flint package list --dir d    # the manifests under another folder
 flint package list --built    # only the packages this flint was compiled with
 flint package used            # the packages the project's scenes and scripts use
 flint package used --write    # ...and add them to [packages] in flint.toml
+flint package add living      # list one: a range on the version it resolved
+flint package remove physics  # leave one out: physics = false
+flint package outdated        # what is newer in each package's source
+flint package info sprite     # a package's releases, their notes, what it recommends
+flint package update          # every git package picked again; flint.lock moves
+flint package update sprite   # one package to its newest release this engine admits
 ```
 
 A package is a name a game will list in its `flint.toml`, and everything that name brings ([ADR 0136](https://github.com/chrischaps/Flint/blob/main/docs/adr/0136-the-package-model.md)). Each has a manifest, `packages/<name>/package.toml`, that says what it owns, so a tool or an agent can ask what exists without compiling anything. There are seven: `engine` (the kernel, holding for now the standard parts that have no switch yet: physics, audio, animation, particles, terrain, and the ocean, grass, stylize and panels features), the standard `procgen` and `debug-hud`, and the features `living`, `music`, `rhythm` and `ai`. A game lists the ones it uses under `[packages]` in its `flint.toml`, and `flint package used` says which those are ([Packages a game uses](../guides/building-a-game-project.md#packages-a-game-uses)). The [Packages](../concepts/packages.md) chapter is the overview.
@@ -255,6 +263,34 @@ fields = []                # its fields of a component another package owns:
 ```
 
 Every crate, schema file, script module, command, flag and kind of spec file of the engine belongs to exactly one package. A test holds that: a new component, crate, script module, command or flag fails it, naming the file or item, until one manifest lists it. A `fields` entry must be a field its component's schema declares, and the component must be the kernel's or a package's that this one requires: rhythm lists `music_session.chart` and the session's other rhythm fields, since rhythm requires music, whose component it is.
+
+### Editing the list
+
+`flint package add`, `remove` and `update` edit `[packages]` with every comment and line of `flint.toml` kept (a CRLF file stays CRLF), then make the plan `flint build --dry-run` makes, which writes `.flint/packages/` and `flint.lock`. A plan that fails puts `flint.toml` back as it was. Each ends by saying `flint build` is needed, since the `flint` and player you run are built from the old list; `--build` runs it. Every one takes `--offline`, which fetches nothing.
+
+```text
+$ flint package add living
+flint.toml: `living = "^0.1.0"` added
+flint.lock:
+  flint.lock written: 25 packages and the engine
+living 0.1.0 is in the build, carried by the engine
+Run `flint build` to build it (or pass --build): the flint and player you run now are built from the old list
+$ flint package remove physics
+flint.toml: `physics = false` added
+  leaves out first-person (it requires physics): `first-person = false`
+flint.lock:
+  first-person: flint.lock names 0.1.0 (carried by the engine), and it is no longer in the build
+  physics: flint.lock names 0.1.0 (carried by the engine), and it is no longer in the build
+physics is out of the build
+Run `flint build` to build it (or pass --build): the flint and player you run now are built from the old list
+```
+
+- **`add <name>[@req]`** takes the package the engine carries when it meets the requirement, else the newest release in the default source (`FLINT_PACKAGE_SOURCE`, `[sources] default`, else the engine repository) that this engine admits. `--git <url>` takes its newest release from that repository (`--tag <t>` that release, `--rev <commit>` that commit), `--path <dir>` the folder's. It writes `name = "^<version>"`, or a table with the source; for a standard package set `false` it deletes that line instead. What the package requires comes with it: a standard package set `false` loses its line, and one whose version the range doesn't admit moves to the newest release that does. A line already there is refused: `update` moves it.
+- **`remove <name>`** writes `= false` for a standard package and deletes any other line. A package in the build that requires it refuses it, naming the package, when the game lists that one; a standard package the list doesn't name goes out with it, as first-person does above.
+- **`update`** with no name fetches each git source and picks every git package again inside the range its line writes: only `flint.lock` moves. **`update <name>`** moves one package to the newest release this engine admits (`name@^0.4`: the newest that range admits), writing the range on it. A release that needs a newer engine is refused, naming the move: in a game that carries the engine as a subtree, the `git subtree pull --prefix engine <source> engine-v<api> --squash` line for the engine tag it needs. Flint never runs git on the game's own repository.
+- **`outdated`** lists each package in the build against its source's release tags: the version it is at, the newest release this engine admits, and a newer one that needs a newer engine. The engine is a row too, against its `engine-v` tags. A source it can't read (no mirror under `--offline`) is said, and the rest still compare. **`info <name>`** lists every release newest first with its engine range, requirements and notes, what the package recommends and what requires it; `info engine` lists the engine's tags. Both read only the tags' messages, so nothing but the tags is fetched.
+
+A package's manifest may recommend others, `[recommends]` with a reason each (sprite's names `flipbook`, "sprite sheets played as clips", and `rig-2d`, "skinned 2D characters"). `add`, `update` and `info` print those the build leaves out, each with its `flint package add` line, and never add one.
 
 ### Which packages a `flint` has
 

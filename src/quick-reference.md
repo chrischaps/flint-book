@@ -42,6 +42,8 @@ Every command that opens no window takes the global `--json` ([Machine-readable 
 | `flint script api [--filter x]` | Every function a script can call, and the callbacks ([the complete list](reference/script-api.md)) |
 | `flint script check` | Compile every script and check each call against the script API, as `file:line:col` |
 | `flint package list` | Every engine package: its tier, what it owns |
+| `flint package add <name>` / `remove <name>` | List a package in `flint.toml` (a range on the version it resolved) or leave it out (`= false`), every other line kept |
+| `flint package outdated` / `update [name]` / `info <name>` | What is newer in each package's source; take it; a package's releases and notes |
 | `flint package used` | The packages a project's scenes, prefabs and scripts use (`--write` lists them in `flint.toml`) |
 | `flint build` | Build the project's player and `flint` with the packages its `flint.toml` lists |
 | `flint bundle [game]` | Pack a game folder into `.flintpack` bundles for the web player |

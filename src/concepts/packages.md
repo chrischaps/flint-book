@@ -70,7 +70,7 @@ The **tier** says who has a package without asking:
 
 ## A game lists what it uses
 
-`[packages]` in `flint.toml` lists the packages the game uses. `flint init` writes it empty, with a comment, so a new game is the kernel and the standard packages. The 2d template writes eighteen `= false` lines instead (`physics`, `first-person`, `rig`, `particles`, `terrain`, `grass`, `panels` and `ocean`, the nine [style packages](#the-style-frame-and-the-styles) and `user-styles`), each with a comment saying what deleting it brings back, and lists `sprite = "*"`, so a 2D game starts without what a flat game has no use for and keeps its sprites, sound, animation, flipbooks, procgen and the F3 panels:
+`[packages]` in `flint.toml` lists the packages the game uses. `flint init` writes it empty, with a comment, so a new game is the kernel and the standard packages. The 2d template writes eighteen `= false` lines instead (`physics`, `first-person`, `rig`, `particles`, `terrain`, `grass`, `panels` and `ocean`, the nine [style packages](#the-style-frame-and-the-styles) and `user-styles`), each with a comment saying what deleting it brings back, and lists `sprite` as a range on the version the engine carries (`sprite = "^0.1.0"`), so a 2D game starts without what a flat game has no use for and keeps its sprites, sound, animation, flipbooks, procgen and the F3 panels:
 
 ```toml
 [packages]
@@ -210,7 +210,7 @@ flowchart TB
 <p class="diagram-key"><span class="you">what you do</span><span class="kernel">the kernel</span></p>
 
 1. **`flint check` says what's missing.** The new entity is an `unlisted-package` error: `the component `living_prop` is the `living` package's, and [packages] doesn't list it`, with the hint `add `living = "*"` under [packages] in flint.toml`.
-2. **List it.** Add `living = "*"` under `[packages]` in `flint.toml`, or run `flint package used --write`, which adds every package the project reaches. `procgen` comes along, since `living` needs it.
+2. **List it.** Run `flint package add living`, which writes `living = "^0.1.0"` under `[packages]` in `flint.toml` and keeps every other line, or `flint package used --write`, which adds every package the project reaches. `procgen` comes along, since `living` needs it.
 3. **Rebuild.** `flint check` now passes the scene and, while the old `flint` has no `living`, reports `unbuilt-package` with the hint to run `flint build`. Run it (`flint build --dry-run` first to see the plan). The first time, before the game has a `flint` of its own, run the engine's from the project root: `cargo run --manifest-path engine/Cargo.toml -p flint-cli -- build`.
 4. **Play.** `flint check` is clean, and `flint play` and `flint render` draw the props.
 
