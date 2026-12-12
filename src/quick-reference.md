@@ -376,7 +376,7 @@ The complete, generated list is the [Script API](reference/script-api.md) (`flin
 | `persist_slot(name)` / `persist_slots()` | `bool` / `Array` | Switch to another save slot (saving the one held first); list the slots saved |
 | `persist_version()` | `i64` | The version of the save loaded; `on_persist_migrate(from)` runs when it is below `[project] save_version` |
 | `persist_corrupt()` | `Map`/`()` | Set when the save file didn't parse and was kept as `.bak` |
-| `load_data(path)` | `Map`/`()` | Read a TOML data file relative to the project root (cached; `load_data(path, true)` re-reads) |
+| `load_data(path)` | `Map`/`()` | Read a TOML or JSON (`.json`) data file relative to the project root (cached; `load_data(path, true)` re-reads) |
 | `load_ui(path)` | `i64` | Load a `.ui.toml` document (returns handle) |
 | `ui_set_text(id, text)` | --- | Set element text content |
 | `ui_show(id)` / `ui_hide(id)` | --- | Toggle element visibility |
