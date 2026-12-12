@@ -278,16 +278,16 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | `draw_rect_gradient(x: num, y: num, w: num, h: num, opts: map)` | — | Fill a rectangle from one colour to another; opts: from, to (colours, white), vertical (top to bottom, true; false is left to right), layer. |
 | `draw_rect_gradient(x: num, y: num, w: num, h: num, r1: num, g1: num, b1: num, a1: num, r2: num, g2: num, b2: num, a2: num, vertical: bool, layer: int)` | — | **Deprecated:** use `draw_rect_gradient`(x, y, w, h, `#{from, to, vertical, layer}`). Fill a rectangle from one colour to another, top to bottom when vertical, else left to right. |
 | `draw_rect_outline(x: num, y: num, w: num, h: num, r: num, g: num, b: num, a: num, thickness: num)` | — | Outline a rectangle, the stroke outside its edge, thickness in points. |
-| `draw_rect_outline(x: num, y: num, w: num, h: num, opts: map)` | — | Outline a rectangle, the stroke outside its edge; opts: color, thickness (points, 1), rounding (a radius), layer. |
+| `draw_rect_outline(x: num, y: num, w: num, h: num, opts: map)` | — | Outline a rectangle, the stroke outside its edge; opts: color, thickness (points, 1), rounding (a radius), dash ([on, off] in points; solid when left out), layer. |
 | `draw_rect_outline_ex(x: num, y: num, w: num, h: num, r: num, g: num, b: num, a: num, thickness: num, rounding: num, layer: int)` | — | **Deprecated:** use `draw_rect_outline`(x, y, w, h, `#{color, thickness, rounding, layer}`). Outline a rectangle with rounded corners, on a layer. |
 | `draw_circle(x: num, y: num, radius: num, r: num, g: num, b: num, a: num)` | — | Fill a circle. |
 | `draw_circle(x: num, y: num, radius: num, opts: map)` | — | Fill a circle; opts: color, layer. |
 | `draw_circle_ex(x: num, y: num, radius: num, r: num, g: num, b: num, a: num, layer: int)` | — | **Deprecated:** use `draw_circle(x, y, radius, #{color, layer})`. Fill a circle on a layer. |
 | `draw_circle_outline(x: num, y: num, radius: num, r: num, g: num, b: num, a: num, thickness: num)` | — | Outline a circle, thickness in points. |
-| `draw_circle_outline(x: num, y: num, radius: num, opts: map)` | — | Outline a circle; opts: color, thickness (points, 1), layer. |
+| `draw_circle_outline(x: num, y: num, radius: num, opts: map)` | — | Outline a circle; opts: color, thickness (points, 1), dash ([on, off] in points; solid when left out), layer. |
 | `draw_circle_outline_ex(x: num, y: num, radius: num, r: num, g: num, b: num, a: num, thickness: num, layer: int)` | — | **Deprecated:** use `draw_circle_outline`(x, y, radius, `#{color, thickness, layer}`). Outline a circle on a layer. |
 | `draw_line(x1: num, y1: num, x2: num, y2: num, r: num, g: num, b: num, a: num, thickness: num)` | — | Draw a line between two points, thickness in points. |
-| `draw_line(x1: num, y1: num, x2: num, y2: num, opts: map)` | — | Draw a line between two points; opts: color, thickness (points, 1), layer. |
+| `draw_line(x1: num, y1: num, x2: num, y2: num, opts: map)` | — | Draw a line between two points; opts: color, thickness (points, 1), dash ([on, off] in points; solid when left out), layer. |
 | `draw_line_ex(x1: num, y1: num, x2: num, y2: num, r: num, g: num, b: num, a: num, thickness: num, layer: int)` | — | **Deprecated:** use `draw_line`(x1, y1, x2, y2, `#{color, thickness, layer}`). `draw_line` on a layer. |
 | `draw_ring(cx: num, cy: num, r_inner: num, r_outer: num, start_deg: num, end_deg: num, r: num, g: num, b: num, a: num, layer: int)` | — | Fill an annular sector: degrees clockwise from 12 o'clock, end after start, `r_inner` 0 for a pie. |
 | `draw_ring(cx: num, cy: num, r_inner: num, r_outer: num, start_deg: num, end_deg: num, opts: map)` | — | Fill an annular sector (degrees clockwise from 12 o'clock); opts: color, layer. |
@@ -296,7 +296,7 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | `draw_polygon(points: array, r: num, g: num, b: num, a: num, layer: int)` | — | Fill a convex polygon: points \[\[x, y\], ...\] or flat \[x0, y0, x1, y1, ...\]. |
 | `draw_polygon(points: array, opts: map)` | — | Fill a convex polygon (points \[\[x, y\], ...\] or flat); opts: color, layer. |
 | `draw_polygon_outline(points: array, r: num, g: num, b: num, a: num, thickness: num, closed: bool, layer: int)` | — | Stroke a polygon's edges, closing it back to the first point when closed. |
-| `draw_polygon_outline(points: array, opts: map)` | — | Stroke a polygon's edges; opts: color, thickness (points, 1), closed (back to the first point, true), layer. |
+| `draw_polygon_outline(points: array, opts: map)` | — | Stroke a polygon's edges; opts: color, thickness (points, 1), closed (back to the first point, true), dash ([on, off] in points; solid when left out), layer. |
 | `draw_sprite(x: num, y: num, w: num, h: num, name: str)` | — | Draw a whole image (a sprite name) into a rectangle. |
 | `draw_sprite(x: num, y: num, w: num, h: num, name: str, opts: map)` | — | Draw an image (a sprite name) into a rectangle; opts: uv \[u0, v0, u1, v1\] (0..1, the whole image), color (multiplies the image), layer. |
 | `draw_sprite_ex(x: num, y: num, w: num, h: num, name: str, u0: num, v0: num, u1: num, v1: num, r: num, g: num, b: num, a: num, layer: int)` | — | **Deprecated:** use `draw_sprite`(x, y, w, h, name, `#{uv: [u0, v0, u1, v1], color, layer}`). Draw part of an image (uv 0..1) into a rectangle, tinted, on a layer. |
