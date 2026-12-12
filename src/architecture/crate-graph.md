@@ -136,7 +136,7 @@ The workspace has 55 engine crates, 19 under `crates/` and 36 in packages (`pack
 | 5 | `flint-package` | core, ecs, geometry, render, runtime, scene, schema, script | animation (optional), ascii (optional), asset-gen (optional), audio (optional), cli, contour (optional), debug-ui, display-bloom (optional), first-person (optional), flipbook (optional), grass (optional), invert (optional), kuwahara (optional), living (optional), music (optional), ocean (optional), palette-style (optional), panels (optional), particles (optional), pencil (optional), physics (optional), player, procgen (optional), procgen-cli, reality (optional), rhythm-game (optional), rig (optional), rig-2d (optional), sprite (optional), terrain (optional), vehicle (optional), viewer, watercolor (optional), widgets |
 | 6 | `flint-animation` | core, ecs, package (optional), render (optional), runtime, script (optional) | flipbook, player (optional), rig, rig-2d |
 | 6 | `flint-ascii` | core, package (optional), render | player (optional) |
-| 6 | `flint-audio` | core, ecs, package (optional), runtime, script (optional) | music, player (optional), rhythm-game (optional) |
+| 6 | `flint-audio` | core, ecs, package (optional), runtime, script (optional) | cli (optional), music, player (optional), rhythm-game (optional) |
 | 6 | `flint-contour` | package (optional), render | player (optional) |
 | 6 | `flint-display-bloom` | package (optional), render | player (optional) |
 | 6 | `flint-invert` | package (optional), render | player (optional) |
@@ -171,7 +171,7 @@ The workspace has 55 engine crates, 19 under `crates/` and 36 in packages (`pack
 | 11 | `flint-living` | core, debug-ui (optional), ecs (optional), import (optional), package (optional), procgen, procgen-cli (optional), render (optional), rig (optional), runtime (optional), scene, schema, script (optional), viewer (optional), wooze | cli (optional), player (optional) |
 | 12 | `flint-player` | animation (optional), ascii (optional), asset, audio (optional), contour (optional), core, debug-ui (optional), display-bloom (optional), ecs, first-person (optional), flipbook (optional), geometry, grass (optional), import, invert (optional), kuwahara (optional), living (optional), music (optional), ocean (optional), package, palette-style (optional), panels (optional), particles (optional), pencil (optional), physics (optional), pixels, procgen (optional), query, reality (optional), render, rhythm-game (optional), rig (optional), rig-2d (optional), runtime, scene, schema, script, sprite (optional), terrain (optional), vehicle (optional), watercolor (optional) | android, cli |
 | 13 | `flint-android` | core, ecs, player, scene, schema | *(none)* |
-| 13 | `flint-cli` | asset, asset-gen (optional), constraint, core, ecs, geometry, import, living (optional), music (optional), package, particles (optional), player, procgen-cli (optional), query, render, rhythm-game (optional), rig (optional), runtime, scene, schema, script, terrain (optional), viewer, widgets | *(none)* |
+| 13 | `flint-cli` | asset, asset-gen (optional), audio (optional), constraint, core, ecs, geometry, import, living (optional), music (optional), package, particles (optional), player, procgen-cli (optional), query, render, rhythm-game (optional), rig (optional), runtime, scene, schema, script, terrain (optional), viewer, widgets | *(none)* |
 
 <!-- crate-table:end -->
 

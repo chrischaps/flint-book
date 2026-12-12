@@ -96,6 +96,7 @@
 # Reference
 
 - [Script API Reference](reference/script-api.md)
+- [Package Releases](reference/package-releases.md)
 - [CLI Reference](cli-reference/overview.md)
   - [Music and Rhythm Commands](cli-reference/music.md)
   - [Environment Switches](cli-reference/environment.md)
