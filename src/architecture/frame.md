@@ -85,6 +85,78 @@ The order above gives a script three guarantees:
 
 The game state machine gives each state a policy by system: run or pause. A state that pauses **scripts** skips `on_update` and every event callback for that frame (the events are dropped, not kept for later) and stops the tweens. A state that pauses **physics** consumes the frame's fixed steps without running them. Animation, particles, sound and living props each check their own policy. `on_draw_ui`, command dispatch and every stage call still run, which is how a pause menu draws and answers.
 
+### Where a stage's time is counted
+
+The perf readout does not time the frame by stage. F2's bars, the `--perf` line, the perf report, a hitch's line and a trace's `phases` track all speak in ten **phases**, and the player marks where each one ends. A phase holds everything since the mark before it, so a stage's subsystems are timed in the first phase that ends after them.
+
+The names mislead, because a stage is named for the work it follows and a phase for the work it holds. A subsystem at `Scripts` runs after the scripts have finished, in the time the readout calls `physics`. One at `Physics` is timed in `script ui`, and one at `ScriptUi` in `anim/fx`. So "physics took 6 ms" can be a package's camera controller. `PreRender` is two calls in two phases: `frame_inputs` comes in the renderer's sync, `post_encode` after the scene is encoded.
+
+<!-- stage-phases:begin: written by `flint describe --book` from `flint_player::STAGE_PHASES`; change the table in Flint, then run it -->
+
+```mermaid
+flowchart TB
+    subgraph tick["tick: the phases of the game's work"]
+        direction LR
+        p0["input<br/><br/>Clock<br/>Input"]
+        p1["scripts<br/><br/>PreScripts"]
+        p2["physics<br/><br/>Scripts<br/>FixedStep<br/>View"]
+        p3["script ui<br/><br/>Physics<br/>Tweens<br/>PostPhysics"]
+        p4["anim/fx<br/><br/>ScriptUi<br/>Sound<br/>Animate<br/>Pose<br/>Animation"]
+        p5["sync<br/><br/>MadeAssets<br/>Sync<br/>PreRender frame_inputs"]
+        p0 --> p1 --> p2 --> p3 --> p4 --> p5
+    end
+    subgraph render["render: the phases of drawing it"]
+        direction LR
+        p6["acquire<br/><br/>a wait on<br/>the swapchain"]
+        p7["render<br/><br/>PreRender post_encode"]
+        p8["hud<br/><br/>no stage"]
+        p9["present<br/><br/>a wait on<br/>the swapchain"]
+        p6 --> p7 --> p8 --> p9
+    end
+    tick --> render
+    class p0,p1,p2,p3,p4,p5,p7,p8 kernel
+    class p6,p9 host
+```
+
+<p class="diagram-key"><span class="kernel">the player's work, with the stages timed in it</span><span class="host">a wait on the swapchain</span></p>
+
+| Stage | Its subsystems' time is counted in |
+|---|---|
+| `Clock` | `input` |
+| `Input` | `input` |
+| `PreScripts` | `scripts` |
+| `Scripts` | `physics` |
+| `FixedStep` | `physics` |
+| `View` | `physics` |
+| `Physics` | `script ui` |
+| `Tweens` | `script ui` |
+| `PostPhysics` | `script ui` |
+| `ScriptUi` | `anim/fx` |
+| `Sound` | `anim/fx` |
+| `Animate` | `anim/fx` |
+| `Pose` | `anim/fx` |
+| `Animation` | `anim/fx` |
+| `MadeAssets` | `sync` |
+| `Sync` | `sync` |
+| `PreRender` | `sync` (`frame_inputs`), `render` (`post_encode`) |
+
+| Phase | What the player does in it |
+|---|---|
+| `input` | The frame's start: pointer lock, the pads (or the `clock` stage in their place), the clock's tick, scripted input, the `input` stage, the transition, extensions' `pre_update` and the frame's events. |
+| `scripts` | The `pre_scripts` stage, then scripts' `on_update` (and the events and `on_init`s before it). |
+| `physics` | The `scripts` stage, the fixed physics steps (every step stage), the `view` stage and the camera following the frame's eye. |
+| `script ui` | The `physics` stage, style tweens and the `tweens` stage, script commands and camera overrides, the `post_physics` stage, then `on_draw_ui` and what it drew. |
+| `anim/fx` | The `script_ui` stage, late models, then sound, animation, bones and IK, and particles: the `sound`, `animate`, `pose` and `animation` stages. |
+| `sync` | The asset makers (procgen's queue) and the `made_assets` stage, the renderer's sync with the world (with the subsystems' `frame_inputs`), post overrides, quality, the `sync` stage, then the frame's input cleared. |
+| `acquire` (a wait) | The wait for the next swapchain image (`AcquireFrame::acquire`): the presentation engine's, the compositor's or the GPU's time, not the player's (#1123). A full swapchain waits here for a free image. |
+| `render` | The renderer: draw lists, encoding (with the subsystems' `post_encode`) and submission. |
+| `hud` | The egui pass over the frame. |
+| `present` (a wait) | Handing the frame to the swapchain. |
+
+<!-- stage-phases:end -->
+
+`acquire` and `present` are waits: the swapchain's time, not the player's, and a hitch they hold is named `elsewhere` ([Profiling](../guides/profiling.md)). `flint describe --json` carries the same table: each `stages[]` entry's `phase` (with `phases` for both of `PreRender`'s) and a `phases[]` section with each phase's `doc` and `wait`, so a tool drawing the frame can join the two.
+
 ## A fixed step
 
 Physics runs on a fixed clock, 1/60 s by default, driven by an accumulator: a frame runs as many steps as have come due. At 30 frames a second that is two steps a frame, and at 144 most frames run none. Each step walks four **step stages** in order, every subsystem at one before any at the next.
@@ -162,6 +234,7 @@ Either way the renderer's half is the one above, so a headless picture of a scen
 | The stage list and the step stages | `crates/flint-package/src/stage.rs` |
 | `tick` and `render` | `crates/flint-player/src/player_app/frame.rs` |
 | The stages' order within a frame | `crates/flint-player/src/player_app/game_core.rs`, `step` |
+| The perf phases, and the phase each stage is timed in | `crates/flint-player/src/player_app/perf.rs`, `Phase` and `STAGE_PHASES` |
 | A script frame (reload, init, events, update) | `crates/flint-script/src/lib.rs`, `ScriptSystem::update` |
 | A physics step | `packages/physics/crates/flint-physics/src/lib.rs`, `step_and_publish` |
 | The rendered frame | `crates/flint-render/src/scene_renderer/frame.rs`, `encode_to`; `post_chain.rs` |
