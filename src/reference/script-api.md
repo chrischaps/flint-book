@@ -804,7 +804,7 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 
 | Function | Returns | Description |
 |---|---|---|
-| `terrain_height(x: num, z: num)` | `num`: metres; 0.0 when no terrain is loaded | The world-space height of the terrain's drawn surface at world (x, z), wherever its transform puts it. |
+| `terrain_height(x: num, z: num)` | `num`: metres; 0.0 when no terrain is loaded | The world-space height of the terrain's drawn surface at world (x, z), wherever its transform puts it. On a streamed tile that isn't in, its stand-in's: the coarse shape drawn there (terrain_ready_at says when the tile is in). |
 | `terrain_normal(x: num, z: num)` | `map`: `#{x, y, z}`, unit length, pointing up; straight up when no terrain is loaded | The terrain surface's unit normal at world (x, z): the drawn mesh's vertex normals blended across the triangle the point is in, as the GPU shades it. Off the map, the nearest edge's. |
 | `terrain_slope(x: num, z: num)` | `num`: degrees: 0 on level ground, 45 where it rises a metre a metre; 0.0 when no terrain is loaded | How steep the terrain is at world (x, z): the angle between `terrain_normal` and straight up. |
 | `terrain_surface(x: num, z: num)` | `map`: `#{weights: [w0, w1, w2, w3], layer: 0..3}`; weights all 0.0 and layer -1 when no terrain is loaded | What the terrain's splat map paints at world (x, z): the four layers' weights (red, green, blue, alpha; each 0..1, a baked or painted map's summing to about 1), bilinear between its texels as the renderer samples them, and the layer that weighs most (the first of a tie). A terrain with no splat map is all layer 0. |
