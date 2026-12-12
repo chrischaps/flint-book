@@ -21,6 +21,7 @@ How to release one: [scripts/CLAUDE.md](https://github.com/chrischaps/Flint/blob
 
 | Package | Version | Engine | Date | Tag |
 |---|---|---|---|---|
+| `terrain` | 0.6.0 | `>=0.1, <0.3` | 2026-12-12 | `terrain-v0.6.0` |
 | `terrain` | 0.5.0 | `>=0.1, <0.3` | 2026-12-12 | `terrain-v0.5.0` |
 | `terrain` | 0.4.0 | `>=0.1, <0.3` | 2026-12-11 | `terrain-v0.4.0` |
 | `terrain` | 0.3.0 | `>=0.1, <0.3` | 2026-12-11 | `terrain-v0.3.0` |
