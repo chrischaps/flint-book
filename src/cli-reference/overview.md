@@ -421,12 +421,13 @@ checked 2 scenes and 3 files: 6 errors, 1 warning
 | User styles load and compile; `[post_process.styles]`; the look | `bad-user-style` `bad-style-setting` `bad-look` |
 | Every look file (`*.look.toml`) the project holds reads, named by a scene or not, and each of its tables for a style that isn't built in names a style some folder that can take the look has, with keys that style takes | `bad-look` `bad-style-setting` |
 | `[wooze]` and `[living.species]` | `bad-wooze` `bad-species` |
+| A scene's `[audio.buses]` makes a mixer, and each `audio_source.bus` and each bus a script names is one of the buses of the scene that runs it ([A scene's own buses](../concepts/audio.md#a-scenes-own-buses)) | `bad-buses` `unknown-bus` |
 | Each field a scene declares, `[field.<name>]`: its keys and its zones | `bad-field` |
 | Constraints, and that each one can be evaluated | `constraint` `bad-constraint` |
 | `flint.toml` reads, its schema directories exist, its start scene is there | `bad-manifest` `bad-schemas` `missing-asset` |
 | A folder's `Cargo.toml` (a game with a Rust binary) names every `[patch.crates-io]` line of the engine it builds by path, since cargo applies only the root workspace's ([Upgrading the Engine](../guides/upgrading-the-engine.md#cargo)) | `missing-cargo-patch` |
 | That workspace's `Cargo.lock` gives gpu-allocator the `windows` crate wgpu-hal has: a lock moved forward from an engine before wgpu 30 can keep an older one, and wgpu-hal doesn't compile on Windows ([Upgrading the Engine](../guides/upgrading-the-engine.md#cargo)) | `stale-cargo-lock` |
-| Every script compiles, and its calls, callbacks and imports fit the script API ([`flint script check`](../concepts/scripting.md#checking-your-scripts)) | `script-syntax` `unknown-function` `wrong-arity` `bad-argument` `unknown-callback` `callback-arity` `missing-module` `deprecated-function` `mixed-numbers` `unknown-global` |
+| Every script compiles, and its calls, callbacks and imports fit the script API ([`flint script check`](../concepts/scripting.md#checking-your-scripts)) | `script-syntax` `unknown-function` `wrong-arity` `bad-argument` `unknown-callback` `callback-arity` `missing-module` `deprecated-function` `mixed-numbers` `unknown-global` `unknown-bus` |
 
 A model or texture name counts as found when the asset catalog holds it, when a procgen spec the scene can see is named that, or when the file search finds it, in that order, as at run time. A `model` with `runtime = true` has no file to find. A script is checked for the files its string literals name, and held to the script API as `flint script check` holds it; a script problem has a line and a column (`error[wrong-arity] 82:9: ...`).
 
@@ -526,6 +527,15 @@ Most expensive passes (GPU ms):
 ```
 
 `#` is the pass's place in the frame, the `NN` of its image files. `--top N` lists more or fewer passes. A pass's draws include its layers' (the shadow cascades under `Shadows`). A capture written since #1176 also has a `Camera` line after `Frame`: the camera the frame drew with, from the manifest's `camera` (a comic panel's is under its panel), such as `Camera   perspective, fov 50°, near 0.1 m, far 1000 m, at (3.4, 1.7, 9) looking at (0.7, 0.7, 4.2)`. The frozen fixture above was written before it and has none.
+
+A frame drawn with a render feature that keeps its own section in the manifest (`features.<package>`: what it read of the frame's inputs and what it held, #1737) has a `Features` line a feature after `Lights` (#1795), each part by its top-level keys, never its values:
+
+```text
+Features particles: no input; state emitters, live
+         toy: input glow_from, tint; state glow
+```
+
+`no state` is a part the capture lacks, `state empty` a table with no keys, and a part that isn't a table says what it is (`a list of 3`, `a number`). `--json` carries the same as `summary.features`, an array of `{name, input, state}` with each part `{kind, keys}` for a table (`{kind, len}` for a list, `null` when absent); a frame with no feature has `[]` and no line. The values are the manifest's to read, and `flint frame diff` names a section that differs and its keys.
 
 | View | What it lists |
 |------|---------------|
@@ -713,8 +723,9 @@ flint play scenes/body.scene.toml --width 480 --height 480 --position 1400,560  
 | `--no-activate` | Open without taking the keyboard from the window that has it, for a companion window beside a terminal. Clicking the window still focuses it. Not with `--fullscreen`, whose path takes the foreground on Windows |
 | `--input-config <path>` | Input config overlay path (highest priority, overrides all other layers) |
 | `--save-dir <dir>` | Keep this run's save data in `<dir>`, as `<dir>/<slot>.toml`, and read no other save. Without it: `<config>/<game id>/saves/` under the OS user directory, or the project's `save/` for a game with no id (see [Where saves live](../concepts/scripting.md#where-saves-live)). Also on `flint-player` |
-| `--music-volume <f32>` | Initial gain for the `music` mixer bus |
-| `--sfx-volume <f32>` | Initial gain for the `sfx` mixer bus |
+| `--music-volume <f32>` | Gain for the `music` mixer bus for the whole run, under every volume the game sets it to (0 mutes it) |
+| `--sfx-volume <f32>` | Gain for the `sfx` mixer bus for the whole run, under every volume the game sets it to (0 mutes it) |
+| `--mute` | Send no sound to the speakers: the main track stays silent over every bus, a game's own too, whatever a script sets. Sounds still play, so the game runs as it would. `flint capture` passes it (#2071) |
 | `--gpu <name>` | GPU adapter to use (case-insensitive substring, e.g. `NVIDIA`). See [GPU Selection](#gpu-selection) |
 | `--list-gpus` | Print available GPU adapters and exit |
 | `--list-keys` | Print the debug keys after the scene's input layers (each key, action, owner, what it does, when it acts, and any the game's bindings take) and exit. F1 shows the same in a running game ([Debug Keys](../concepts/physics-and-runtime.md#debug-keys)) |
@@ -732,7 +743,7 @@ flint play scenes/body.scene.toml --width 480 --height 480 --position 1400,560  
 | `--dump-query <query>` | Which entities `--dump-world` writes, in [query](../concepts/queries.md) grammar. Default `entities`, all of them |
 
 `--music-volume 0` is the quickest way to audition a scene's sound design
-without its score. See [Audio: Mixer Buses](../concepts/audio.md#mixer-buses).
+without its score; `--mute` silences the whole run. See [Audio: Mixer Buses](../concepts/audio.md#mixer-buses).
 
 ### What the player says
 

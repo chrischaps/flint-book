@@ -105,6 +105,17 @@ A **`frame`** line asks the last frame drawn, so it sees what was on screen at i
 
 Two rendered runs of the same scene, script and flags write the same report and the same PNGs, byte for byte.
 
+### Filming at another size: `--pixels-per-point`
+
+A HUD is laid out in points. With no flag a playtest takes the game's `[project.ui]` layout over the frame, and without one it is one pixel a point: a 1920-pixel frame is a 1920-point screen, so a HUD laid out for 1280 points draws two thirds the size. `--pixels-per-point <scale>` (as `flint-player`'s flag), or `--points-wide <n>` (as a shot list's `points_wide` says it, the scale being `--width / n`; with `--points-high`, the smaller of the two), keeps `--width` x `--height` as the frame's pixels and gives scripts the screen in points: `screen_width()`, the `draw_*` calls, the UI documents and `mouse_x()` read points, and the HUD, egui and point-sized styles (ASCII cells) draw at the scale. Screenshots, `frame` checks and an input script's `mouse` and `click` lines stay in pixels.
+
+```bash
+flint playtest scenes/show.scene.toml --render --width 1920 --height 1080 --points-wide 1280 \
+    --screenshot-every 0.0333 --screenshot shots/f.png
+```
+
+Scripts see a 1280 x 720 screen, and the frame of a still scene is byte for byte the one `flint capture` films at `points_wide = 1280`. The text line says the points (`drew 31 frames at 1920x1080 (1280x720 points at 1.5 pixels a point), ...`), and the report's `render` gains `pixels_per_point`.
+
 ## Scripts have a say too
 
 Four functions let a game's own scripts take part (the [test module](../reference/script-api.md#test)):
@@ -193,6 +204,32 @@ The report's `persist` is the store at the end, and `save` says what the load fo
 
 `loaded` is `read` or `corrupt` (with the parse `error`). `version_at_end` is the game's version once a script migrated the data, and stays at the file's when nothing did. An input script can check what the migration made with `expect persist gold == 30`.
 
+## Hearing the sound
+
+There's no sound card, but there is a mixer: kira with nothing on the other end, rendered a frame's game time at a time. Nothing is heard, and everything a script asks of the sound answers as it does in `flint play`: a one-shot plays for its length over its pitch, a loop until it is stopped, a fade takes its time, a bus ducks under another, `is_sound_playing` is true while the sound plays and `audio_position` moves with game time. So a script that queues voice lines on `is_sound_playing` starts each on the frame the last one ends, and its timing can be checked.
+
+The report's `sound` counts what started, and the text says it on one line:
+
+```text
+PASS game.scene.toml: ended by test_pass at 2.817 s, 170 frames
+  checks 0 of 0 held; assertions 3 places, 0 failed; script errors 0; warnings 0 at load, 0 while running
+  sound: 9 started (music 1, sfx 8), at most 4 at once
+```
+
+A test script reads the counts as the run goes, as the frame began: `sounds_playing()` (sounding now), `sounds_started()` (since the run began) and `sounds_started(name)` (that sound, found by its name as `play_sound` finds it).
+
+```rust
+// playtests/belfry.rhai
+fn on_update() {
+    if total_time() > 2.8 {
+        test_assert(sounds_started("bell") == 8, "the carillon rang eight bells a row");
+        test_pass();
+    }
+}
+```
+
+A sound a script, source or trigger names that is nowhere is in the report's `missing_sounds`; under `--strict` it fails the run. More in [Audio](../concepts/audio.md#sound-in-a-playtest).
+
 ## How a run ends and what fails it
 
 A run ends at the first of these:
@@ -208,7 +245,7 @@ A run ends at the first of these:
 
 With neither `--exit-after` nor `--timeout`, the run still ends at 10 s, but what that end means depends on the test scripts. A `--test-script` that calls `test_pass()` anywhere in its file decides the run, so reaching 10 s without its verdict is a `timeout`, a failure that names the script, and the report's `awaits_verdict` lists it. A test script that only asserts or calls `test_fail()` doesn't decide the run, and the run passes at 10 s if nothing failed. A lap that a referee passes at 12 s therefore fails at 10 s rather than passing before the lap is done: give it `--timeout 30`, or `--exit-after 10` to pass at the end anyway. The call is found in the script's code, so a `test_pass()` in a comment doesn't count, and neither does one inside a module the script imports.
 
-It **fails** on a failed `test_assert`, a `test_fail`, an `expect` or `wait` that didn't hold, **any** script error (load, compile or run time, each with its file and line), a failed transition, a timeout, and with `--strict`, any warning while the scene loaded. `--strict` also runs [`flint check`](../cli-reference/overview.md#the-check-command) on the scene first and fails on what it finds, which catches what a run with no renderer can't see, such as a model that isn't there.
+It **fails** on a failed `test_assert`, a `test_fail`, an `expect` or `wait` that didn't hold, **any** script error (load, compile or run time, each with its file and line), a failed transition, a timeout, and with `--strict`, any warning while the scene loaded and any sound named that is nowhere. `--strict` also runs [`flint check`](../cli-reference/overview.md#the-check-command) on the scene first and fails on what it finds, which catches what a run with no renderer can't see, such as a model that isn't there.
 
 ## The report
 
@@ -235,7 +272,7 @@ It **fails** on a failed `test_assert`, a `test_fail`, an `expect` or `wait` tha
 
 | Key | What |
 |-----|------|
-| `failures` | every reason it failed: `kind` (`assertion`, `test_fail`, `check`, `script_error`, `scene`, `timeout`, `start`, `load_warning`, `screenshot`, `save_from`, `preflight`), the message, and the file and line where there is one |
+| `failures` | every reason it failed: `kind` (`assertion`, `test_fail`, `check`, `script_error`, `scene`, `timeout`, `start`, `load_warning`, `sound`, `screenshot`, `save_from`, `preflight`), the message, and the file and line where there is one |
 | `checks` | each `expect` and `wait`: its line, when it was due and settled, whether it held, and what was found (`2 matches: door1, door2`, `no entity named \`dor\``) |
 | `assertions`, `verdict`, `log` | what scripts said |
 | `awaits_verdict` | the test scripts that call `test_pass()`, when neither `--exit-after` nor `--timeout` was given, which made the default end a timeout; left out when there are none |
@@ -244,13 +281,14 @@ It **fails** on a failed `test_assert`, a `test_fail`, an `expect` or `wait` tha
 | `persist` | the `persist_*` store at the end |
 | `entities` | with `--dump <name>` (repeatable), that entity's components at the end |
 | `perf` | frames, fixed physics steps and game time |
-| `render` | with `--render`: the frame's `width` and `height`, `frames` drawn, and the renderer's `draw_calls` and `culled_draws` summed over them |
+| `render` | with `--render`: the frame's `width` and `height` in pixels, `pixels_per_point` when it isn't 1, `frames` drawn, and the renderer's `draw_calls` and `culled_draws` summed over them |
 | `screenshots` | each PNG written: `file`, `at` (game time), `width`, `height` |
+| `sound` | what the sound did, on the game clock: `started`, `by_sound` (by the name each sound is kept under), `by_bus`, `most_at_once`, `playing_at_end`, and when there are any `missing_sounds`, `unknown_buses` and `ducks` (how many times each bus went down); left out of a build without the audio package |
 | `save` | with `--save-from`: the file, what loading it found, its version, the game's and the data's at the end, and whether the file is `untouched` |
 
 ## What a playtest leaves out
 
-A playtest is the player without the presentation. Without `--render` there's no renderer, so models aren't loaded and nothing a script reads off a drawn frame (`raycast_meshes`, `world_to_screen`'s last view) means anything. A `terrain` is still ground: its heights are read with no GPU, so the player stands on it and `terrain_height()` answers as it does in `flint play`; with it, the frame is drawn but never presented, and the F2 to F4 panels, GPU timing and frame captures stay off. There's no sound device: sounds still load, so a missing file still warns, but none plays. Saves stay in memory: a playtest starts with no save file, or with the one `--save-from` names, and writes none. Hot reload is off. `random()` is seeded as in any stepped run (`--seed` picks another), and scripts see a screen of `--width` x `--height` points. A script that reads `timestamp()` still sees the wall clock, and its run won't repeat.
+A playtest is the player without the presentation. Without `--render` there's no renderer, so models aren't loaded and nothing a script reads off a drawn frame (`raycast_meshes`, `world_to_screen`'s last view) means anything. A `terrain` is still ground: its heights are read with no GPU, so the player stands on it and `terrain_height()` answers as it does in `flint play`; with it, the frame is drawn but never presented, and the F2 to F4 panels, GPU timing and frame captures stay off. There's no sound device, but the sound is mixed on the game clock with nothing heard ([Hearing the sound](#hearing-the-sound)). Saves stay in memory: a playtest starts with no save file, or with the one `--save-from` names, and writes none. Hot reload is off. `random()` is seeded as in any stepped run (`--seed` picks another), and scripts see a screen of `--width` x `--height` points. A script that reads `timestamp()` still sees the wall clock, and its run won't repeat.
 
 ## Flags
 
