@@ -52,7 +52,7 @@ A machine that only renders, generates or packs (a CI runner, a cloud agent, a b
 cargo build -p flint-cli --no-default-features --features packages
 ```
 
-Every command is still there. `flint render`, `gen`, `bundle`, `validate`, `music render`, `query` and the rest work exactly as in the full build, and their output is byte for byte the same, but nothing links ALSA or libudev, so a Linux box needs only `build-essential` and `pkg-config` from the list above, and about sixty crates (the audio and gamepad backends and the dialogs' async D-Bus stack) aren't built at all. `packages` puts back the engine's packages, which are default features too: plain `--no-default-features` leaves out the music, rhythm, living-props and AI crates as well, and their commands then exit 2 naming the package ([Which packages a `flint` has](../cli-reference/overview.md#which-packages-a-flint-has)). What leaves is each device:
+Every command is still there. `flint render`, `gen`, `bundle`, `validate`, `music render`, `query` and the rest work exactly as in the full build, and their output is byte for byte the same, but nothing links ALSA or libudev, so a Linux box needs only `build-essential` and `pkg-config` from the list above, and about sixty crates (the audio and gamepad backends and the dialogs' async D-Bus stack) aren't built at all. `packages` puts back the engine's packages, which are default features too: plain `--no-default-features` leaves out every package's crates as well (music, living props, AI and the rest), and their commands then exit 2 naming the package ([Which packages a `flint` has](../cli-reference/overview.md#which-packages-a-flint-has)). What leaves is each device:
 
 | Feature | Off means |
 |---------|-----------|

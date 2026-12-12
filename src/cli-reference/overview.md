@@ -141,7 +141,7 @@ flint package used            # the packages the project's scenes and scripts us
 flint package used --write    # ...and add them to [packages] in flint.toml
 ```
 
-A package is a name a game will list in its `flint.toml`, and everything that name brings ([ADR 0136](https://github.com/chrischaps/Flint/blob/main/docs/adr/0136-the-package-model.md)). Each has a manifest, `packages/<name>/package.toml`, that says what it owns, so a tool or an agent can ask what exists without compiling anything. There are seven: `engine` (the kernel, holding for now the standard parts that have no switch yet: physics, audio, animation, particles, terrain, and the ocean, grass, stylize and panels features), the standard `procgen` and `debug-hud`, and the features `living`, `music`, `rhythm` and `ai`. A game lists the ones it uses under `[packages]` in its `flint.toml`, and `flint package used` says which those are ([Packages a game uses](../guides/building-a-game-project.md#packages-a-game-uses)). The [Packages](../concepts/packages.md) chapter is the overview.
+A package is a name a game will list in its `flint.toml`, and everything that name brings ([ADR 0136](https://github.com/chrischaps/Flint/blob/main/docs/adr/0136-the-package-model.md)). Each has a manifest, `packages/<name>/package.toml`, that says what it owns, so a tool or an agent can ask what exists without compiling anything. They are `engine`, the kernel; the standard packages (`physics`, `audio`, `procgen`, `debug-hud` and the rest); and the features `living`, `music`, `vehicle`, `rig-2d` and `ai`. One more, `rhythm`, lives in its own repository and is listed by its source ([Packages](../concepts/packages.md#the-packages)). A game lists the ones it uses under `[packages]` in its `flint.toml`, and `flint package used` says which those are ([Packages a game uses](../guides/building-a-game-project.md#packages-a-game-uses)). The [Packages](../concepts/packages.md) chapter is the overview.
 
 ```text
 living     feature   0.1.0  Props that hold and glide, and the wooze field
@@ -199,21 +199,23 @@ flags = ["render --sweep wooze.*", "render --sweep living.*"]
                            #   or the values past a prefix: "render --sweep wooze.*"
 specs = []                 # the spec files it makes assets from: procgen's "*.procgen.toml"
 fields = []                # its fields of a component another package owns:
-                           #   rhythm's "music_session.chart"
+                           #   rhythm's "music_session.chart" (its own repository's manifest)
 ```
 
-Every crate, schema file, script module, command, flag and kind of spec file of the engine belongs to exactly one package. A test holds that: a new component, crate, script module, command or flag fails it, naming the file or item, until one manifest lists it. A `fields` entry must be a field its component's schema declares, and the component must be the kernel's or a package's that this one requires: rhythm lists `music_session.chart` and the session's other rhythm fields, since rhythm requires music, whose component it is.
+Every crate, schema file, script module, command, flag and kind of spec file of the engine belongs to exactly one package. A test holds that: a new component, crate, script module, command or flag fails it, naming the file or item, until one manifest lists it. A `fields` entry must be a field its component's schema declares, and the component must be the kernel's or a package's that this one requires: rhythm, in its own repository, lists `music_session.chart` and the session's other rhythm fields, since rhythm requires music, whose component it is. Music's schema marks each of those fields `package = "rhythm"`, so an engine without rhythm still knows whose they are.
 
 ### Which packages a `flint` has
 
-`flint-cli` has a Cargo feature for each package with a switch: `living`, `music`, `rhythm`, `procgen`, `ai` and `debug-hud` (and `packages`, all six). They are on by default; a build without one links none of that package's crates. Its commands stay in `flint --help`, so every build parses the same command lines, but running one exits 2 and names the package:
+`flint-cli` has a Cargo feature for each package in the engine: `living`, `music`, `procgen`, `ai`, `debug-hud`, `physics` and the rest (and `packages`, all of them). They are on by default; a build without one links none of that package's crates. Its commands stay in `flint --help`, so every build parses the same command lines, but running one exits 2 and names the package, as `render --ai-refine` does below.
+
+A command of a package the engine doesn't carry exits 2 the same way, naming where the package lives (the kernel manifest's `[outside]` table). `flint music calibrate` and `flint music chart` are rhythm's:
 
 ```text
-$ flint music chart play x
-Error: flint music chart play needs the `rhythm` package, and this flint was built without it: list `rhythm = "*"` under [packages] in flint.toml and run `flint build` (`flint package list --built` names the packages this one has)
+$ flint music chart play x.suite.toml --chart x.chart.toml
+Error: flint music chart needs the `rhythm` package, which this engine doesn't carry: it lives in its own repository, https://github.com/chrischaps/flint-rhythm; add `rhythm = { version = "^0.1", git = "https://github.com/chrischaps/flint-rhythm" }` under [packages] in flint.toml and run `flint build`
 ```
 
-`flint gen` and `flint edit` on a `.procgen.toml` need `procgen` (a glyph set, `flint gen <set>.glyphs.toml`, and the terrain editor are every build's). The same goes for a flag that needs one: `gen --ai-create` and the other AI steps and `asset resolve --strategy ai_generate` need `ai`; `gen --strip` and a `render --sweep` of `wooze.*` or `living.echoes.*` need `living` (named from the manifest's `render --sweep wooze.*` and `render --sweep living.*` lines); `music validate --chart` needs `rhythm`. A package can also bring flags of its own to a command it doesn't own: `render`'s "Refine a look" group (`--ai-refine`, `--refine-rounds` and the rest) is the ai package's, so a build without it has none of them in `flint render --help`, and a line using one is named from the manifest's `[provides] flags` all the same:
+`flint gen` and `flint edit` on a `.procgen.toml` need `procgen` (a glyph set, `flint gen <set>.glyphs.toml`, and the terrain editor are every build's). The same goes for a flag that needs one: `gen --ai-create` and the other AI steps and `asset resolve --strategy ai_generate` need `ai`; `gen --strip` and a `render --sweep` of `wooze.*` or `living.echoes.*` need `living` (named from the manifest's `render --sweep wooze.*` and `render --sweep living.*` lines); `music validate --chart` and `--rhythm`, and a suite with `[reintegration]`, need `rhythm`, from its own repository. A package can also bring flags of its own to a command it doesn't own: `render`'s "Refine a look" group (`--ai-refine`, `--refine-rounds` and the rest) is the ai package's, so a build without it has none of them in `flint render --help`, and a line using one is named from the manifest's `[provides] flags` all the same:
 
 ```text
 $ flint render scene.toml --look ascii_noir --reference ref.png --ai-refine

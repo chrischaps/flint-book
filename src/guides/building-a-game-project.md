@@ -179,7 +179,7 @@ Error: no scene given: pass one (a path to a .scene.toml), or name the project's
 
 ## Packages a game uses
 
-The engine comes in packages ([Packages](../concepts/packages.md) says what one is and walks through adding one; [The `package` Command](../cli-reference/overview.md#the-package-command) lists them): the kernel every game has, the standard packages a game has unless it leaves one out (`procgen`, `debug-hud`, `physics`, `audio` and the rest), and the features `living` (living props and the wooze field), `music`, `rhythm`, `ai`, `rig-2d` and `vehicle`. `[packages]` in `flint.toml` lists the ones the game uses:
+The engine comes in packages ([Packages](../concepts/packages.md) says what one is and walks through adding one; [The `package` Command](../cli-reference/overview.md#the-package-command) lists them): the kernel every game has, the standard packages a game has unless it leaves one out (`procgen`, `debug-hud`, `physics`, `audio` and the rest), and the features `living` (living props and the wooze field), `music`, `ai`, `rig-2d` and `vehicle`. A package can also live in its own repository: `rhythm`, which judges a chart against the music, does, and a game lists it by its source, `rhythm = { version = "^0.1", git = "https://github.com/chrischaps/flint-rhythm" }` ([Packages](../concepts/packages.md#the-packages)). `[packages]` in `flint.toml` lists the ones the game uses:
 
 ```toml
 [packages]
@@ -234,7 +234,7 @@ procgen = false   # nothing scanned uses it
 (a `= false` line is yours to add: `--write` never writes one, since it changes what `flint build` gives the game)
 ```
 
-`--write` prints the same line under `not written` and leaves it out of the file. With it added by hand, `flint build --dry-run` says `left out  procgen, ai, living, music, rhythm, rig-2d, vehicle`, and the player has no `procgen` feature.
+`--write` prints the same line under `not written` and leaves it out of the file. With it added by hand, `flint build --dry-run` says `left out  procgen, ai, living, music, rig-2d, vehicle`, and the player has no `procgen` feature.
 
 Under `--json` it is one document: `root`, `packages` (each with `name`, `tier`, `uses` as `file`, `kind`, `item`, `required_by`, and `set_to_false`), `lines` (what `--write` would add), `leave_out` (each standard package to leave out, as `name` and `line`), `unused` (listed with a version, reached by nothing scanned) and `written`. A player links what it was built with, whatever the list says; [`flint build`](#building-the-game-flint-build) builds one with the listed packages and nothing else.
 
@@ -247,7 +247,7 @@ $ flint build --dry-run
 project   C:/games/my_game
 engine    C:/games/my_game/engine (the project's engine/)
 packages  engine (the kernel), animation (standard), ascii (standard), audio (standard), ... watercolor (standard)
-left out  ai, living, music, rhythm, rig-2d, vehicle
+left out  ai, living, music, rig-2d, vehicle
 launcher  flint-player, its stock list from these features: engine, animation, ascii, audio, ... watercolor
 player    animation, ascii, audio, ... watercolor + sound, gamepad, frame-history
 flint     animation, ascii, audio, ... watercolor + sound, gamepad, dialogs
