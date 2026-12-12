@@ -375,10 +375,10 @@ Audio functions produce deferred commands that the audio package plays after the
 | Function | Returns | Description |
 |---|---|---|
 | `play_sound(name: str)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound at full volume, not placed in the world. |
-| `play_sound(name: str, volume_or_opts: any)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound, not placed in the world: a volume (0..1), or a map of any of volume, pitch, looping (until `stop_sound`), bus (sfx, music or one the game declares). |
+| `play_sound(name: str, volume_or_opts: any)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound, not placed in the world: a volume (0..1), or a map of any of volume, pitch, looping (until `stop_sound`), bus (sfx, music or one the game declares), send (a second bus it is sent to, a reverb's) and `send_volume`. |
 | `play_sound(name: str, volume: num, pitch: num)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound at a volume and a pitch multiplier, not placed in the world. |
-| `play_sound_at(name: str, x: num, y: num, z: num, volume_or_opts: any)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound at a point: a volume, or a map of any of volume, pitch, looping, bus, `min_distance`, `max_distance`, rolloff. |
-| `play_sound_at(name: str, x: num, y: num, z: num, volume: num, pitch: num)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch` and `is_sound_playing` | Play a sound at a point, at a volume and a pitch multiplier. |
+| `play_sound_at(name: str, x: num, y: num, z: num, volume_or_opts: any)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch`, `set_sound_position` and `is_sound_playing` | Play a sound at a point: a volume, or a map of any of volume, pitch, looping, bus, group, send, `send_volume`, `min_distance`, `max_distance`, rolloff, doppler, `max_same`. doppler is 0 none, 1 physical; the project's \[audio\] doppler, 0, when unset. At most 4 placed one-shots of one sound play at once, at any pitch (flint.toml's \[audio\] `oneshots_per_sound` changes it): one more fades the oldest out over 50 ms. `max_same`: n makes room for n; `play_sound` and a loop have no cap. |
+| `play_sound_at(name: str, x: num, y: num, z: num, volume: num, pitch: num)` | `int`: its handle, for `stop_sound`, `set_sound_volume`, `set_sound_pitch`, `set_sound_position` and `is_sound_playing` | Play a sound at a point, at a volume and a pitch multiplier. At most 4 placed one-shots of one sound play at once, as with `play_sound_at`'s map, which takes `max_same`. |
 | `stop_sound(sound: any)` | — | Stop a sound a script started: its handle, or a name for every one playing it. |
 | `stop_sound(sound: any, fade: num)` | — | Stop a sound a script started (a handle or a name), fading out over seconds. |
 | `set_sound_volume(handle: int, volume: num)` | — | Set the volume (0..1) of a sound a script started, by its handle. |
@@ -1569,6 +1569,7 @@ fn on_update() {
 | Function | Returns | Description |
 |---|---|---|
 | `set_audio_lowpass(cutoff_hz: num)` | — | The master bus low-pass cutoff in Hz (20000 for none), held until changed. |
+| `set_audio_lowpass(cutoff_hz: num, fade: num)` | — | Glide the master bus low-pass to a cutoff in Hz (20000 for none) over seconds, evenly in pitch, held until changed. |
 
 <!-- script-api:end -->
 
