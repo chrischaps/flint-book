@@ -8,6 +8,8 @@ This page is the reference. For choosing between a whole-frame and a per-entity 
 
 ## Using a style
 
+> **Package:** `invert` and the `ascii` package, both standard: the examples in this section turn on their styles, which a game has unless its `[packages]` leaves them out ([Packages](packages.md#the-style-frame-and-the-styles)). Every other style is used the same way.
+
 A scene switches a style on with a table under `[post_process]`:
 
 ```toml
@@ -114,16 +116,18 @@ In the player and the scene viewer, **F4 → Styles** lists every style that rea
 
 The same editor is the player's **F3 Styles** panel, which appears with the other scene panels when the scene uses a style (a `[post_process.styles]` table or a `style_mask` entity). It also lists the scene's styled entities, the style each asks for, and the hue the [mask view](#the-entity-style-mask) paints that style in.
 
-| Style | Stage | Parameters |
-|-------|-------|------------|
-| `kuwahara` | HDR | `radius` (whole pixels), `sharpness`, `hardness`, `anisotropy`, `boil`; see [Post-Processing](post-processing.md#kuwahara-painterly-filter) |
-| `watercolor` | Display | see [Watercolor](#watercolor) |
-| `ascii` | Display | see [ASCII](#ascii) |
-| `pencil` | Display | see [Pencil](#pencil) |
-| `palette` | Display | `palette`, `dither` 0--1 (0), `pixel` 1--32 points (1); see [Palette](#palette) |
-| `invert` | Display | `strength` 0--1 (default 1): how far toward the negative; the `invert` package's, see [Invert](invert.md) |
-| `mask_view` | Display | `shading` 0--1 (0.8), `dim` 0--1 (0.35), `outline` 0--4 px (1): shows the [entity style mask](#the-entity-style-mask) |
-| `contour` | HDR | `width`, `threshold`, `strength`, `luma`, `color`, `fade`, `boil`: ink lines, last of the HDR chain; see [Post-Processing](post-processing.md#contour-ink-lines) |
+| Style | Package | Stage | Parameters |
+|-------|---------|-------|------------|
+| `kuwahara` | `kuwahara` | HDR | `radius` (whole pixels), `sharpness`, `hardness`, `anisotropy`, `boil`; see [Post-Processing](post-processing.md#kuwahara-painterly-filter) |
+| `watercolor` | `watercolor` | Display | see [Watercolor](#watercolor) |
+| `ascii` | `ascii` | Display | see [ASCII](#ascii) |
+| `pencil` | `pencil` | Display | see [Pencil](#pencil) |
+| `palette` | `palette-style` | Display | `palette`, `dither` 0--1 (0), `pixel` 1--32 points (1); see [Palette](#palette) |
+| `invert` | `invert` | Display | `strength` 0--1 (default 1): how far toward the negative; see [Invert](invert.md) |
+| `mask_view` | `engine` | Display | `shading` 0--1 (0.8), `dim` 0--1 (0.35), `outline` 0--4 px (1): shows the [entity style mask](#the-entity-style-mask) |
+| `contour` | `contour` | HDR | `width`, `threshold`, `strength`, `luma`, `color`, `fade`, `boil`: ink lines, last of the HDR chain; see [Post-Processing](post-processing.md#contour-ink-lines) |
+| `display_bloom` | `display-bloom` | Display | see [Display bloom](#display-bloom) |
+| `matrix`, `blood`, `drunk`, `tron`, `underwater` | `reality` | Display | see [The Reality Styles](post-processing.md#the-reality-styles) |
 
 `invert` is the template style: the smallest one that exercises the framework. Since Flint #1915 it is a package of its own, the first style family to leave the kernel (ADR 0143), and the shape every later one follows: [Invert](invert.md).
 
@@ -778,7 +782,7 @@ flint render flint-examples/motion_hold.scene.toml --no-grid --anim-time 0 --tim
 
 ## Blends, reveals and the tear
 
-> **Package:** `ascii`, a standard package: the examples in this section set its `ascii_style` component ([Packages](packages.md)). The `pencil` package's `pencil_style` takes `blend`, `transition` and `blend_source` the same way.
+> **Package:** `ascii`, a standard package: the examples in this section set its `ascii_style` component ([Packages](packages.md)). The `pencil` package's `pencil_style` takes `blend`, `transition` and `blend_source` the same way. The whole-frame examples set the `kuwahara` package's table.
 
 A style need not be all or nothing. An entity can be drawn part-way into its style, a whole-frame style can be mixed in or wiped on, and a blend can follow the frame's tear or a field a script draws. These sections apply to every style family, not only the one above.
 
@@ -1174,6 +1178,8 @@ flint render flint-examples/pbr_test.scene.toml --style ascii:palette=phosphor,c
 
 ## Looks and sweeps
 
+> **Package:** `engine`, the kernel: every game reads looks. Each look ships with its style family's package, named in the table below, and the examples here use the `pencil` package's ([Packages](packages.md#the-style-frame-and-the-styles)).
+
 A **look** (#279) is a named preset you can put over any scene. It lives in `styles/<name>.look.toml`, next to the `*.styleguide.toml` generation guides, and has two tables. `[look]` says what the look is and which sweeps to try first. `[post_process]` is a block in exactly the scene format. The look's block is merged into the scene's own `[post_process]` key by key: tables merge and everything else replaces, so a look changes only the keys it names. A field or style the engine doesn't know is an error that names the closest real one, because otherwise a typo would quietly fall back to a default.
 
 ```toml
@@ -1192,19 +1198,19 @@ contrast = 1.4
 wobble = 1.8
 ```
 
-Nine looks ship, compiled into the engine (`flint_render::look`) so they work from a game repo and on the web as well. A look is found by [the one asset search](assets.md#where-the-engine-looks-for-a-file) (kind `looks`): `styles/<name>.look.toml` beside the scene, in each directory above it up to the project root, then in the mounted engine (`<root>/engine/styles/`, where a game's engine subtree keeps these nine as files). A file found there takes the place of a built-in with the same name; the built-in is what is used when there is no file. `--look` also takes a path ending `.look.toml` (or `.toml`), tried from the scene's folder and each folder above it. The working directory's `styles/` is not searched: run from a project's root it is the root's, which the search reaches anyway. `flint asset where looks graphite --scene <scene>` shows which it is.
+Nine looks ship, each with the style package it is built from (ADR 0143): the `ascii` package brings `ascii_noir` and `matrix`, the `kuwahara` package `ink_wash`, the `watercolor` package `watercolor`, and the `pencil` package the other five. A package keeps its looks as files (`packages/<name>/styles/<look>.look.toml`), compiles them into its crate and registers them when the game starts (`Registry::look`), so they work from a game repo and on the web as well. A game whose `[packages]` leaves a package out leaves its looks out with it: a scene's `look`, `--look` or `set_look` naming one says whose it is (``the `pencil` package's look, and [packages] in flint.toml leaves it out``), and F4 and `list_looks()` don't offer it. A look is found by [the one asset search](assets.md#where-the-engine-looks-for-a-file) (kind `looks`): `styles/<name>.look.toml` beside the scene, in each directory above it up to the project root, then in the mounted engine's `styles/`. A file found there takes the place of a package's look with the same name; the package's is what is used when there is no file, so to change one, copy it from its package's `styles/` into the game's. `--look` also takes a path ending `.look.toml` (or `.toml`), tried from the scene's folder and each folder above it. The working directory's `styles/` is not searched: run from a project's root it is the root's, which the search reaches anyway. `flint asset where looks graphite --scene <scene>` shows which it is.
 
-| Look | Built from |
-|------|------------|
-| `ascii_noir` | mono ASCII, black ground, hard contrast, heavy vignette |
-| `matrix` | phosphor-palette ASCII with glow, `detailed` ramp |
-| `ink_wash` | Kuwahara radius 6, desaturation, warm paper fog and grade, grain: monochrome brush pools |
-| `watercolor` | the watercolor style in four glazes, pigment 0.85, no bloom, light SSAO |
-| `graphite` | the pencil style at a 5-point spacing, contrast 1.4, doubled outlines (inverted mono ASCII before #273) |
-| `coloured_pencil` | the pencil style at `color = 0.6`: the scene's colours in a warm lead on cream paper, two layers, heavy grain (#391) |
-| `blueprint` | the pencil style in white lead on blue paper, `direction = "screen"`, no wobble, sketch or texture lines: a technical drawing (#391) |
-| `charcoal` | the pencil style at an 11-point spacing and 3-point strokes, rubbed shade 0.8, heavy grain, doubled outlines (#391) |
-| `rotoscope` | the pencil style ink-forward on a blank white sheet: contours at 1.5 points, one layer of screen hatching only in the shadows (`tone = "light"`, brightness 0), `grazing = 1` so the floor is one horizon line, `clutter = 1` so a meadow is a sheet, lines boiling and motion held on the same 12 ticks a second (`motion_hold = 12`: on twos at 24 fps); no bloom, SSAO or vignette (#404, #887, #883) |
+| Look | Package | Built from |
+|------|---------|------------|
+| `ascii_noir` | `ascii` | mono ASCII, black ground, hard contrast, heavy vignette |
+| `matrix` | `ascii` | phosphor-palette ASCII with glow, `detailed` ramp |
+| `ink_wash` | `kuwahara` | Kuwahara radius 6, desaturation, warm paper fog and grade, grain: monochrome brush pools |
+| `watercolor` | `watercolor` | the watercolor style in four glazes, pigment 0.85, no bloom, light SSAO |
+| `graphite` | `pencil` | the pencil style at a 5-point spacing, contrast 1.4, doubled outlines (inverted mono ASCII before #273) |
+| `coloured_pencil` | `pencil` | the pencil style at `color = 0.6`: the scene's colours in a warm lead on cream paper, two layers, heavy grain (#391) |
+| `blueprint` | `pencil` | the pencil style in white lead on blue paper, `direction = "screen"`, no wobble, sketch or texture lines: a technical drawing (#391) |
+| `charcoal` | `pencil` | the pencil style at an 11-point spacing and 3-point strokes, rubbed shade 0.8, heavy grain, doubled outlines (#391) |
+| `rotoscope` | `pencil` | the pencil style ink-forward on a blank white sheet: contours at 1.5 points, one layer of screen hatching only in the shadows (`tone = "light"`, brightness 0), `grazing = 1` so the floor is one horizon line, `clutter = 1` so a meadow is a sheet, lines boiling and motion held on the same 12 ticks a second (`motion_hold = 12`: on twos at 24 fps); no bloom, SSAO or vignette (#404, #887, #883) |
 
 ![The four pencil looks on stylize_props: graphite, coloured_pencil, blueprint, charcoal](../images/look-sweep-pencil.png)
 
@@ -1419,7 +1425,9 @@ The display stage keeps its memory to two full-size textures (#302). At 1440p ea
 
 ### Order within a stage
 
-By default a stage runs its styles in registration order: kuwahara, watercolor, ascii, pencil, palette, display_bloom, invert, mask_view, edges_view, then user styles in the order they loaded. A style's table can give it a place of its own with `order` (#299). Lower runs first; a style without one stands at its registration index (watercolor 1, ascii 2, pencil 3, palette 4, display_bloom 5, invert 6), which a style that moved into a package keeps as its descriptor's `default_order` (invert's 6, #1915), and a game's or a user style's index counts on from 15 whichever style packages a game lists. Equal orders keep registration order:
+> **Package:** `engine`, the kernel: every game has the chain. The example below sets the `ascii` package's and the `watercolor` package's tables ([Packages](packages.md#the-style-frame-and-the-styles)).
+
+A style's table can give it a place of its own with `order` (#299). Lower runs first. A style without one stands at its descriptor's `default_order`, the place it had when the families were built into the kernel, so a scene's `order = n` means what it did whichever style packages a game lists: in the HDR stage kuwahara 0 and contour 9; in the display stage the reality styles 0.5, watercolor 1, ascii 2, pencil 3, palette 4, display_bloom 5, invert 6, and the kernel's own mask_view 7 and edges_view 8. A game's styles and user styles count on from 15, in the order they registered or loaded. Two styles a scene gives one `order` tie by those places, so watercolor at `order = 2` still runs before pencil at `order = 2`:
 
 ```toml
 # ASCII first, then watercolor paints over the glyphs
@@ -1457,6 +1465,8 @@ The framework does it, so a new style (a user style included) gets it without co
 
 ### Bloom from a style
 
+> **Package:** `engine`, the kernel: every game's bloom can read the HDR styles. The example below sets the `kuwahara` package's table ([Packages](packages.md#the-style-frame-and-the-styles)).
+
 By default bloom's threshold reads the scene *under* the HDR styles: light comes from the world, not the brush, so a painted surface keeps the halo its original bright pixels had. A style whose own bright shapes should glow (ink brighter than white, a bleeding highlight) **feeds bloom** instead: bloom then reads the HDR stage's result (#300).
 
 - A style says so in its descriptor (`feeds_bloom: true`) or, for a user style, in its `.shader.toml` (`feeds_bloom = true`, `stage = "hdr"` only).
@@ -1479,10 +1489,10 @@ Kuwahara's default is unchanged: off.
 
 ## Writing a style
 
-A style is one module in `crates/flint-render/src/stylize/` plus its name in the `register_styles!` list at the bottom of `stylize/mod.rs`. A game writes one the same way in its own crate and registers it at run time instead (#419): `styles.register(&STYLE)` on the `StyleRegistry` it draws with ([ADR 0129](https://github.com/chrischaps/Flint/blob/main/docs/adr/0129-the-style-registry-is-a-value.md): a registry is a value a renderer or host owns, not the process's) before the first scene is read against it, or `PlayerExtension::styles` for a game that embeds the player ([Player Extensions](../guides/player-extensions.md#styles)). Everything below is public, so a game's style is built from the same parts; `--list-styles --json` gives it `"source": "game"`. The module exports a `StyleDescriptor` called `STYLE`, built with `const` constructors (#366) so that a field added to the descriptor, a parameter or an option later gets its default in the constructor and no style has to change (the types are `#[non_exhaustive]`, so a game crate can't write a literal either):
+Every style the engine ships is a package's (ADR 0143): a crate in `packages/<name>/crates/`, whose player part registers its descriptor on the Package API (`Registry::style(&STYLE)`), which every host puts under its base style registry before a scene binds. The kernel's `register_styles!` list in `stylize/mod.rs` holds only the frame's own two views, `mask_view` and `edges_view`. [Invert](invert.md) is the model to copy. A game writes one the same way in its own crate and registers it at run time instead (#419): `styles.register(&STYLE)` on the `StyleRegistry` it draws with ([ADR 0129](https://github.com/chrischaps/Flint/blob/main/docs/adr/0129-the-style-registry-is-a-value.md): a registry is a value a renderer or host owns, not the process's) before the first scene is read against it, or `PlayerExtension::styles` for a game that embeds the player ([Player Extensions](../guides/player-extensions.md#styles)). Everything below is public, so a game's style is built from the same parts; `--list-styles --json` gives it `"source": "game"`. The module exports a `StyleDescriptor` called `STYLE`, built with `const` constructors (#366) so that a field added to the descriptor, a parameter or an option later gets its default in the constructor and no style has to change (the types are `#[non_exhaustive]`, so a game crate can't write a literal either):
 
 ```rust
-pub(super) static STYLE: StyleDescriptor = StyleDescriptor::new(
+pub static STYLE: StyleDescriptor = StyleDescriptor::new(
     "invert",                      // the [post_process.styles.<name>] key
     "Invert",                      // F4 and --gpu-time
     StyleStage::Display,
@@ -1554,12 +1564,13 @@ impl StylePass for Invert {
 }
 ```
 
-`stylize::kit` has the parts most styles are made of: `fullscreen_pipeline`, `uniform_layout`, `sampled_layout`, `uniform_buffer`, `shader` and `fullscreen_pass`. `stylize/invert.rs` and `invert.wgsl` together are about 140 lines.
+`stylize::kit` has the parts most styles are made of: `fullscreen_pipeline`, `uniform_layout`, `sampled_layout`, `uniform_buffer`, `shader` and `fullscreen_pass`. The invert package's `style.rs` and `invert.wgsl` together are about 150 lines.
 
-A style's WGSL goes into `kit::shader` as `kit::wgsl!("common.wgsl", "mine.wgsl")`: the files' `include_str!`s concatenated, plus their names. The names are what let a shader be tuned without a rebuild (#418). With `FLINT_STYLE_SHADER_DIR=crates/flint-render/src/stylize` set, natively, every built-in style reads its files from that folder rather than from the binary, shared files such as `ascii_common.wgsl` and `../palette.wgsl` included. The viewer and the player build again each style whose file was saved, a quarter-second poll on the frame thread, and `flint render` reads the folder on every run:
+A style's WGSL goes into `kit::shader` as a `Wgsl`: `Wgsl::compose(&[prelude::CORE, OWN])` puts the frame's public prelude (`stylize::prelude`: `CORE`, `NOISE`, `EDGES_READ`, `MASK_READ` and the rest) in front of the package's own file, `Piece::own("invert", "invert.wgsl", include_str!("invert.wgsl"))`, the texts concatenated, plus each one's name. The names are what let a shader be tuned without a rebuild (#418). With `FLINT_STYLE_SHADER_DIR` set, natively, every style reads its pieces from that folder rather than from the binary: the prelude's by their names, so the folder is `crates/flint-render/src/stylize`, which holds them, and a package's own file from `<dir>/<package>/<file>` when that is there, else `<dir>/<file>`. So tuning a package's shader takes a folder that holds both: the prelude's files, and the package's own in a subfolder of its name (a copy or a link of its crate's `src/`). A file that isn't there can't be read, which is said as below, and the compiled-in text keeps drawing. The viewer and the player build again each style whose file was saved, a quarter-second poll on the frame thread, and `flint render` reads the folder on every run:
 
 ```bash
-FLINT_STYLE_SHADER_DIR=crates/flint-render/src/stylize flint edit flint-examples/watercolor.scene.toml
+# shaders/: crates/flint-render/src/stylize's files, and watercolor/ the watercolor package's crate's src/
+FLINT_STYLE_SHADER_DIR=shaders flint edit flint-examples/watercolor.scene.toml
 ```
 
 Saved in `watercolor.wgsl`, a tweak showed in the open viewer 470--672 ms later (nine edits). A debug rebuild after the same tweak took 35 s, and the release rebuild #272 measured took 3--7 minutes, each followed by a restart. naga checks what is read first. A file that doesn't parse or validate goes to the style error card as `file:line:col` with the line quoted, as a user style's does, and the shader last built from disk keeps drawing (else the compiled-in one). A shader naga takes and wgpu refuses, such as a renamed entry point, panics while the style is built. The style is then built from the last good shaders, and the card says so. Saving a good file clears the card. The variable is read once at start-up, which also logs a warning that it's on. It does nothing on the web, and a shipping build never reads the files.

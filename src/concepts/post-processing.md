@@ -248,6 +248,8 @@ High `volumetric_density` with a short `volumetric_max_distance` and `decay` clo
 
 ## Kuwahara (Painterly Filter)
 
+> **Package:** `kuwahara`, a standard package: a game has the Kuwahara filter and its `ink_wash` look unless its `[packages]` writes `kuwahara = false` ([Packages](packages.md#the-style-frame-and-the-styles)). Without it a scene's `[post_process.styles.kuwahara]` table, and the old `kuwahara_*` keys, draw unpainted, and `flint check` names the line that brings it back.
+
 The anisotropic Kuwahara filter turns the HDR image into flat, brush-like patches that follow local edge direction. It runs as a pre-pass on the HDR buffer before SSAO and bloom, so lighting effects stay crisp on top of the painted surface. Three shaders cooperate: a structure-tensor pass, a tensor blur, and the sector filter itself.
 
 ![Kuwahara off](../images/room-unstyled.png)
@@ -283,7 +285,9 @@ The filter's textures and pipelines are allocated the first time it is enabled, 
 
 ## Contour (Ink Lines)
 
-The contour style draws ink lines in screen space. It finds silhouettes as breaks in depth, and the edges between fills as breaks in luminance. It's one full-screen draw, so its cost doesn't grow with the scene. It's an HDR-stage [style](stylize-passes.md) registered after every other built-in, so it runs after the Kuwahara filter: paint sits under the ink and never smears it. A table's `order` can move it, and a [user style](stylize-passes.md#user-authored-styles) at the HDR stage comes after it unless its `order` says otherwise.
+> **Package:** `contour`, a standard package: a game has the ink lines unless its `[packages]` writes `contour = false` ([Packages](packages.md#the-style-frame-and-the-styles)). Without it a scene's `[post_process.styles.contour]` table, and the old `contour_*` keys, draw no ink, and `flint check` names the line that brings it back.
+
+The contour style draws ink lines in screen space. It finds silhouettes as breaks in depth, and the edges between fills as breaks in luminance. It's one full-screen draw, so its cost doesn't grow with the scene. It's an HDR-stage [style](stylize-passes.md) whose default `order` (9, the place it had when it was built in) puts it last of the HDR chain, so it runs after the Kuwahara filter (order 0): paint sits under the ink and never smears it. A table's `order` can move it, and a [user style](stylize-passes.md#user-authored-styles) at the HDR stage comes after it unless its `order` says otherwise.
 
 Its silhouettes are the [shared edges](stylize-passes.md#shared-edges)' depth steps (#743; until then its own second difference of 1 / distance), which leave out a plane however steep the view, so a floor seen at a grazing angle draws no lines. `width` is how far it looks for the strongest step, and `threshold` is against the step's share of the distance. With contour the only style reading them, the shared pass draws the steps alone.
 
@@ -311,7 +315,7 @@ Its pipeline is built the first time it is enabled, so scenes that never use it 
 
 ## Shading Boil
 
-> **Package:** `living`, a feature package: the boil keeps time with the wooze field, and a game has the `[wooze]` table only when its `[packages]` lists `living = "*"` ([Packages](packages.md)).
+> **Package:** `living`, a feature package: the boil keeps time with the wooze field, and a game has the `[wooze]` table only when its `[packages]` lists `living = "*"` ([Packages](packages.md)). What boils is the `kuwahara` package's paint and the `contour` package's ink.
 
 In a scene with a [`[wooze]` table](procgen.md#the-wooze-field), paint and ink can re-decide themselves on the field's beat, the way every frame of a rotoscoped film was redrawn. Each *drawing* moves the Kuwahara filter's kernel and turns its strokes, and moves the contour's lines, changes their width and lifts the pen in places. The scene under them stays where it is.
 
