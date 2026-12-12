@@ -345,7 +345,7 @@ The complete, generated list is the [Script API](reference/script-api.md) (`flin
 | `rumble(pad, strength, seconds)` | --- | Buzz a pad (`-1` every pad) at 0..1 for up to 10 s; `0` stops it. No music session needed |
 | `rumble(pad, low, high, seconds)` | --- | The same, each motor its own: `low` the heavy one (a thump), `high` the light one (a buzz) |
 | `is_touch_device()` / `safe_area()` | `bool` / `Map` | touch-first device (`pointer: coarse` page, Android) from frame one; `#{ left, top, right, bottom }` insets in points, zeros where none |
-| `mouse_x()` / `mouse_y()` | `f64` | Cursor in logical points; `is_mouse_pressed(b)` / `is_mouse_just_pressed(b)` (0 left, 1 right, 2 middle) |
+| `mouse_x()` / `mouse_y()` | `f64` | Cursor in logical points; `is_mouse_pressed(b)` / `is_mouse_just_pressed(b)` / `is_mouse_just_released(b)` (0 left, 1 right, 2 middle) |
 | `screen_to_ground(x, y, plane_y)` | `[x, z]`/`()` | Ground point under a screen point (e.g. the cursor); `world_to_screen(x, y, z)` is the inverse |
 | `screen_to_heightfield(x, y)` / `ground_height(x, z)` | `[x, y, z]`/`()`, `f64`/`()` | The host's registered ground field under a screen point, and its height ([ADR 0095](https://github.com/chrischaps/Flint/blob/main/docs/adr/0095-ray-against-placed-height-field.md)) |
 | `draw_world_line(x1, y1, z1, x2, y2, z2, r, g, b, a, thickness)` | `()` | World-space line in the 3D frame, hidden behind nearer geometry (unlike `draw_line_3d`, which is HUD) |
