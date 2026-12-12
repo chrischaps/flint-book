@@ -2303,7 +2303,29 @@ All `_ex` draw variants take a `layer`, an integer (`0`, `1`, `-1`); a float wit
 
 #### Coordinate System
 
-Coordinates are in **egui logical points**, not physical pixels. On high-DPI displays, logical points differ from pixels by the scale factor. Use `screen_width()` and `screen_height()` for layout calculations --- they return the correct logical dimensions.
+Coordinates are in **logical points**, not physical pixels. Use `screen_width()` and `screen_height()` for layout: they answer in the points the draw calls, the UI documents, `mouse_x()` / `mouse_y()` and `safe_area()` use. How many pixels a point is comes next.
+
+#### A HUD the same size on every display
+
+Left to itself, a point is whatever the display's scale factor makes it: one pixel at 100%, a pixel and a quarter at 125%. A HUD laid out for a 1280-point window is then a different share of every screen, and a window made bigger shows more points around the same HUD rather than a bigger HUD. A game that wants its HUD to keep its share of the window says once, in `flint.toml`, how many points it is laid out across:
+
+```toml
+[project.ui]
+points_wide = 1280   # the HUD is laid out across 1280 points
+points_high = 720    # optional: with both, the HUD fits the smaller side
+```
+
+The player then makes the scale the window's size over those points, worked out again every frame, so a resize lays the HUD out again on the next frame. `screen_width()` is 1280 in a 1280x720, a 1920x1080 and a 2560x1440 window alike, and every draw call, text size and UI document scales with it. With `points_wide` alone the height in points follows the window's shape. With both, the scale is the smaller of width / `points_wide` and height / `points_high`: on an ultra-wide the HUD stops growing at the height's scale and the extra width is extra points (3440x1440 against 1280x720 is two pixels a point, a screen of 1720x720 points). An anchored layout (`screen_width() - 24`) still reaches the edges.
+
+Measured with `flint init`'s walk template and a 320-point bar: with `points_wide = 1280, points_high = 720` the bar is 25.0% of the frame's width at 1280x720, 1920x1080 and 2560x1440; without the table it went from 31% to 15.6% on a 125% display.
+
+| Who says | How | Wins over |
+|---|---|---|
+| The game | `[project.ui] points_wide` / `points_high` in `flint.toml` | the display's scale |
+| One run | `--points-wide N` / `--points-high N` on `flint play` and `flint-player`; the web page's `?points_wide=` / `?points_high=` | the game's table |
+| One run, a fixed scale | `--pixels-per-point S` | both |
+
+The same layout is the default where there is no window: `flint playtest` lays its `--width` x `--height` out over the game's points (unless `--pixels-per-point`, `--points-wide` or `--points-high` says otherwise), a [shot list](../guides/filming-a-showcase.md) that names no `points_wide` lays each shot out as a window of its size would, and `flint render --scripts` draws its HUD at the frame's size over them. So a run, a playtest, a take and a still of one game lay its HUD out alike. The F3 and F4 debug panels and the F2 overlay are drawn in the same points, so they follow the scale too, as under `--pixels-per-point`.
 
 #### Sprite Loading
 
