@@ -119,12 +119,13 @@ A game with a `[packages]` list lets `flint build` choose instead: it builds the
 | `gamepad` | Pads and `rumble()` (gilrs) | No pad is seen; keyboard, mouse and touch still work |
 | `debug-hud` | The F3/F4 debug panels (`flint-debug-ui`), and with `living` the `debug` script module (the A/B and `commit_living`) | No debug surface: `compare_living` and the rest are "module not enabled" errors |
 | `music` | A `music_session`'s suite and `music_beat()` (`flint-music`) | The suite doesn't play and the beat reads -1 |
-| `rhythm` | A charted suite judged (`flint-rhythm`, the 1 kHz pad capture); turns on `music` | A charted suite plays as music |
 | `procgen` | Assets made from `*.procgen.toml` specs, and a game's own generators (the procgen package's crate, `flint-procgen`) | Every model and texture name is a file's |
 | `living` | Living props, `[living]`, `[wooze]`, shallow wooze, woozy grass and the `wooze` and `living` script modules (and `debug` with `debug-hud`), from the living package's crate, `flint-living`; turns on `procgen` | The grove stands still |
 | `profile` | Tracy's frame profiler (off by default) | The scopes compile to nothing |
 
 A scene that uses a part the build left out prints one line when it's entered, naming what won't run and what to build, for example ``[living] this player is built without the `living` package: the scene's living_prop, [wooze] stand still; run `flint build` in the project for a player with it``. The scene's load summary says nothing more of those names: no `unknown-component` for the prop, no `unknown-table` for `[wooze]`. The kernel writes it from the package's manifest: the components and scene tables its `[provides]` lists that the scene uses, and what they do without it, its `[without] does`. A package's own flags go with it too: a player built without `living` has no `--compare` or `--split`. With every default off the player links neither `flint-music` nor `flint-procgen`.
+
+A charted suite is judged only by a player built with the `rhythm` package, which lives in its own repository, [chrischaps/flint-rhythm](https://github.com/chrischaps/flint-rhythm): list it by its source under `[packages]` and run `flint build`. Any other player plays the suite as music, unjudged, and says so once.
 
 ## The Hooks
 

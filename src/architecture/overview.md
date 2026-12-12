@@ -1,6 +1,6 @@
 # Architecture Overview
 
-Flint is a 57-member Cargo workspace: 56 engine crates and the `tools/arch-analyzer` binary. The 19 crates under `crates/` are the **kernel**, which every game has. The other 37 live under `packages/<name>/crates/` and belong to the 31 **packages** a game picks from. Dependencies run one way, from the binaries down to `flint-core`.
+Flint is a 54-member Cargo workspace: 53 engine crates and the `tools/arch-analyzer` binary. The 19 crates under `crates/` are the **kernel**, which every game has. The other 34 live under `packages/<name>/crates/` and belong to the 30 **packages** a game picks from. A package can also live in a repository of its own: `rhythm` does, and a game lists it by its source. Dependencies run one way, from the binaries down to `flint-core`.
 
 This page is the map. Read the first three diagrams and you know where everything is. The rest is reference.
 
@@ -46,7 +46,7 @@ flowchart TB
     subgraph pkgs["Packages: what the game lists"]
         direction TB
         p1["standard<br/>physics, audio, animation, particles, terrain, sprites, the styles, ..."]
-        p2["feature<br/>living, music, rhythm, vehicle, rig-2d, ai"]
+        p2["feature<br/>living, music, vehicle, rig-2d, ai"]
     end
     you -- "writes" --> files
     you -- "runs" --> hosts
@@ -79,7 +79,6 @@ flowchart TB
         direction LR
         f1["living<br/>needs procgen"]
         f2["music<br/>needs audio"]
-        f3["rhythm<br/>needs music, audio"]
         f4["vehicle<br/>needs physics"]
         f5["rig-2d<br/>needs animation,<br/>rig, sprite"]
         f6["ai<br/>needs procgen"]
@@ -96,11 +95,13 @@ flowchart TB
         engine["engine<br/>the 19 crates under crates/"]
     end
     g["a game's own packages<br/>packages/ in the game's repository"]
+    o["a package from its own repository<br/>rhythm, needs music, audio"]
     f -- "build on" --> s
     s -- "build on" --> k
     g -- "build on" --> k
+    o -- "build on" --> f
     class engine kernel
-    class s1,s2,s3,s4,f1,f2,f3,f4,f5,f6,g pkg
+    class s1,s2,s3,s4,f1,f2,f4,f5,f6,g,o pkg
 ```
 
 One list has three effects, and they always agree:
@@ -111,7 +112,7 @@ One list has three effects, and they always agree:
 | which script modules exist | has functions that aren't in the script API |
 | which crates `flint build` links | has no code in the game's binaries |
 
-[Packages](../concepts/packages.md) has the table of all 30 and the rules. `flint package list` prints it from the manifests.
+[Packages](../concepts/packages.md) has the table of all of them and the rules. `flint package list` prints it from the manifests.
 
 ## How the kernel's crates stack
 
@@ -246,7 +247,6 @@ flint/
 │   ├── user-styles/            # flint-user-styles: a scene's own styles, the style source the frame asks
 │   ├── living/                 # flint-living: living props; flint-wooze: the wooze field
 │   ├── music/                  # flint-music: suites, buses, tempo maps, the conductor
-│   ├── rhythm/                 # flint-rhythm: charts and judging; flint-input-capture: 1 kHz pads; flint-rhythm-game: its parts
 │   ├── vehicle/                # flint-vehicle: raycast wheels, arcade assists, the chase camera
 │   ├── rig-2d/                 # flint-rig-2d: cutout clips, mesh-deformed sprites
 │   └── ai/                     # flint-asset-gen, flint-procgen-ai, flint-ai-core: AI assets and specs
@@ -304,7 +304,7 @@ All crates use `thiserror` for error types. Each crate defines its own error enu
 | Physics | Rapier 3D 0.22 | Mature Rust physics, character controller |
 | Audio | Kira 0.11 | Rust-native, game-focused, spatial audio |
 | GUI | egui 0.36 | Immediate-mode, easy integration with wgpu; also drives the debug panels and player HUD |
-| Gamepads | gilrs + gilrs-core | Frame-rate polling and a script's `rumble()` through `flint-runtime`'s `pad`; direct 1 kHz polling and clock-stamped rumble in `flint-input-capture` |
+| Gamepads | gilrs | Frame-rate polling and a script's `rumble()` through `flint-runtime`'s `pad`. The `rhythm` package, in its own repository, adds direct 1 kHz polling and clock-stamped rumble (gilrs-core) |
 | Audio decoding | symphonia, hound | Stem decoding and WAV output for offline suite renders in `flint-music` |
 | Noise / RNG | noise, rand, rand_chacha | Deterministic procgen and terrain generation |
 | Node editor | egui-snarl | The texture pipeline editor inside `flint edit` |
@@ -558,35 +558,7 @@ Music for any game, with no game rules in it:
 - `render_offline` / `write_wav` --- headless suite rendering behind `flint music render`
 - Depends only on `flint-core` and `flint-audio` plus kira, symphonia, hound, toml_edit
 - The `music` package's own crate, in its folder (`packages/music/crates/flint-music`, #1555): its `player` feature is the scene's music subsystem (`flint_music::player`, a `flint_package::Package` with a chart-judge registration point the rhythm package fills), its `cli` feature the `flint music validate|play|render` commands (`flint_music::cli`). The player's and the CLI's build scripts list both from the package folder, so neither names the crate
-
-### flint-rhythm
-
-The rhythm-game layer over `flint-music` ("linear composition, adaptive playback"). Originated in Starchild, engine-generic:
-- `Chart` (continuous input curves, discrete pulses, scene cues) and the rhythm contract a judged suite keeps (the six buses, `[reintegration]`, a judgment window per section): `validate_manifest` runs flint-music's checks and adds its own, `validate_chart` cross-checks a chart against its suite
-- `ChartSession` / `ChartCore` --- the per-frame judgment loop producing `ConductedFrame` values that scripts read through the `conducted_*` API
-- `Coherence`, `Judge`, `Ladder` / `LadderDriver`, `Reintegrator` --- the disintegration ladder, hysteresis, and the seam that brings the ensemble back in
-- `GradientDriver`, `HapticsDriver` --- error-driven audio gradient, rumble entrainment
-- `SessionWriter` / `read_session` / `synthesize` --- `.session.jsonl` recording, replay, and synthetic input profiles
-- Depends on `flint-music` and `flint-core`
-- The `rhythm` package's, in its folder (`packages/rhythm/crates/flint-rhythm`, #1556), with flint-input-capture and flint-rhythm-game
-
-### flint-input-capture
-
-A dedicated thread that owns `Gilrs` and polls it at 1 kHz (`CaptureConfig::poll_hz`), stamping each event with a latency-compensated suite sample from the `ClockBridge` and emitting `flint-rhythm` `InputEvent`s over a channel:
-- `VerbMap::{Prototype, Full}` maps sticks, buttons and triggers onto the chart verb space (`lean`, `sway`, `pulse`, `press`, `flick`, `pressure_l/r`); charts never see buttons
-- `measure_granularity` reports the driver's real poll cadence; `rumble` drives haptics directly over XInput
-- Uses the gilrs XInput backend on Windows because the default WGI backend delivers nothing to console apps
-- Reads pads through `flint-runtime`'s `pad`, as the player does; nothing outside the rhythm layer needs this crate
-- Depends on `flint-core`, `flint-music`, `flint-rhythm` and `flint-runtime`
-- The `rhythm` package's (`packages/rhythm/crates/flint-input-capture`, #1556)
-
-### flint-rhythm-game
-
-The `rhythm` package's two parts on the Package API (`packages/rhythm/crates/flint-rhythm-game`, #1556), its own crate because the session needs both flint-rhythm and flint-input-capture, and flint-input-capture depends on flint-rhythm:
-- `player` feature: `player::PACKAGE`, a `flint_package::Package` that fills the music package's chart judge with `RhythmSubsystem`. The subsystem starts a `ChartSession` on the shared Kira manager, takes the pads (`Pads::take`) for the 1 kHz capture, drains it at `Stage::Clock`, sets the `conducted_*` snapshot and the music clock at `PreScripts`, and lays the disintegration ladder's post values at `Procgen` over the scene's `[post_process]` (`SceneCtx::post`). With `debug-hud` it adds the Music Guide and Manifest Map panels and their keys
-- `cli` feature: `cli::extensions()`, `flint music calibrate` and `flint music chart play|replay` under the music package's `music`, and the rhythm contract `music validate` checks
-- flint-player's `rhythm` feature turns `player` on and flint-cli's turns `cli` on. Both build scripts list the crate from the manifest's `[rust]`, so neither names it
-- Depends on `flint-package`, `flint-music`, `flint-rhythm`, `flint-input-capture` and, by feature, `flint-script`, `flint-render`, `flint-debug-ui`, winit and wgpu
+- Rhythm, the chart judged against the music, builds on this crate from its own repository, [chrischaps/flint-rhythm](https://github.com/chrischaps/flint-rhythm) (#2175): its crates `flint-rhythm`, `flint-input-capture` and `flint-rhythm-game` fill the chart judge, add `flint music calibrate` and `flint music chart`, and fill the `conducted` script module this crate declares. So music's manifest names `flint-music` as public Rust API (`[rust] public`), held by the bump check
 
 ### flint-animation
 
@@ -750,14 +722,14 @@ Standalone player binary that wires together runtime, physics, audio, animation,
 - Billboard sprite rendering for Doom-style entities
 - First-person controls (WASD, mouse look, jump, sprint, interact, fire)
 - Optional asset catalog integration for runtime name-based asset resolution
-- Package subsystems by registration: the music package's session and the rhythm package's chart judge (`flint-rhythm-game`) are listed from the manifests, so the player names neither; the player lends its pads (`Pads`) to whichever takes them
-- Summonable debug overlay (F3 scene panels, F4 Rendering & Effects, Music Guide and Manifest Map strips) behind the `debug-hud` feature
+- Package subsystems by registration: the music package's session is listed from its manifest, and so is the chart judge of a game built with the `rhythm` package (`flint-rhythm-game`, from its own repository), so the player names neither; the player lends its pads (`Pads`) to whichever takes them
+- Summonable debug overlay (F3 scene panels, F4 Rendering & Effects, and a package's own panels, such as rhythm's Music Guide and Manifest Map strips) behind the `debug-hud` feature
 - One launch (`player_args.rs`, #705): `flint_player::PlayerArgs` is every kernel flag (a package's own, living's `--compare`, joins from the run's registry, #1585), `flint_player::launch` turns them into a running `PlayerApp`, and both `flint-player` (which adds `--bundle`) and `flint play` call it, so the two take the same flags and play a scene the same
 - One set of options (`play_options.rs`, #1142): the desktop's flags (`PlayerArgs::options`), the web page's query string (`PlayOptions::from_query`) and Android's `dev_profile.toml` each build a `flint_player::PlayOptions`, and `PlayOptions::apply` sets the `PlayerApp` from it, so a value means the same whichever host read it. A bad value stops the desktop before its window opens. The page and Android warn of it and play on with the default
 
 ### flint-cli
 
-Binary crate with clap-derived command definitions. Routes commands to the appropriate subsystem crate. Commands: `init`, `entity`, `scene`, `query`, `schema`, `script`, `edit`, `validate`, `check`, `frame`, `profile`, `examples`, `env`, `bundle`, `export`, `music`, `goldens`, `prefab`, `asset`, `package`, `build`, `play`, `playtest`, `capture`, `gen`, `render`, `dxc` and `style`. `music` holds the rhythm-game tools (`validate`, `play`, `render`, `calibrate`, `chart play`, `chart replay`), top-level commands until #709; their old names ran for one release and are gone since #1141. The pre-`edit` tools (`serve`, `preview`, `gen-preview`, `tex-edit`, `terrain-edit`, `spline-edit`) survive as hidden subcommands. [The CLI reference](../cli-reference/overview.md) covers each one.
+Binary crate with clap-derived command definitions. Routes commands to the appropriate subsystem crate. Commands: `init`, `entity`, `scene`, `query`, `schema`, `script`, `edit`, `validate`, `check`, `frame`, `profile`, `examples`, `env`, `bundle`, `export`, `music`, `goldens`, `prefab`, `asset`, `package`, `build`, `play`, `playtest`, `capture`, `gen`, `render`, `dxc` and `style`. `music` holds the music tools (`validate`, `play` and `render`, and `calibrate`, `chart play` and `chart replay` in a game built with the `rhythm` package), top-level commands until #709; their old names ran for one release and are gone since #1141. The pre-`edit` tools (`serve`, `preview`, `gen-preview`, `tex-edit`, `terrain-edit`, `spline-edit`) survive as hidden subcommands. [The CLI reference](../cli-reference/overview.md) covers each one.
 
 ### tools/arch-analyzer
 

@@ -54,11 +54,20 @@ flowchart LR
 | `invert` | standard | The invert style: the finished picture's negative | |
 | `user-styles` | standard | A game's own styles, `styles/*.shader.toml` and their WGSL, loaded through a style source, and `flint style new`, `check` and `prelude` ([User-Authored Styles](user-styles.md)) | |
 | `living` | feature | Living props and the wooze field: `living_prop`, `shallow_wooze`, `[living]`, `[wooze]`, and the `living`, `wooze` and `debug` script modules | `procgen` |
-| `music` | feature | Music sessions: `music_session`, stems on buses, the conductor and the beat, the `music` script module | `audio` |
-| `rhythm` | feature | Charts judged against the music, with 1 kHz pad capture, and the `conducted` script module | `music`, `audio` |
+| `music` | feature | Music sessions: `music_session`, stems on buses, the conductor and the beat, and the `music` and `conducted` script modules | `audio` |
 | `rig-2d` | feature | Cutout and mesh-deform 2D rigs: bone clips with events and blending, and skinned sprites (`cutout`, `sprite_mesh`) ([2D Skeletal Animation](skeletal-2d.md)) | `animation`, `rig`, `sprite` |
 | `vehicle` | feature | Raycast-wheel vehicles on a Rapier body, with arcade assists, and the `vehicle` script module | `physics` |
 | `ai` | feature | AI asset generation, AI-written procgen specs and the cost ledger | `procgen` |
+
+One package lives outside the engine. `rhythm`, charts judged against the music with 1 kHz pad capture, is in its own repository, [chrischaps/flint-rhythm](https://github.com/chrischaps/flint-rhythm), the first package the engine doesn't carry (#2175). It comes with `music` and `audio`, and a game lists it by its source rather than by a version alone:
+
+```toml
+[packages]
+music = "*"
+rhythm = { version = "^0.1", git = "https://github.com/chrischaps/flint-rhythm" }
+```
+
+`flint build` fetches it and builds a `flint` and player with it. The engine's own manifest names it under `[outside]`, so an engine-only `flint` says where it lives wherever a game reaches for it: `rhythm = "*"` is a `bad-manifest` error whose hint is the line above, and `flint music chart` and `flint music calibrate` exit 2 with the same line.
 
 The **tier** says who has a package without asking:
 
@@ -90,7 +99,7 @@ procgen = false        # not in the flint above
 
 To have the package back, delete its line and run `flint build`, which builds a `flint` with what the table lists. A `flint` with every standard package writes the table as described above.
 
-The list decides what the game's schemas and script API hold. A scene, prefab or script that uses a package the list leaves out is an `unlisted-package` error in `flint check`, `flint validate` and `flint script check`, and its hint is the line to add. That includes a field another package gives its meaning: a `music_session` with a `chart` in a game that lists `music` alone gets ``the field `music_session.chart` is the `rhythm` package's``, with the hint to add `rhythm = "*"`. A name no package has, such as `livng = "*"`, is a `bad-manifest` error that says `did you mean `living`?`. The player agrees with `flint check` even when it was built with the package: `flint play` words the scene's load summary the same way, and runs none of a left-out package. Its props stand still, its script modules are "not enabled", and one line at the scene's entry names `[packages]` and the line to add. With `procgen = false` no spec is made: a model or texture a spec names loads from its file, as in a build without procgen, and the line counts the names (`the scene's 1 asset named by a spec (rock) load from files, where there are any`). `flint render` follows the same list. [Packages a game uses](../guides/building-a-game-project.md#packages-a-game-uses) has the rules in full and the commands' output.
+The list decides what the game's schemas and script API hold. A scene, prefab or script that uses a package the list leaves out is an `unlisted-package` error in `flint check`, `flint validate` and `flint script check`, and its hint is the line to add. That includes a field another package gives its meaning: a `music_session` with a `chart` in a game that lists `music` alone gets ``the field `music_session.chart` is read by the `rhythm` package, which this engine doesn't carry: it lives at https://github.com/chrischaps/flint-rhythm``, with the hint to add `rhythm = { version = "^0.1", git = "https://github.com/chrischaps/flint-rhythm" }` and run `flint build`. A name no package has, such as `livng = "*"`, is a `bad-manifest` error that says `did you mean `living`?`. The player agrees with `flint check` even when it was built with the package: `flint play` words the scene's load summary the same way, and runs none of a left-out package. Its props stand still, its script modules are "not enabled", and one line at the scene's entry names `[packages]` and the line to add. With `procgen = false` no spec is made: a model or texture a spec names loads from its file, as in a build without procgen, and the line counts the names (`the scene's 1 asset named by a spec (rock) load from files, where there are any`). `flint render` follows the same list. [Packages a game uses](../guides/building-a-game-project.md#packages-a-game-uses) has the rules in full and the commands' output.
 
 A web bundle follows the same list. `flint bundle` packs and lists only the schema folders of the packages the game has, so a game that doesn't list `living` ships no `living_prop` and no `[wooze]`. A packed scene that uses a left-out package is refused with the same `unlisted-package` error and hint `flint check` gives, and nothing is written. A game with no `[packages]` table bundles as it always did, with every package's schemas.
 
@@ -171,7 +180,7 @@ CI and an agent on another machine build with it. `flint check` warns, `stale-lo
 
 ## Asking what is used
 
-You don't have to work the list out by hand. `flint package used` reads the project's scenes, chunks, prefabs and scripts and names the package of each component, archetype, scene table and script call it finds, and of each procgen spec a scene names. It reads fields too. A package can give its meaning to a field of another package's component (its `[provides] fields`), so a `music_session` that sets `chart` names `rhythm` as well as `music`: rhythm is what judges the chart, and without it the scene plays as music alone. `--write` adds what it found to `[packages]`, and keeps every line already there:
+You don't have to work the list out by hand. `flint package used` reads the project's scenes, chunks, prefabs and scripts and names the package of each component, archetype, scene table and script call it finds, and of each procgen spec a scene names. It reads fields too. A package can give its meaning to a field of another package's component (its `[provides] fields`), so in a game built with `rhythm`, a `music_session` that sets `chart` names `rhythm` as well as `music`: rhythm is what judges the chart, and without it the scene plays as music alone. An engine-only `flint` doesn't name it here; `flint check` does, as above. `--write` adds what it found to `[packages]`, and keeps every line already there:
 
 ```bash
 flint package used
@@ -233,16 +242,16 @@ policies = ["living"]
 Cargo can't read a manifest, so one script writes the lines it needs. `scripts/package-sync.py` writes a generated block in `crates/flint-player/Cargo.toml` and `crates/flint-cli/Cargo.toml`: the `packages` feature (every package, which both binaries' defaults turn on), and for each package its feature and an optional dependency on its crate. Two more manifest tables become lines there. `[rust.devices]` names what the launchers' device features turn on in the package's crates, as `crate/feature`. The sound card, gamepads and the editors' file dialogs are the features `sound`, `gamepad` and `dialogs`, and a build without one has no such device library. (The sound card's was `audio` until the audio package took that name.) `[with.<other>]` names a part that needs another package listed too, and it's turned on only when both are. A game's own package takes the same two tables, which `flint build`'s launcher reads in place of the script ([A game's own packages](../guides/building-a-game-project.md#a-games-own-packages)):
 
 ```toml
+# packages/procgen/package.toml
 [rust]
-player = "flint-rhythm-game"
-cli = "flint-rhythm-game"
+player = "flint-procgen"
+cli = "flint-procgen-cli"
 
 [rust.devices]
-sound = ["flint-rhythm-game/device"]
-gamepad = ["flint-rhythm-game/gamepad"]
+dialogs = ["flint-procgen-cli/dialogs"]
 
-[with.debug-hud]
-features = ["flint-rhythm-game/debug-hud"]
+[with.terrain]
+features = ["flint-procgen/terrain"]
 ```
 
 So a stock binary learns of a package from its manifest by two roads, and neither is an edit by hand: the script's generated Cargo lines say what to compile, and each launcher's build script lists the package's player part and commands in the binary.
@@ -282,13 +291,13 @@ CI holds this on every pull request with a toy package (`tests/fixtures/packages
 What a package's crates may depend on is one rule, and `scripts/package-deps-check.py` holds the whole workspace to it on every pull request ([ADR 0138](https://github.com/chrischaps/Flint/blob/main/docs/adr/0138-the-standard-packages.md), decision 6). It reads `cargo metadata --no-deps` and every manifest: a crate belongs to the package whose `[provides] crates` names it, and the `engine` manifest's crates are the kernel's. Every normal and build dependency counts, optional or not, on any target; a dev-dependency doesn't, since a test links what it tests.
 
 1. **A kernel crate depends on no package's crate.** The one allowance is the stock launchers' list: a line inside the `# package-sync:dependencies` block of `crates/flint-player/Cargo.toml` or `crates/flint-cli/Cargo.toml`, which the script writes, and it must be `optional`.
-2. **A package's crate depends only on** the kernel, its own package's crates, the crates of a package its `[requires]` names, and, as an optional dependency that only the features its `[with.<other>]` lists turn on, the crates of that other package. `[requires]` is read as written: rhythm uses audio's crate, so rhythm lists `audio` although `music` already brings it.
+2. **A package's crate depends only on** the kernel, its own package's crates, the crates of a package its `[requires]` names, and, as an optional dependency that only the features its `[with.<other>]` lists turn on, the crates of that other package. `[requires]` is read as written: rig-2d uses animation's crate, so rig-2d lists `animation` although `rig` already brings it.
 3. **Exceptions** are one list in the script, each naming the issue that ends it. One fails when its edge is gone, and when its issue is closed. One is left: procgen's wooze-field check, which reaches living's `flint-wooze` until #1659 moves it into living.
 
 A failure names both crates, both packages and the fix:
 
 ```text
-package-deps-check: flint-music (the `music` package) has a dependency on flint-rhythm (the `rhythm` package), which packages/music/package.toml's [requires] doesn't list: add `rhythm = "*"` to its [requires], or make the dependency optional under `[with.rhythm]`
+package-deps-check: flint-music (the `music` package) has a dependency on flint-living (the `living` package), which packages/music/package.toml's [requires] doesn't list: add `living = "*"` to its [requires], or make the dependency optional under `[with.living]`
 ```
 
 `scripts/package-check.sh` builds what the rule allows: the player and the CLI with no package, the standard tier, each package alone with what it requires, and all of them.

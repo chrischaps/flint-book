@@ -58,8 +58,7 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | [`sprite`](#the-sprite-package) | standard | [sprite](#sprite) (6) · [screen_ui](#screen_ui) (6) |
 | [`terrain`](#the-terrain-package) | standard | [terrain](#terrain) (5) |
 | [`living`](#the-living-package) | feature | [wooze](#wooze) (8) · [living](#living) (8) · [debug](#debug) (5) |
-| [`music`](#the-music-package) | feature | [music](#music) (3) |
-| [`rhythm`](#the-rhythm-package) | feature | [conducted](#conducted) (22) |
+| [`music`](#the-music-package) | feature | [conducted](#conducted) (22) · [music](#music) (3) |
 | [`vehicle`](#the-vehicle-package) | feature | [vehicle](#vehicle) (3) |
 
 ## The `engine` package
@@ -872,20 +871,6 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 
 *feature: a game has it only when its `[packages]` lists it.* Music sessions: stems on buses, the conductor and the beat.
 
-### music
-
-*Enabled when the build has music (the music package).* Anywhere else a call is a script error saying the module is not enabled.
-
-| Function | Returns | Description |
-|---|---|---|
-| `music_beat()` | `num`: beats; negative in the count-in, -1.0 with no music playing | Beats since the music's first beat, with the fraction, across tempo changes. |
-| `music_bar()` | `int`: the bar; -1 with no music playing | The bar the music is in, counted from 0. |
-| `music_section()` | `str`: the section's name; "" before the first or with no music | The name of the section the music is in. |
-
-## The `rhythm` package
-
-*feature: a game has it only when its `[packages]` lists it.* Charts judged against the music, with 1 kHz pad capture.
-
 ### conducted
 
 *Enabled when the scene's `music_session` has a chart.* Anywhere else a call is a script error saying the module is not enabled.
@@ -914,6 +899,16 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | `conducted_cues()` | `array`: \[`#{name, age, params}`\], params the chart's table as numbers, strings and bools | The chart cues fired this frame (ADR 0033); empty most frames. |
 | `conducted_no_input()` | `bool` | Whether input capture has delivered nothing since the bar-2 check (a dead controller). |
 | `conducted_preroll()` | `bool` | Whether the session is still in its count-in, when the world should stay untouched. |
+
+### music
+
+*Enabled when the build has music (the music package).* Anywhere else a call is a script error saying the module is not enabled.
+
+| Function | Returns | Description |
+|---|---|---|
+| `music_beat()` | `num`: beats; negative in the count-in, -1.0 with no music playing | Beats since the music's first beat, with the fraction, across tempo changes. |
+| `music_bar()` | `int`: the bar; -1 with no music playing | The bar the music is in, counted from 0. |
+| `music_section()` | `str`: the section's name; "" before the first or with no music | The name of the section the music is in. |
 
 ## The `vehicle` package
 
