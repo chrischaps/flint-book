@@ -39,6 +39,7 @@
 - [Quality Settings](concepts/quality-settings.md)
 - [Stylize Passes](concepts/stylize-passes.md)
   - [Invert](concepts/invert.md)
+  - [User-Authored Styles](concepts/user-styles.md)
 - [Glyph Atlas](concepts/glyph-atlas.md)
 - [Comic Panels](concepts/comic-panels.md)
 - [Terrain](concepts/terrain.md)

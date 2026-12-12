@@ -52,6 +52,7 @@ flowchart LR
 | `display-bloom` | standard | The display bloom style: a glow over the displayed picture that crosses glyph cells | |
 | `palette-style` | standard | The palette style (named `palette` in a scene): the picture in a palette's colours, flat, dithered or in blocks | |
 | `invert` | standard | The invert style: the finished picture's negative | |
+| `user-styles` | standard | A game's own styles, `styles/*.shader.toml` and their WGSL, loaded through a style source, and `flint style new`, `check` and `prelude` ([User-Authored Styles](user-styles.md)) | |
 | `living` | feature | Living props and the wooze field: `living_prop`, `shallow_wooze`, `[living]`, `[wooze]`, and the `living`, `wooze` and `debug` script modules | `procgen` |
 | `music` | feature | Music sessions: `music_session`, stems on buses, the conductor and the beat, the `music` script module | `audio` |
 | `rhythm` | feature | Charts judged against the music, with 1 kHz pad capture, and the `conducted` script module | `music`, `audio` |
@@ -69,7 +70,7 @@ The **tier** says who has a package without asking:
 
 ## A game lists what it uses
 
-`[packages]` in `flint.toml` lists the packages the game uses. `flint init` writes it empty, with a comment, so a new game is the kernel and the standard packages. The 2d template writes seventeen `= false` lines instead (`physics`, `first-person`, `rig`, `particles`, `terrain`, `grass`, `panels` and `ocean`, and the nine [style packages](#the-style-frame-and-the-styles)), each with a comment saying what deleting it brings back, and lists `sprite = "*"`, so a 2D game starts without what a flat game has no use for and keeps its sprites, sound, animation, flipbooks, procgen and the F3 panels:
+`[packages]` in `flint.toml` lists the packages the game uses. `flint init` writes it empty, with a comment, so a new game is the kernel and the standard packages. The 2d template writes eighteen `= false` lines instead (`physics`, `first-person`, `rig`, `particles`, `terrain`, `grass`, `panels` and `ocean`, the nine [style packages](#the-style-frame-and-the-styles) and `user-styles`), each with a comment saying what deleting it brings back, and lists `sprite = "*"`, so a 2D game starts without what a flat game has no use for and keeps its sprites, sound, animation, flipbooks, procgen and the F3 panels:
 
 ```toml
 [packages]
@@ -211,7 +212,7 @@ package-deps-check: flint-music (the `music` package) has a dependency on flint-
 
 ## The style frame and the styles
 
-Stylized rendering is split in two ([ADR 0143](https://github.com/chrischaps/Flint/blob/main/docs/adr/0143-the-style-frame-stays-the-kernels-and-the-styles-leave.md)). The **style frame** is the kernel's: the style mask and its views (`mask_view`, `edges_view`), the passes that blend, fade, reveal and tear a style in, looks, palettes, the glyph atlas and user styles (`.shader.toml`), the `style` and `style_field` script modules and `flint style`. The **styles** are values the frame draws, and each built-in family is a standard package of its own (the nine in the table above). A package registers its styles and looks on the Package API (`Registry::style`, `Registry::look`) and has no render feature and no subsystem.
+Stylized rendering is split in two ([ADR 0143](https://github.com/chrischaps/Flint/blob/main/docs/adr/0143-the-style-frame-stays-the-kernels-and-the-styles-leave.md)). The **style frame** is the kernel's: the style mask and its views (`mask_view`, `edges_view`), the passes that blend, fade, reveal and tear a style in, looks, palettes, the glyph atlas, the `style` and `style_field` script modules and `flint style list`. The **styles** are values the frame draws, and each built-in family is a standard package of its own (the nine in the table above). A package registers its styles and looks on the Package API (`Registry::style`, `Registry::look`) and has no render feature and no subsystem. A game's own styles, the `.shader.toml` files, are the `user-styles` package's: it registers a style source (`Registry::style_source`), which the scene's style registry asks for the styles a scene can see, so the frame never reads a style file ([User-Authored Styles](user-styles.md)).
 
 So a game takes the families it draws. A pixel-art game can keep `palette-style` and leave the other eight out, and the 2d template sets all nine to `false`. A scene that names a left-out style hears which package it is: `flint check` says `unlisted-package`, the player says once that the scene draws as the plain scene, and a script's `set_entity_style(e, "ascii")` is refused with ``no style named `ascii` (the `ascii` package's style, and [packages] in flint.toml leaves it out)``. The `style` and `style_field` modules keep working with no style package in: they name styles through the registry, so a game's own styles and user styles answer them.
 
