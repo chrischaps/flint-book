@@ -610,7 +610,7 @@ The `rig-2d` package's crate (`packages/rig-2d/crates/flint-rig-2d`, ADR 0139 se
 
 The `flipbook` package's crate (`packages/flipbook/crates/flint-flipbook`, ADR 0139 section 6): sprite-sheet clips as a clip kind on the animation package's clock.
 - `SpriteAnimClip` --- `.sprite.toml` clips: frames on a sheet, each with its `duration_ms`, and a loop mode (`loop`, `ping_pong`, `once`)
-- `FlipbookKind` --- follows each sprite's `animator` (or the retired `sprite_animator`, for one release), steps its frames and writes `sprite.source_rect` when the frame changes
+- `FlipbookKind` --- follows each sprite's `animator`, steps its frames and writes `sprite.source_rect` when the frame changes
 - `player` feature: the kind on animation's `ClipKinds` point and the `flipbook` script module (`play_sprite`, `stop_sprite`, `set_sprite_speed`, `is_sprite_playing`)
 
 ### flint-particles
