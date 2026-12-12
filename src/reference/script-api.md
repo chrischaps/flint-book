@@ -45,7 +45,7 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 
 | Package | Tier | Modules |
 |---|---|---|
-| [`engine`](#the-engine-package) | kernel | [entity](#entity) (41) · [input](#input) (24) · [time](#time) (3) · [camera](#camera) (8) · [camera_rig](#camera_rig) (12) · [post_process](#post_process) (22) · [quality](#quality) (5) · [math](#math) (23) · [event](#event) (2) · [log](#log) (4) · [draw](#draw) (44) · [draw_world](#draw_world) (6) · [view](#view) (6) · [ui](#ui) (26) · [camera_2d](#camera_2d) (12) · [touch](#touch) (15) · [style](#style) (25) · [style_field](#style_field) (6) · [spline](#spline) (4) · [chunk](#chunk) (3) · [scene](#scene) (10) · [state](#state) (8) · [persistence](#persistence) (15) · [data](#data) (2) · [expression](#expression) (1) · [test](#test) (4) · [field](#field) (9) |
+| [`engine`](#the-engine-package) | kernel | [entity](#entity) (41) · [input](#input) (24) · [time](#time) (3) · [camera](#camera) (8) · [camera_rig](#camera_rig) (12) · [post_process](#post_process) (22) · [quality](#quality) (5) · [math](#math) (23) · [event](#event) (2) · [log](#log) (4) · [draw](#draw) (44) · [draw_world](#draw_world) (6) · [view](#view) (6) · [ui](#ui) (26) · [camera_2d](#camera_2d) (12) · [touch](#touch) (15) · [style](#style) (25) · [style_field](#style_field) (6) · [spline](#spline) (4) · [chunk](#chunk) (3) · [scene](#scene) (10) · [state](#state) (8) · [persistence](#persistence) (15) · [data](#data) (2) · [expression](#expression) (1) · [debug_view](#debug_view) (2) · [test](#test) (4) · [field](#field) (9) |
 | [`animation`](#the-animation-package) | standard | [animation](#animation) (14) · [tween](#tween) (2) |
 | [`audio`](#the-audio-package) | standard | [audio](#audio) (19) |
 | [`flipbook`](#the-flipbook-package) | standard | [flipbook](#flipbook) (8) |
@@ -515,6 +515,13 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | Function | Returns | Description |
 |---|---|---|
 | `expression()` | `map`: the state's map; `#{}` before the first arrives | The latest state from outside the process (a timeline or a socket). |
+
+### debug_view
+
+| Function | Returns | Description |
+|---|---|---|
+| `show_debug_view(name: str, on: bool)` | — | Show a package's debug view ("physics": colliders, joints, contacts), or stop showing it. |
+| `debug_view_shown(name: str)` | `bool`: true while shown, counting this frame's `show_debug_view` calls | Whether a package's debug view is shown: by --debug-mode, its F3 panel or a script. |
 
 ### test
 
