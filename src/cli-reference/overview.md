@@ -14,7 +14,7 @@ flowchart TB
     see --> play["play and test<br/>play, playtest, capture"]
     play --> ship["build and ship<br/>build, bundle, export web"]
     play -. "fix, and go round again" .-> author
-    inspect["inspect, at any step<br/>query, schema, script api,<br/>package, examples, asset where"]
+    inspect["inspect, at any step<br/>query, schema, script api,<br/>package, describe, examples, asset where"]
     tools["tools<br/>env, dxc, music"]
     class start,author,check,see,play,ship,inspect,tools kernel
 ```
@@ -27,7 +27,7 @@ flowchart TB
 | Seeing and measuring | [`render`](#the-render-command), `goldens` ([Golden Suites](../guides/headless-rendering.md#golden-suites)), [`frame`](#the-frame-command), [`profile`](#the-profile-command) |
 | Playing and testing | [`play`](#the-play-command), [`playtest`](#the-playtest-command), [`capture`](#the-capture-command) |
 | Building and shipping | [`build`](#the-build-command), `bundle` and `export web` ([Publishing to the Web](../guides/publishing-to-the-web.md)) |
-| Inspecting | `query` ([Queries](../concepts/queries.md)), `schema` ([Introspecting Schemas](../concepts/schemas.md#introspecting-schemas)), `script api`, [`package`](#the-package-command), `examples`, `asset where` ([Assets](../concepts/assets.md#where-the-engine-looks-for-a-file)) |
+| Inspecting | `query` ([Queries](../concepts/queries.md)), `schema` ([Introspecting Schemas](../concepts/schemas.md#introspecting-schemas)), `script api`, [`package`](#the-package-command), [`describe`](#the-describe-command), `examples`, `asset where` ([Assets](../concepts/assets.md#where-the-engine-looks-for-a-file)) |
 | Tools | `env` ([Environment Switches](environment.md)), `dxc` ([DX12's shader compiler](#dx12s-shader-compiler)), `music` ([Music Commands](music.md)) |
 
 Every command that opens no window takes `--json` ([Machine-readable output](#machine-readable-output)), and the flags most commands share are under [Common Flags](#common-flags).
@@ -43,9 +43,12 @@ Every command that opens no window takes `--json` ([Machine-readable output](#ma
 | `flint scene list` | List scene files |
 | `flint scene info` | Show scene metadata and entity count |
 | `flint query "<query>"` | Query entities with the Flint query language |
+| `flint package add <name>[@req]` / `remove <name>` | Edit `[packages]` in `flint.toml`, every other line kept: `add` writes a range on the version it resolved (`--git`, `--tag`, `--rev`, `--path` name a source) or deletes a standard package's `= false`; `remove` writes `= false` or deletes the line. Both bring what the package requires and write `flint.lock` ([Editing the list](#editing-the-list)) |
+| `flint package update [name[@req]]` / `outdated` / `info <name>` | Take newer releases (the lock alone, or one package's line), list what is newer in each package's source, and a package's releases with their notes ([Editing the list](#editing-the-list)) |
 | `flint package list [--json]` | The engine's packages, then the game's own (`packages/` at its root, tier `game`), from their manifests (`packages/<name>/package.toml`): each one's tier, version, requirements, build features, and the crates, components, archetypes, scene tables, script modules and commands it owns; `--built` lists only those this `flint` was compiled with ([The `package` Command](#the-package-command)) |
 | `flint build [--release] [--dry-run] [--web]` | Build the project's `flint-player` and `flint` with the packages its `flint.toml` lists: the cargo command it runs and where the binaries land; `--web` builds the web player instead; `--dry-run` builds nothing ([The `build` Command](#the-build-command)) |
 | `flint env [--json]` | Every `FLINT_*` environment switch, what it accepts and its value now; exit 1 on a value it can't take ([Environment Switches](environment.md)) |
+| `flint describe [--json] [--files \| --file <path>]` | The engine as one document: its packages, crates, frame stages, render passes, subsystems, render features, script modules and functions, callbacks, environment switches and debug keys, each entry naming its package by the name that package's entry carries, and a line about each component, scene table, archetype and command. `--files` adds the project's files: what each holds, where each part is written and what it reaches for; `--file` gives one of them in full ([The `describe` Command](#the-describe-command)) |
 | `flint schema <name>` | Inspect a component or archetype schema; an unknown name exits 1. `--list` names every one loaded (`--json`); `--format json` is the schemas as data; `--format json-schema [--output file]` is a JSON Schema for a `.scene.toml`, for editor completion ([Introspecting Schemas](../concepts/schemas.md#introspecting-schemas)) |
 | `flint script api` | Every function a script can call, with its parameters and a one-line doc, and the callbacks; `--json` for the same as data, `--filter <text>` for names or modules containing it. A function a game's extension registers on the Rhai engine directly is listed with its parameter types only. `--book` writes the book's [Script API Reference](../reference/script-api.md) and the generated tables in its chapters; `--check-book` fails when they are stale or a chapter calls a function that doesn't exist (CI runs it) ([Scripting](../concepts/scripting.md#api-reference)) |
 | `flint script check [dir\|scene\|file.rhai]` | Compile every script and the modules it imports, and check each call's name and argument count against the script API, each callback's name and parameters, and each import, reported as `file:line:col`. Exits 1 on an error; `--json`; `--allow` / `--api` for a game's own functions ([Checking your scripts](../concepts/scripting.md#checking-your-scripts)) |
@@ -109,6 +112,80 @@ A mistake on the command line itself (an unknown flag or subcommand) is an error
 
 Where a command already had its own form, `--json` is that form: `validate`'s `--format json`, `query`'s and `entity list/show`'s `--format json`, `schema`'s `--format json` (a `--format json-schema` stays a JSON Schema), `render`'s `--report json`. `flint gen --report json` still prints a JSON line a variant; with `--json` the variants are one document's `variants` list instead. Paths in the documents use `/` on every platform. `crates/flint-cli/tests/json_cli.rs` runs every command `--help` lists with `--json` and parses what it prints, so a new command has a JSON form or is named as a window.
 
+## The `describe` Command
+
+```bash
+flint describe            # a line a section: how many of each, and what's left out
+flint describe --json     # the document
+flint describe --files    # and the project's files: what each holds
+flint describe --file scenes/track.scene.toml   # one of them in full, with values
+```
+
+`flint describe --json` is the engine as one document. Without `--json` it prints a line a section. Each section lists one kind of part, and every entry names its owner by the name the owner's own entry carries. A crate, a script module, a subsystem, a render feature, a debug key, an environment switch and a callback each say `package`, which is the `name` of a `packages` entry. A script function says `module`, the `name` of a `script_modules` entry. A step stage says `within`, the `label` of a `stages` entry. A tool that draws the engine, or a test that checks a diagram, can join the sections without guessing.
+
+| Section | What each entry is |
+|---|---|
+| `packages` | What `flint package list --json` lists, plus `built` (this `flint` has it), `in_project`, `left_out` (`off` for a standard package `[packages]` sets to `false`, `unlisted` for a feature it doesn't list) and `without` (its manifest's `[without]`) |
+| `crates` | A crate a manifest's `[provides] crates` names, and its package |
+| `stages` | The frame's 17 stages in the order they run, each with its `kind` (`update`, `fixed_step`, `render`) and what a subsystem hears it through |
+| `step_stages` | The four stages of each fixed step, `within` `fixed_step` |
+| `render_passes` | The renderer's passes that a frame capture names and `flint frame replay` steps. An effect's or style's pass is named by its effect or style |
+| `subsystems` | Each scene subsystem a package registers, in the order a scene asks them. A subsystem has a name only once a scene builds it |
+| `render_features` | Each package's render feature, and the view composer |
+| `script_modules`, `script_api`, `callbacks` | What `flint script api --json` lists, with each module's package |
+| `env` | What `flint env --json` lists, without the values set in this shell, so the document is the same in every shell |
+| `debug_keys` | The debug-key table `flint play --list-keys --json` prints, on its defaults and before any scene |
+| `components`, `scene_tables`, `archetypes` | Each name a package's `[provides]` lists, with its package, `doc` (the schema's `description`, the line `flint schema --list` prints), `from`, and the names of its `fields` (an archetype's `components`) |
+| `commands` | Each command a package's `[provides] commands` names (`render`, `music chart`), with its package and `about`, the line `flint --help`, or its parent command's help, prints for it |
+
+The packages are the project's: the engine's manifests the project's schemas come from, then the game's own `packages/`. The other sections describe this `flint`, which is everything it was built with, whatever the project lists. The document's `version` changes only when a section or field is taken away or its meaning changes. Adding one leaves it as it is.
+
+### A line about each name
+
+A package's entry lists its components, scene tables, archetypes and commands by name. The four sections of the same names give each one its first explanation, so a reader who meets `living_prop` in a package's list can read what it is beside it:
+
+```json
+{ "name": "living_prop", "package": "living", "from": "package",
+  "doc": "Keeps this entity's model, a spec with a [living] table, drifting between generated poses of one tree. Blank fields come from the spec.",
+  "fields": ["lineage_seed", "phase_offset", "pose_ring", "stagger"] }
+```
+
+That is the entry in a game whose `[packages]` leaves `living` out.
+
+A schema's line comes from the project where the project loads the schema, so a game that extends or overrides an engine component reads its own line here, as `flint schema` prints it, and `from` is `project`. A package the project's `[packages]` leaves out loads no schemas, so its names are read from the package's own `schemas/` folder and `from` is `package`. That way the reader learns what a left-out package would add before adding it. Only field names are given: `flint schema <name>` is where each field's type, default and range are.
+
+A command's `about` comes from the parser this `flint` runs with, a game binary's own commands included. A command of a package this `flint` was built without has no parser to ask, so its `about` is `null`.
+
+Two things the document says that are easy to misread:
+
+- `engine.commit` is the commit this `flint` was built from. In a game that carries the engine as a subtree, that is the game's commit, and `engine.subdir` is `engine`, the folder of the game's repository the engine is in. In the engine's own checkout `subdir` is `null`.
+- A package's `script_functions` is its manifest's list, which names a package module's functions so a `flint` built without the package still knows them. The kernel's manifest has none. A function's package is its module's: join `script_api`'s `module` to `script_modules`' `package`.
+
+### The project's files
+
+With `--files`, the document's `project` also describes the game's own files. It gives the project's `id`, the packages that are `on`, `left_out` and the game's `own`, and `files`: every file of the project with its `kind` (`manifest`, `scene`, `prefab`, `schema`, `script`, `ui`, `data`, `asset` or `other`). What a file lists depends on its kind:
+
+| A file that is | Lists |
+|---|---|
+| a scene or a prefab | `tables`, its top-level tables with their owners, and `entities`. Each entity has its `archetype` and, for one a prefab makes, `prefab`: the `[prefabs.<instance>]` that placed it and the template entity it came from. Each of its `components` has an owner and `written`, every place a value of it is written (the archetype's list, the template, the scene's override), with file and line |
+| a script | `calls`, each engine function it calls with its module and that module's package |
+| a schema file | `declares`, each component, archetype or table it declares |
+
+Every file lists what it `reaches` for, each with the file found or `null`: the prefabs a scene places, the scripts attached, the entities and assets a component names, the files a script loads by a literal (`load_ui`, `load_data`, `load_scene`, `load_chunk`) and the modules it imports, and any other string that names a file.
+
+An owner is a `package`, the `name` of a `packages` entry, or `null` with `own: true` for the game's own (its `schema` says which file declares it). A scene's `[scene]`, `[entities]` and `[prefabs]` are the file format's (`format: true`). So the question "where is this kart's collider written, and what owns it?" is one lookup:
+
+```json
+{ "name": "collider", "package": "physics", "own": false,
+  "written": [{ "by": "template", "file": "prefabs/kart.prefab.toml", "line": 50 }] }
+```
+
+That is `player_kart` in a scene, whose `prefab` is `{ "instance": "player", "template": "kart", ... }`.
+
+A component also carries `flags`: the problems `flint check` finds with it, in the same words. One is a component of a package the project's `[packages]` leaves out, another a collider with no rigidbody ("a collider with no rigidbody collides with nothing").
+
+`--files` describes every file without the components' values, since a big scene makes a big document. `--file <path>`, the path from the project root, describes that one in full: each component's `values` as the loaded scene holds them, an override laid over its template. The other files are given as their path, kind and `counts`. The flag is not `--project`, which is the global flag that names the project's folder.
+
 ## The `init` Command
 
 ```bash
@@ -139,9 +216,15 @@ flint package list --dir d    # the manifests under another folder
 flint package list --built    # only the packages this flint was compiled with
 flint package used            # the packages the project's scenes and scripts use
 flint package used --write    # ...and add them to [packages] in flint.toml
+flint package add living      # list one: a range on the version it resolved
+flint package remove physics  # leave one out: physics = false
+flint package outdated        # what is newer in each package's source
+flint package info sprite     # a package's releases, their notes, what it recommends
+flint package update          # every git package picked again; flint.lock moves
+flint package update sprite   # one package to its newest release this engine admits
 ```
 
-A package is a name a game will list in its `flint.toml`, and everything that name brings ([ADR 0136](https://github.com/chrischaps/Flint/blob/main/docs/adr/0136-the-package-model.md)). Each has a manifest, `packages/<name>/package.toml`, that says what it owns, so a tool or an agent can ask what exists without compiling anything. There are seven: `engine` (the kernel, holding for now the standard parts that have no switch yet: physics, audio, animation, particles, terrain, and the ocean, grass, stylize and panels features), the standard `procgen` and `debug-hud`, and the features `living`, `music`, `rhythm` and `ai`. A game lists the ones it uses under `[packages]` in its `flint.toml`, and `flint package used` says which those are ([Packages a game uses](../guides/building-a-game-project.md#packages-a-game-uses)). The [Packages](../concepts/packages.md) chapter is the overview.
+A package is a name a game will list in its `flint.toml`, and everything that name brings ([ADR 0136](https://github.com/chrischaps/Flint/blob/main/docs/adr/0136-the-package-model.md)). Each has a manifest, `packages/<name>/package.toml`, that says what it owns, so a tool or an agent can ask what exists without compiling anything. They are `engine`, the kernel; the standard packages (`physics`, `audio`, `procgen`, `debug-hud` and the rest); and the features `living`, `music`, `vehicle`, `rig-2d` and `ai`. One more, `rhythm`, lives in its own repository and is listed by its source ([Packages](../concepts/packages.md#the-packages)). A game lists the ones it uses under `[packages]` in its `flint.toml`, and `flint package used` says which those are ([Packages a game uses](../guides/building-a-game-project.md#packages-a-game-uses)). The [Packages](../concepts/packages.md) chapter is the overview.
 
 ```text
 living     feature   0.1.0  Props that hold and glide, and the wooze field
@@ -199,21 +282,51 @@ flags = ["render --sweep wooze.*", "render --sweep living.*"]
                            #   or the values past a prefix: "render --sweep wooze.*"
 specs = []                 # the spec files it makes assets from: procgen's "*.procgen.toml"
 fields = []                # its fields of a component another package owns:
-                           #   rhythm's "music_session.chart"
+                           #   rhythm's "music_session.chart" (its own repository's manifest)
 ```
 
-Every crate, schema file, script module, command, flag and kind of spec file of the engine belongs to exactly one package. A test holds that: a new component, crate, script module, command or flag fails it, naming the file or item, until one manifest lists it. A `fields` entry must be a field its component's schema declares, and the component must be the kernel's or a package's that this one requires: rhythm lists `music_session.chart` and the session's other rhythm fields, since rhythm requires music, whose component it is.
+Every crate, schema file, script module, command, flag and kind of spec file of the engine belongs to exactly one package. A test holds that: a new component, crate, script module, command or flag fails it, naming the file or item, until one manifest lists it. A `fields` entry must be a field its component's schema declares, and the component must be the kernel's or a package's that this one requires: rhythm, in its own repository, lists `music_session.chart` and the session's other rhythm fields, since rhythm requires music, whose component it is. Music's schema marks each of those fields `package = "rhythm"`, so an engine without rhythm still knows whose they are.
+
+### Editing the list
+
+`flint package add`, `remove` and `update` edit `[packages]` with every comment and line of `flint.toml` kept (a CRLF file stays CRLF), then make the plan `flint build --dry-run` makes, which writes `.flint/packages/` and `flint.lock`. A plan that fails puts `flint.toml` back as it was. Each ends by saying `flint build` is needed, since the `flint` and player you run are built from the old list; `--build` runs it. Every one takes `--offline`, which fetches nothing.
+
+```text
+$ flint package add living
+flint.toml: `living = "^0.1.0"` added
+flint.lock:
+  flint.lock written: 25 packages and the engine
+living 0.1.0 is in the build, carried by the engine
+Run `flint build` to build it (or pass --build): the flint and player you run now are built from the old list
+$ flint package remove physics
+flint.toml: `physics = false` added
+  leaves out first-person (it requires physics): `first-person = false`
+flint.lock:
+  first-person: flint.lock names 0.1.0 (carried by the engine), and it is no longer in the build
+  physics: flint.lock names 0.1.0 (carried by the engine), and it is no longer in the build
+physics is out of the build
+Run `flint build` to build it (or pass --build): the flint and player you run now are built from the old list
+```
+
+- **`add <name>[@req]`** takes the package the engine carries when it meets the requirement, else the newest release in the default source (`FLINT_PACKAGE_SOURCE`, `[sources] default`, else the engine repository) that this engine admits. `--git <url>` takes its newest release from that repository (`--tag <t>` that release, `--rev <commit>` that commit), `--path <dir>` the folder's. It writes `name = "^<version>"`, or a table with the source; for a standard package set `false` it deletes that line instead. What the package requires comes with it: a standard package set `false` loses its line, and one whose version the range doesn't admit moves to the newest release that does. A line already there is refused: `update` moves it.
+- **`remove <name>`** writes `= false` for a standard package and deletes any other line. A package in the build that requires it refuses it, naming the package, when the game lists that one; a standard package the list doesn't name goes out with it, as first-person does above.
+- **`update`** with no name fetches each git source and picks every git package again inside the range its line writes: only `flint.lock` moves. **`update <name>`** moves one package to the newest release this engine admits (`name@^0.4`: the newest that range admits), writing the range on it. A release that needs a newer engine is refused, naming the move: in a game that carries the engine as a subtree, the `git subtree pull --prefix engine <source> engine-v<api> --squash` line for the engine tag it needs. Flint never runs git on the game's own repository.
+- **`outdated`** lists each package in the build against its source's release tags: the version it is at, the newest release this engine admits, and a newer one that needs a newer engine. The engine is a row too, against its `engine-v` tags. A source it can't read (no mirror under `--offline`) is said, and the rest still compare. **`info <name>`** lists every release newest first with its engine range, requirements and notes, what the package recommends and what requires it; `info engine` lists the engine's tags. Both read only the tags' messages, so nothing but the tags is fetched.
+
+A package's manifest may recommend others, `[recommends]` with a reason each (sprite's names `flipbook`, "sprite sheets played as clips", and `rig-2d`, "skinned 2D characters"). `add`, `update` and `info` print those the build leaves out, each with its `flint package add` line, and never add one.
 
 ### Which packages a `flint` has
 
-`flint-cli` has a Cargo feature for each package with a switch: `living`, `music`, `rhythm`, `procgen`, `ai` and `debug-hud` (and `packages`, all six). They are on by default; a build without one links none of that package's crates. Its commands stay in `flint --help`, so every build parses the same command lines, but running one exits 2 and names the package:
+`flint-cli` has a Cargo feature for each package in the engine: `living`, `music`, `procgen`, `ai`, `debug-hud`, `physics` and the rest (and `packages`, all of them). They are on by default; a build without one links none of that package's crates. Its commands stay in `flint --help`, so every build parses the same command lines, but running one exits 2 and names the package, as `render --ai-refine` does below.
+
+A command of a package the engine doesn't carry exits 2 the same way, naming where the package lives (the kernel manifest's `[outside]` table). `flint music calibrate` and `flint music chart` are rhythm's:
 
 ```text
-$ flint music chart play x
-Error: flint music chart play needs the `rhythm` package, and this flint was built without it: list `rhythm = "*"` under [packages] in flint.toml and run `flint build` (`flint package list --built` names the packages this one has)
+$ flint music chart play x.suite.toml --chart x.chart.toml
+Error: flint music chart needs the `rhythm` package, which this engine doesn't carry: it lives in its own repository, https://github.com/chrischaps/flint-rhythm; add `rhythm = { version = "^0.1", git = "https://github.com/chrischaps/flint-rhythm" }` under [packages] in flint.toml and run `flint build`
 ```
 
-`flint gen` and `flint edit` on a `.procgen.toml` need `procgen` (a glyph set, `flint gen <set>.glyphs.toml`, and the terrain editor are every build's). The same goes for a flag that needs one: `gen --ai-create` and the other AI steps and `asset resolve --strategy ai_generate` need `ai`; `gen --strip` and a `render --sweep` of `wooze.*` or `living.echoes.*` need `living` (named from the manifest's `render --sweep wooze.*` and `render --sweep living.*` lines); `music validate --chart` needs `rhythm`. A package can also bring flags of its own to a command it doesn't own: `render`'s "Refine a look" group (`--ai-refine`, `--refine-rounds` and the rest) is the ai package's, so a build without it has none of them in `flint render --help`, and a line using one is named from the manifest's `[provides] flags` all the same:
+`flint gen` and `flint edit` on a `.procgen.toml` need `procgen` (a glyph set, `flint gen <set>.glyphs.toml`, and the terrain editor are every build's). The same goes for a flag that needs one: `gen --ai-create` and the other AI steps and `asset resolve --strategy ai_generate` need `ai`; `gen --strip` and a `render --sweep` of `wooze.*` or `living.echoes.*` need `living` (named from the manifest's `render --sweep wooze.*` and `render --sweep living.*` lines); `music validate --chart` and `--rhythm`, and a suite with `[reintegration]`, need `rhythm`, from its own repository. A package can also bring flags of its own to a command it doesn't own: `render`'s "Refine a look" group (`--ai-refine`, `--refine-rounds` and the rest) is the ai package's, so a build without it has none of them in `flint render --help`, and a line using one is named from the manifest's `[provides] flags` all the same:
 
 ```text
 $ flint render scene.toml --look ascii_noir --reference ref.png --ai-refine
@@ -238,11 +351,14 @@ flint build --release              # optimized
 flint build --dry-run              # the plan, the cargo command and where the binaries would land
 flint build --engine-path ../Flint # another engine workspace
 flint build --dry-run --without sound,gamepad,dialogs  # a headless build of the tools
+flint build --locked               # only what flint.lock names: refuse any change
 flint build --web                  # the web player, with the same packages
 flint build --web --dry-run        # its trunk command and the folder it lands in
 ```
 
 It reads `[packages]` against the engine's manifests and runs `cargo build --no-default-features --features ...` in the engine workspace (`--engine-path`, else the project's `engine/`, else the engine its schemas name, else the tree this `flint` was built from), keeping each crate's build options (`sound`, `gamepad`, `frame-history`, `dialogs`) but those `--without` or `flint.toml`'s `[build] without` leave out; a name that is no option is refused naming the options ([Leaving out build options](../guides/building-a-game-project.md#leaving-out-build-options)). `--target <triple>` builds for another platform. A project that drops `debug-hud` builds in two cargo runs, since `flint-cli` turns that feature on in the player. On Windows each output binary that exists is renamed to `<name>.old.exe` first, so a running `flint.exe` or `flint-player.exe` doesn't stop the build. The first build of a game is `cargo run -p flint-cli -- build` from its `engine/` folder. `--target wasm32-unknown-unknown` is refused: that would build the desktop binaries for the browser, not the web player.
+
+**`flint.lock`.** A game with a `[packages]` table gets `flint.lock` beside `flint.toml`, written by the plan (so `--dry-run` writes it too) when what resolved changed: each package's version, and a sourced one's repository, tag, commit and files hash ([`flint.lock`](../concepts/packages.md#flintlock-what-resolved-committed)). The plan's `lock` line says whether it was written and what moved; `--json` has `lock` (`file`, `written`, `changes`). **`--locked`** refuses to build anything the lock doesn't name, naming the package and both values; it can't be given with `--web`. `--offline` turns a needed fetch into an error naming the source.
 
 **`--web`** builds the web player from the same list: trunk's build of `flint-player`'s page, `trunk build --release --cargo-profile web-release --no-default-features --features ... --public-url ./` in `crates/flint-player`, with each listed package's player features and the build options. There is no debug web player, so `--release` changes nothing. A player with every package lands in `target/web-player/`, any other in `target/web-player-<key>/`, named for its features, so each list's player rebuilds only when its features change. Beside its `index.html` it writes `player.json`: the packages it holds and `lacks`, the packages with a part in the player that it leaves out. [`flint export web`](../guides/publishing-to-the-web.md) builds with the same plan. A game's own package with Rust for the player can't reach the web player yet, and `--web` refuses it, naming the package. Under `--json` the document has `flint build`'s keys (`dry_run`, `built`, `commands`) with `web: true`, `lacks` and `dist`.
 
@@ -335,28 +451,28 @@ The exit code is 1 when there is an error and 0 otherwise. A warning does not fa
 $ flint check tests/fixtures/scenes/woozy_grove --load-report
 checked 1 scene and 1 file: no problems
 
-check tests/fixtures/scenes/woozy_grove: 1266.8 ms
+check tests/fixtures/scenes/woozy_grove: 1058.9 ms
   pass                    ms   share  count
-  project              197.5   15.6%      2
-  schemas               65.5    5.2%      1
-  parse + diagnose     134.6   10.6%      1
-  scene build          111.7    8.8%      1
-  effects               31.8    2.5%      2
-  procgen specs         34.3    2.7%      1
-  package checks         0.2    0.0%      1
-  assets                40.5    3.2%      1
-  styles + looks       299.0   23.6%      3
-  tables                 4.3    0.3%      2
-  constraints            0.4    0.0%      1
-  references            10.5    0.8%      1
-  script search        308.1   24.3%      1
-  scripts               21.0    1.7%      2
-  not named              7.4    0.6%
-  slowest scenes:    1032.7 ms  tests/fixtures/scenes/woozy_grove/woozy_grove.scene.toml
+  project              312.0   29.5%      2
+  schemas               98.5    9.3%      1
+  parse + diagnose     176.1   16.6%      1
+  scene build          150.4   14.2%      1
+  effects                3.4    0.3%      2
+  procgen specs         40.5    3.8%      1
+  package checks         0.6    0.1%      1
+  assets                71.7    6.8%      1
+  styles + looks       115.0   10.9%      3
+  tables                 6.1    0.6%      2
+  constraints            0.6    0.1%      1
+  references            14.8    1.4%      1
+  script search         14.1    1.3%      1
+  scripts               30.1    2.8%      2
+  not named             25.0    2.4%
+  slowest scenes:     681.2 ms  tests/fixtures/scenes/woozy_grove/woozy_grove.scene.toml
   slowest scripts: none
 ```
 
-A row is a pass's own time: a folder's user styles compile inside the first scene's parse, and they count once, as `styles + looks`. So the rows and `not named` add up to the total. `count` is how many times the pass ran. `project` is the manifest, the walk over the project's files and its Cargo files. `script search` finds each scene's scripts, which loads the scene's world to see a prefab's. `scripts` builds the script API and compiles and checks every script. The slowest scenes are each scene's whole time, its folder's schemas included the first time the folder is seen. The slowest scripts are each file's read, compile and check. These timings are from a debug build.
+A row is a pass's own time: a folder's user styles compile inside the first scene's parse, and they count once, as `styles + looks`. So the rows and `not named` add up to the total. `count` is how many times the pass ran. `project` is the manifest, the walk over the project's files and its Cargo files. `script search` finds each scene's scripts in the world the scene pass built, so a prefab's count and the scene loads once; `flint script check <scene>`, which has no scene pass, loads it for the search. `scripts` builds the script API and compiles and checks every script. The slowest scenes are each scene's whole time, its folder's schemas included the first time the folder is seen. The slowest scripts are each file's read, compile and check. These timings are from a debug build.
 
 Under `--json` the document gains `load`: `kind` (`"check"`), `name`, `total_ms`, `passes` of `pass`/`ms`/`count`, `unnamed_ms`, `slowest_scenes` and `slowest_scripts` of `name`/`ms`. To time a scene's own load with no window, use `flint render --load-report`.
 
@@ -712,7 +828,8 @@ adapter, no window) also exits 1 now, from `flint play` too.
 | `--frame-step <secs>` | Advance the clock exactly this much per frame, whatever the wall time. With `--screenshot-every` the same build on the same machine writes byte-identical frames run after run (grass included since #341). egui's clock steps with it, so a menu opening animates the same on every run. It seeds scripts' `random()` too (below) |
 | `--prewarm <secs>` | Open the first scene already this many game seconds in, over its `[scene] prewarm` (`0` turns that off; at most 120): scripts, physics and particles run them, silently, before the first frame, at `--frame-step`'s step (else 1/60 s), so a stepped take that prewarms N s draws, frame for frame, what the same take draws N s in. `--exit-after`, `--screenshot-at`, `--screenshot-every`, `--capture-frame-at` and an input script count from the first frame. The web page takes `?prewarm=` ([Warming a moving emitter](../concepts/particles.md#warming-a-moving-emitter)) |
 | `--seed <n>` | Seed scripts' `random()` and `random_range()`: one sequence, shared by every script in the order they run, the same every run. `--frame-step` seeds it on its own with the seed `flint render --scripts` uses, so a stepped player run and a scripted render draw the same numbers; `--seed` names another. Without either the sequence starts from the clock, once, so runs differ but no two draws repeat (#580). A script can reseed it itself with `seed_random(n)`. The web page takes `?seed=` |
-| `--pixels-per-point <f32>` | Draw point-sized things (ASCII cells, egui panels, the HUD) at this scale instead of the window's, so a capture is the same on any display. `2` at 3840x2160 lays the frame out as 1920x1080 points |
+| `--pixels-per-point <f32>` | Draw point-sized things (ASCII cells, egui panels, the HUD) at this scale instead of the window's, so a capture is the same on any display. `2` at 3840x2160 lays the frame out as 1920x1080 points. Wins over `--points-wide` and `[project.ui]` |
+| `--points-wide <n>`, `--points-high <n>` | Lay the HUD out across this many points whatever the window's size, over the game's `[project.ui]`: the scale is the window over them (the smaller of the two with both), worked out again as the window is resized ([A HUD the same size on every display](../concepts/scripting.md#a-hud-the-same-size-on-every-display)) |
 | `--look <name\|path>` | Play every scene under a look, merged over its `[post_process]` (and over the look the scene names) as `flint render --look` merges it: a built-in (`flint render --look help` lists them) or a `styles/<name>.look.toml` |
 | `--debug-mode <name>` | A debug view from the first frame, as `flint render --debug-mode` takes it: a shading mode (`wireframe`, `normals`, `depth`, ...) or a package's view, `physics` drawing [every collider, joint and contact](../concepts/physics-and-runtime.md#seeing-the-colliders), which the F3 Physics panel turns off and on. The web page takes `?debug_mode=` |
 | `--input-script <file>` | Play timed keys, typed text, axes, gamepad buttons, the wheel and the mouse, one event per line (below). Scripted keys reach egui and the debug keys too, so `2.0 tap F2` opens the stats overlay |
@@ -1140,7 +1257,7 @@ flint render scene.toml -o shot.png --distance 20 --pitch 30 --yaw 45 --target 0
 | `--sheet` | `false` | With `--mesh`: one labelled contact sheet, a cell a file |
 | `--ascii-text <file>` | (none) | Also write the ASCII grid as UTF-8 text: a line per cell row, a character per cell, matching the PNG (a passed-through cell is a space; #317, [Reading a render as text](../guides/headless-rendering.md#reading-a-render-as-text)). Needs the style on; not with `--sweep` |
 | `--ascii-text-ansi <file>` | (none) | The same grid with 24-bit ANSI colours, each glyph's ink over its ground |
-| `--pixels-per-point <f32>` | `1` | A high-DPI window's scale factor: styles sized in points (ASCII cells) scale by it |
+| `--pixels-per-point <f32>` | `1` | A high-DPI window's scale factor: styles sized in points (ASCII cells) and a `--scripts` HUD scale by it. With `--scripts` and no flag, the game's `[project.ui]` layout over the frame |
 | `--no-postprocess` | `false` | Disable post-processing |
 | `--boil-time <f64>` | `0` | Seconds of the wooze field to run, which picks the drawing |
 | `--grain-time <s>` | `0.0` | Post time for grain and the styles' animation. Deterministic: two renders at the same value are identical |

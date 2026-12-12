@@ -622,7 +622,7 @@ Binding types: `key`, `mouse_button`, `mouse_delta`, `mouse_wheel`, `gamepad_but
 
 ## Music Session Files
 
-The rhythm system ([Music Sessions](../concepts/music-sessions.md)) has its own family of files. All carry `schema_version = 0`. The full grammar lives with the `flint-music` crate (suites, event scripts) and `flint-rhythm` (charts, sessions, the rhythm contract); this is the map.
+The rhythm system ([Music Sessions](../concepts/music-sessions.md)) has its own family of files. All carry `schema_version = 0`. The full grammar lives with the `flint-music` crate (suites, event scripts) and `flint-rhythm` (charts, sessions, the rhythm contract), the `rhythm` package's crate in its own repository, [chrischaps/flint-rhythm](https://github.com/chrischaps/flint-rhythm); this is the map. The chart, session and tuning files are read only by a `flint` and player built with `rhythm`.
 
 | File | Purpose |
 |------|---------|
@@ -634,7 +634,7 @@ The rhythm system ([Music Sessions](../concepts/music-sessions.md)) has its own 
 | `config/ladder.toml` | Disintegration ladder: rungs, hysteresis, per-rung audio and visual params, and the `[seam]` table (`lead_in_beats` 0–8, default 0) (`--ladder`) |
 | `config/gradient.toml` | Error-driven audio gradient (`--gradient`) |
 | `config/haptics.toml` | Rumble entrainment (`--haptics`) |
-| `logs/latency/calibration-*.toml` | Written by `flint music calibrate`; the median tap offset feeds later sessions. The rumble spike (`cargo run -p flint-input-capture --example spike_rumble`) writes its timing report beside it |
+| `logs/latency/calibration-*.toml` | Written by `flint music calibrate`; the median tap offset feeds later sessions. The rumble spike (`cargo run -p flint-input-capture --example spike_rumble`, in the rhythm repository) writes its timing report beside it |
 | `logs/sessions/*.session.jsonl`, `logs/judgment/*.jsonl` | Default locations for recorded sessions and replay judgment logs |
 
 ## Configuration (`~/.flint/config.toml`, `.flint/config.toml`)

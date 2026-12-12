@@ -173,7 +173,7 @@ cargo run --release --bin flint -- render flint-examples/showcase_tavern.scene.t
 
 ## Architecture
 
-The project is a 56-member Cargo workspace: 19 crates under `crates/`, the kernel; 36 in their packages' folders, `packages/<name>/crates/`; and the `tools/arch-analyzer` static analyzer. The [Architecture Overview](architecture/overview.md) is the map, [A Frame, Start to Finish](architecture/frame.md) is the order things run in, and the [Crate Dependency Graph](architecture/crate-graph.md) has every edge. Design decisions are recorded as numbered Architecture Decision Records in [`docs/adr/`](https://github.com/chrischaps/Flint/tree/main/docs/adr). Key principles:
+The project is a 54-member Cargo workspace: 19 crates under `crates/`, the kernel; 34 in their packages' folders, `packages/<name>/crates/`; and the `tools/arch-analyzer` static analyzer. The [Architecture Overview](architecture/overview.md) is the map, [A Frame, Start to Finish](architecture/frame.md) is the order things run in, and the [Crate Dependency Graph](architecture/crate-graph.md) has every edge. Design decisions are recorded as numbered Architecture Decision Records in [`docs/adr/`](https://github.com/chrischaps/Flint/tree/main/docs/adr). Key principles:
 
 - Dependencies flow in one direction, from the binaries at the top to `flint-core` at the bottom
 - Components are dynamic `toml::Value`, not Rust types: schemas are runtime data

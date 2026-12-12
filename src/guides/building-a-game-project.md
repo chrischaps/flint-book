@@ -160,6 +160,7 @@ flint.toml: `project.schemas` must be a list of strings, found a string
 | `strict` | `flint validate`: `true` makes a field that its component's schema doesn't declare an error (`unknown-field`), where it is a warning otherwise; the same as `--strict` on one run. It changes what `flint validate`, `flint check` and the viewer's panel report, nothing about how a scene loads or plays: a load's summary keeps an unknown field a warning. See [Scene Diagnostics](../concepts/schemas.md#unknown-fields-and-strict) |
 | `[project.diagnostics] allow` | A list of diagnostic codes the project accepts, each optionally at a place: `["unknown-field:material.wetness", "unknown-table"]`. What it names is left out of every report, which says how many it left out. See [Allowing a code](../concepts/schemas.md#allowing-a-code) |
 | `input` | The player: the game layer of the [input config](../concepts/physics-and-runtime.md#config-layering), unless the scene names its own with `[scene] input_config` |
+| `[project.ui] points_wide`, `points_high` | The player, `flint playtest`, `flint capture` and `flint render --scripts`: how many points the HUD and UI documents are laid out across, so they keep their share of any window ([A HUD the same size on every display](../concepts/scripting.md#a-hud-the-same-size-on-every-display)). Numbers over 0, at least one; with both, the HUD fits the smaller side |
 | `save_version` | The player: a whole number, 0 when left out. A save file at a lower version is handed to the scripts' `on_persist_migrate(from)` before `on_init`, then stamped with this one ([Versions and migration](../concepts/scripting.md#versions-and-migration)) |
 | `[packages]` | Every command that loads schemas, `flint script api`, `flint script check` and `flint check`: which packages' components, scene tables and script modules the game has ([Packages a game uses](#packages-a-game-uses)) |
 
@@ -179,7 +180,7 @@ Error: no scene given: pass one (a path to a .scene.toml), or name the project's
 
 ## Packages a game uses
 
-The engine comes in packages ([Packages](../concepts/packages.md) says what one is and walks through adding one; [The `package` Command](../cli-reference/overview.md#the-package-command) lists them): the kernel every game has, the standard packages a game has unless it leaves one out (`procgen`, `debug-hud`, `physics`, `audio` and the rest), and the features `living` (living props and the wooze field), `music`, `rhythm`, `ai`, `rig-2d` and `vehicle`. `[packages]` in `flint.toml` lists the ones the game uses:
+The engine comes in packages ([Packages](../concepts/packages.md) says what one is and walks through adding one; [The `package` Command](../cli-reference/overview.md#the-package-command) lists them): the kernel every game has, the standard packages a game has unless it leaves one out (`procgen`, `debug-hud`, `physics`, `audio` and the rest), and the features `living` (living props and the wooze field), `music`, `ai`, `rig-2d` and `vehicle`. A package can also live in its own repository: `rhythm`, which judges a chart against the music, does, and a game lists it by its source, `rhythm = { version = "^0.1", git = "https://github.com/chrischaps/flint-rhythm" }` ([Packages](../concepts/packages.md#the-packages)). `[packages]` in `flint.toml` lists the ones the game uses:
 
 ```toml
 [packages]
@@ -189,7 +190,7 @@ debug-hud = false   # a standard package: in unless set to false
 
 - **No `[packages]` table: every package**, as before there was one. A project that never writes it changes nothing.
 - **With it:** the kernel, every standard package not set to `false`, every feature package listed, and what those require (`living` brings `procgen`). An empty table is the kernel and the standard packages. `flint init` writes one, empty, in every template.
-- A value is a version requirement (`"*"`, `"^0.1"`), checked for its syntax and kept; nothing is held to it until packages have versions of their own. `false` drops a standard package. A game's own packages, in its `packages/` folder, are listed by name the same way ([A game's own packages](#a-games-own-packages)). A table (`{ version, path }`) is for package sources, which come later, and is refused until then.
+- A value is a version requirement (`"*"`, `"^0.1"`), held to the package's version on disk: a requirement it doesn't meet is a `bad-manifest` error naming the line, the version and the package's manifest, and `"*"` is any version. `false` drops a standard package. A game's own packages, in its `packages/` folder, are listed by name the same way ([A game's own packages](#a-games-own-packages)). A table (`{ version, path }`) is for package sources, which come later, and is refused until then.
 
 The list decides what the game has. Only the listed packages' schemas load, so `flint schema` lists no `living_prop` in a game without `living`, and `flint script api` lists none of its script functions (it ends naming what it left out). A scene or script that uses one is an `unlisted-package` error in `flint check`, `flint validate` and `flint script check`, naming the package and the line to add, once a file and item:
 
@@ -234,7 +235,7 @@ procgen = false   # nothing scanned uses it
 (a `= false` line is yours to add: `--write` never writes one, since it changes what `flint build` gives the game)
 ```
 
-`--write` prints the same line under `not written` and leaves it out of the file. With it added by hand, `flint build --dry-run` says `left out  procgen, ai, living, music, rhythm, rig-2d, vehicle`, and the player has no `procgen` feature.
+`--write` prints the same line under `not written` and leaves it out of the file. With it added by hand, `flint build --dry-run` says `left out  procgen, ai, living, music, rig-2d, vehicle`, and the player has no `procgen` feature.
 
 Under `--json` it is one document: `root`, `packages` (each with `name`, `tier`, `uses` as `file`, `kind`, `item`, `required_by`, and `set_to_false`), `lines` (what `--write` would add), `leave_out` (each standard package to leave out, as `name` and `line`), `unused` (listed with a version, reached by nothing scanned) and `written`. A player links what it was built with, whatever the list says; [`flint build`](#building-the-game-flint-build) builds one with the listed packages and nothing else.
 
@@ -247,7 +248,7 @@ $ flint build --dry-run
 project   C:/games/my_game
 engine    C:/games/my_game/engine (the project's engine/)
 packages  engine (the kernel), animation (standard), ascii (standard), audio (standard), ... watercolor (standard)
-left out  ai, living, music, rhythm, rig-2d, vehicle
+left out  ai, living, music, rig-2d, vehicle
 launcher  flint-player, its stock list from these features: engine, animation, ascii, audio, ... watercolor
 player    animation, ascii, audio, ... watercolor + sound, gamepad, frame-history
 flint     animation, ascii, audio, ... watercolor + sound, gamepad, dialogs
@@ -667,6 +668,43 @@ Every entry belongs to a package: each day has a heading for the kernel's entrie
 The entries live one file a month in `engine/changelog/` (`engine/CHANGELOG.md` links them), and `since` also reads the ones not yet gathered into a month, in `engine/changelog.d/`. It prints every entry dated that day or later, so a pull made the same day may show an entry you already had. Then run your scenes through `flint validate` and play the game once, watching the log: several entries are new warnings for mistakes that used to pass in silence.
 
 A pull that moves a dependency your own Rust uses too (wgpu and egui, in November 2026) has a port on [Upgrading the Engine](upgrading-the-engine.md).
+
+## The Engine from a Tag
+
+A game can build on an engine release instead of carrying the engine. In place of an `engine/` folder, its `flint.toml` names the release's tag:
+
+```toml
+[engine]
+tag = "engine-v0.3.0"
+# git = "https://github.com/you/your-flint-fork"   # else the default source
+```
+
+`tag` is an engine release, `engine-v` and its version (`flint package info engine` lists them, newest first, each with its notes). `git` is the repository. Without it, the engine comes from the default package source: `FLINT_PACKAGE_SOURCE`, else `[sources] default`, else the Flint repository. `[project] schemas` stays `["engine/schemas", "schemas"]`: `engine/` names the release's checkout.
+
+`flint build` checks the release out the first time, into the user cache (`flint/engines/<host>/<owner>/<repo>/<tag>/`, or `engines/` in `FLINT_PACKAGE_CACHE`). Every game on that tag shares the checkout, and it is fetched once a machine. The game records the checkout's folder in `.flint/engine.toml`, and `flint.lock`'s `[engine]` records the repository, the tag and the commit:
+
+```toml
+[engine]
+api = "0.3.0"
+source = "https://github.com/chrischaps/Flint"
+tag = "engine-v0.3.0"
+commit = "fea62c2fdb28b00e9a149a8f9b70fcba7e7d030f"
+```
+
+Until the first `flint build`, a command that reads the engine's schemas (`flint check`, `flint render`) says to run it, and so does `flint bundle`, which packs the release's schemas once it is there. The first build needs a `flint` from elsewhere, such as another game's or a checkout of the engine. The build's `flint` and player are then in the checkout's `target/`, as the build prints.
+
+A tag is a release and should never move. If it does, a build keeps the commit `flint.lock` names and says so, and `flint build --locked` refuses, naming both commits.
+
+**Moving to a newer engine** is one command:
+
+```bash
+flint package update engine        # the newest release within the tag's caret: engine-v0.3.x
+flint package update engine@^0.4   # past it, to the newest 0.4
+```
+
+It rewrites `[engine] tag` alone, keeping the line's comment. It checks the new release out, writes `flint.lock`, and prints each release's notes between the two tags, oldest first. No other file of the game changes. Scenes and scripts that a release's notes say to change are changed by hand. `flint package outdated` shows the engine's row with the command that moves it. A package release that needs a newer engine names that command too.
+
+A game has a subtree or a tag, never both: with an `engine/` checkout and an `[engine]` table, every command refuses, naming both. To move a game from a subtree to a tag, delete its `engine/` folder, add the table and run `flint build`. A game whose own Rust patches the engine's crates stays on a subtree: the checkout in the cache is shared and is not yours to edit.
 
 ## Further Reading
 

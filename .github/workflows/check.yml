@@ -80,6 +80,17 @@ jobs:
         working-directory: flint
         run: target/debug/flint env --check-book
 
+      # The package releases table, from Flint's release tags (#2117, ADR 0145
+      # section 13): the checkout above is shallow and tagless, so the tags come
+      # first (each tagged commit at depth 1). It also fails when a manifest's
+      # version moved without the table. Fix with
+      # `python3 scripts/package-releases.py --book` once the tag is made
+      - name: package-releases.py --check-book
+        working-directory: flint
+        run: |
+          git fetch -q --depth=1 origin '+refs/tags/*:refs/tags/*'
+          python3 scripts/package-releases.py --check-book
+
       # The crate table in architecture/crate-graph.md, from every Cargo.toml.
       # Fix with `cargo run -p flint-arch-analyzer -- --book`
       - name: flint-arch-analyzer --check-book

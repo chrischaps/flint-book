@@ -42,6 +42,8 @@ Every command that opens no window takes the global `--json` ([Machine-readable 
 | `flint script api [--filter x]` | Every function a script can call, and the callbacks ([the complete list](reference/script-api.md)) |
 | `flint script check` | Compile every script and check each call against the script API, as `file:line:col` |
 | `flint package list` | Every engine package: its tier, what it owns |
+| `flint package add <name>` / `remove <name>` | List a package in `flint.toml` (a range on the version it resolved) or leave it out (`= false`), every other line kept |
+| `flint package outdated` / `update [name]` / `info <name>` | What is newer in each package's source; take it; a package's releases and notes |
 | `flint package used` | The packages a project's scenes, prefabs and scripts use (`--write` lists them in `flint.toml`) |
 | `flint build` | Build the project's player and `flint` with the packages its `flint.toml` lists |
 | `flint bundle [game]` | Pack a game folder into `.flintpack` bundles for the web player |
@@ -345,7 +347,7 @@ The complete, generated list is the [Script API](reference/script-api.md) (`flin
 | `rumble(pad, strength, seconds)` | --- | Buzz a pad (`-1` every pad) at 0..1 for up to 10 s; `0` stops it. No music session needed |
 | `rumble(pad, low, high, seconds)` | --- | The same, each motor its own: `low` the heavy one (a thump), `high` the light one (a buzz) |
 | `is_touch_device()` / `safe_area()` | `bool` / `Map` | touch-first device (`pointer: coarse` page, Android) from frame one; `#{ left, top, right, bottom }` insets in points, zeros where none |
-| `mouse_x()` / `mouse_y()` | `f64` | Cursor in logical points; `is_mouse_pressed(b)` / `is_mouse_just_pressed(b)` (0 left, 1 right, 2 middle) |
+| `mouse_x()` / `mouse_y()` | `f64` | Cursor in logical points; `is_mouse_pressed(b)` / `is_mouse_just_pressed(b)` / `is_mouse_just_released(b)` (0 left, 1 right, 2 middle) |
 | `screen_to_ground(x, y, plane_y)` | `[x, z]`/`()` | Ground point under a screen point (e.g. the cursor); `world_to_screen(x, y, z)` is the inverse |
 | `screen_to_heightfield(x, y)` / `ground_height(x, z)` | `[x, y, z]`/`()`, `f64`/`()` | The host's registered ground field under a screen point, and its height ([ADR 0095](https://github.com/chrischaps/Flint/blob/main/docs/adr/0095-ray-against-placed-height-field.md)) |
 | `draw_world_line(x1, y1, z1, x2, y2, z2, r, g, b, a, thickness)` | `()` | World-space line in the 3D frame, hidden behind nearer geometry (unlike `draw_line_3d`, which is HUD) |
@@ -376,7 +378,7 @@ The complete, generated list is the [Script API](reference/script-api.md) (`flin
 | `persist_slot(name)` / `persist_slots()` | `bool` / `Array` | Switch to another save slot (saving the one held first); list the slots saved |
 | `persist_version()` | `i64` | The version of the save loaded; `on_persist_migrate(from)` runs when it is below `[project] save_version` |
 | `persist_corrupt()` | `Map`/`()` | Set when the save file didn't parse and was kept as `.bak` |
-| `load_data(path)` | `Map`/`()` | Read a TOML data file relative to the project root (cached; `load_data(path, true)` re-reads) |
+| `load_data(path)` | `Map`/`()` | Read a TOML or JSON (`.json`) data file relative to the project root (cached; `load_data(path, true)` re-reads) |
 | `load_ui(path)` | `i64` | Load a `.ui.toml` document (returns handle) |
 | `ui_set_text(id, text)` | --- | Set element text content |
 | `ui_show(id)` / `ui_hide(id)` | --- | Toggle element visibility |

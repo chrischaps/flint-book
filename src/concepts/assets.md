@@ -45,7 +45,7 @@ A scene names most of its assets by a short name: `effect = "campfire"`, not a p
 
 1. **beside the scene**: the kind's folder in the scene's own directory;
 2. **beside each directory above the scene**, one at a time, up to and including the [project root](#the-project-root);
-3. **in the mounted engine**: the kind's folder under `<root>/engine/`, where a game keeps the engine as a subtree.
+3. **in the mounted engine**: the kind's folder under `<root>/engine/`, where a game keeps the engine as a subtree, or under the checkout of the release a game's `[engine] tag` names.
 
 So a file near a scene overrides one of the same name further up, a scene any number of folders deep finds what the project keeps at its root, and the engine's own assets are a last resort a game can always override. [From Files to a Frame](../architecture/files-to-frame.md#where-an-asset-name-is-looked-up) draws this walk.
 
@@ -158,7 +158,7 @@ Two details at the edges, the same for every kind:
 - **No project marker.** A scene in a folder with no `flint.toml`, no `.flint/` and no `schemas/` + `scenes/` layout above it is its own project root. The engine then also looks one level above the scene, as every search did before there were projects.
 - **A scene outside the root** (`--project` naming another folder) is searched beside itself, then at the root, then in the engine.
 
-**The mounted engine.** A game keeps the engine as a subtree at `<root>/engine/`, and that folder is the search's last place: `engine/models/`, `engine/scripts/`, and so on. It is a fixed place, not a setting. Inside an engine checkout the root already is the engine, so there is no third place. In a web bundle the rule is the same over the bundle's files, where `bundle.toml`'s `[mount]` puts the engine's files under `engine/`.
+**The mounted engine.** A game keeps the engine as a subtree at `<root>/engine/`, and that folder is the search's last place: `engine/models/`, `engine/scripts/`, and so on. It is a fixed place, not a setting. A game that names an engine release in `flint.toml` (`[engine] tag = "engine-v0.2.0"`) has no `engine/` folder: once `flint build` has checked the release out, the search's last place is that checkout, the folder `.flint/engine.toml` records, so `import "menu"` finds the release's `scripts/lib/menu.rhai` as a subtree game finds `engine/scripts/lib/menu.rhai`. Before that build there is no third place, and `flint check` says to run `flint build`. Inside an engine checkout the root already is the engine, so there is no third place. In a web bundle the rule is the same over the bundle's files, where the engine's files go under `engine/`: its schemas, and the `scripts/lib/` modules a script may `import`, from the subtree or the release's checkout, and whatever `bundle.toml`'s `[mount]` puts there.
 
 ### `flint asset where`
 

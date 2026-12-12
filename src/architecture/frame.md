@@ -51,9 +51,9 @@ flowchart TB
 
 | Stage | It comes after | Who uses it |
 |---|---|---|
-| `Clock` | Nothing: the frame's start, before the clock ticks | `rhythm` drains its 1 kHz pad capture into input. Otherwise the player polls the pads here |
+| `Clock` | Nothing: the frame's start, before the clock ticks | The player polls the pads here. In a game built with `rhythm`, a package from its own repository, rhythm takes the pads and drains its 1 kHz capture into input instead |
 | `Input` | The clock tick and an input script's events | The kernel's expression feed queues outside input for scripts |
-| `PreScripts` | The scene transition, extensions' `pre_update`, and the frame's events being gathered | `vehicle` writes `vehicle_state` for scripts to read; `music` and `rhythm` set the beat and the `conducted_*` values; `audio`, `grass`, `terrain`, `ocean`, `living` |
+| `PreScripts` | The scene transition, extensions' `pre_update`, and the frame's events being gathered | `vehicle` writes `vehicle_state` for scripts to read; `music` sets the beat (and `rhythm`, in a game built with it, the `conducted_*` values); `audio`, `grass`, `terrain`, `ocean`, `living` |
 | `Scripts` | Every script's `on_update` | `physics` begins its frame; `first-person` takes the look and the jump press |
 | `FixedStep` | (inside each fixed step, below) | `vehicle`, and a game's own forces, through `fixed_update` |
 | `View` | The fixed steps | `physics` places bodies between steps; `first-person` and `vehicle`'s chase camera place the eye |
@@ -65,7 +65,7 @@ flowchart TB
 | `Animate` | The frame's sound | `animation` runs clips, layers and sequences, and the clip kinds other packages register (`rig`, `flipbook`, `rig-2d`). `on_animation_end`, `on_animation_event` and `on_sequence_cue` reach scripts from here |
 | `Pose` | Bones going to the GPU | `rig`: bone probes, then two-bone IK, the last writers of transforms |
 | `Animation` | Sound and animation | `particles` step |
-| `MadeAssets` | The asset makers' frame (the procgen queue) | `living` props move on; `music`, `rhythm`, `grass`, `terrain`, `ocean` |
+| `MadeAssets` | The asset makers' frame (the procgen queue) | `living` props move on; `music`, `grass`, `terrain`, `ocean`, and `rhythm` in a game built with it |
 | `Sync` | The renderer's sync, post overrides and a script's quality settings | `audio`, `grass`, `terrain`, `ocean`, `living` |
 | `PreRender` | (not an `update`: the frame's inputs and the encoder, below) | Any render feature |
 
@@ -84,6 +84,78 @@ The order above gives a script three guarantees:
 ### When the game is paused
 
 The game state machine gives each state a policy by system: run or pause. A state that pauses **scripts** skips `on_update` and every event callback for that frame (the events are dropped, not kept for later) and stops the tweens. A state that pauses **physics** consumes the frame's fixed steps without running them. Animation, particles, sound and living props each check their own policy. `on_draw_ui`, command dispatch and every stage call still run, which is how a pause menu draws and answers.
+
+### Where a stage's time is counted
+
+The perf readout does not time the frame by stage. F2's bars, the `--perf` line, the perf report, a hitch's line and a trace's `phases` track all speak in ten **phases**, and the player marks where each one ends. A phase holds everything since the mark before it, so a stage's subsystems are timed in the first phase that ends after them.
+
+The names mislead, because a stage is named for the work it follows and a phase for the work it holds. A subsystem at `Scripts` runs after the scripts have finished, in the time the readout calls `physics`. One at `Physics` is timed in `script ui`, and one at `ScriptUi` in `anim/fx`. So "physics took 6 ms" can be a package's camera controller. `PreRender` is two calls in two phases: `frame_inputs` comes in the renderer's sync, `post_encode` after the scene is encoded.
+
+<!-- stage-phases:begin: written by `flint describe --book` from `flint_player::STAGE_PHASES`; change the table in Flint, then run it -->
+
+```mermaid
+flowchart TB
+    subgraph tick["tick: the phases of the game's work"]
+        direction LR
+        p0["input<br/><br/>Clock<br/>Input"]
+        p1["scripts<br/><br/>PreScripts"]
+        p2["physics<br/><br/>Scripts<br/>FixedStep<br/>View"]
+        p3["script ui<br/><br/>Physics<br/>Tweens<br/>PostPhysics"]
+        p4["anim/fx<br/><br/>ScriptUi<br/>Sound<br/>Animate<br/>Pose<br/>Animation"]
+        p5["sync<br/><br/>MadeAssets<br/>Sync<br/>PreRender frame_inputs"]
+        p0 --> p1 --> p2 --> p3 --> p4 --> p5
+    end
+    subgraph render["render: the phases of drawing it"]
+        direction LR
+        p6["acquire<br/><br/>a wait on<br/>the swapchain"]
+        p7["render<br/><br/>PreRender post_encode"]
+        p8["hud<br/><br/>no stage"]
+        p9["present<br/><br/>a wait on<br/>the swapchain"]
+        p6 --> p7 --> p8 --> p9
+    end
+    tick --> render
+    class p0,p1,p2,p3,p4,p5,p7,p8 kernel
+    class p6,p9 host
+```
+
+<p class="diagram-key"><span class="kernel">the player's work, with the stages timed in it</span><span class="host">a wait on the swapchain</span></p>
+
+| Stage | Its subsystems' time is counted in |
+|---|---|
+| `Clock` | `input` |
+| `Input` | `input` |
+| `PreScripts` | `scripts` |
+| `Scripts` | `physics` |
+| `FixedStep` | `physics` |
+| `View` | `physics` |
+| `Physics` | `script ui` |
+| `Tweens` | `script ui` |
+| `PostPhysics` | `script ui` |
+| `ScriptUi` | `anim/fx` |
+| `Sound` | `anim/fx` |
+| `Animate` | `anim/fx` |
+| `Pose` | `anim/fx` |
+| `Animation` | `anim/fx` |
+| `MadeAssets` | `sync` |
+| `Sync` | `sync` |
+| `PreRender` | `sync` (`frame_inputs`), `render` (`post_encode`) |
+
+| Phase | What the player does in it |
+|---|---|
+| `input` | The frame's start: pointer lock, the pads (or the `clock` stage in their place), the clock's tick, scripted input, the `input` stage, the transition, extensions' `pre_update` and the frame's events. |
+| `scripts` | The `pre_scripts` stage, then scripts' `on_update` (and the events and `on_init`s before it). |
+| `physics` | The `scripts` stage, the fixed physics steps (every step stage), the `view` stage and the camera following the frame's eye. |
+| `script ui` | The `physics` stage, style tweens and the `tweens` stage, script commands and camera overrides, the `post_physics` stage, then `on_draw_ui` and what it drew. |
+| `anim/fx` | The `script_ui` stage, late models, then sound, animation, bones and IK, and particles: the `sound`, `animate`, `pose` and `animation` stages. |
+| `sync` | The asset makers (procgen's queue) and the `made_assets` stage, the renderer's sync with the world (with the subsystems' `frame_inputs`), post overrides, quality, the `sync` stage, then the frame's input cleared. |
+| `acquire` (a wait) | The wait for the next swapchain image (`AcquireFrame::acquire`): the presentation engine's, the compositor's or the GPU's time, not the player's (#1123). A full swapchain waits here for a free image. |
+| `render` | The renderer: draw lists, encoding (with the subsystems' `post_encode`) and submission. |
+| `hud` | The egui pass over the frame. |
+| `present` (a wait) | Handing the frame to the swapchain. |
+
+<!-- stage-phases:end -->
+
+`acquire` and `present` are waits: the swapchain's time, not the player's, and a hitch they hold is named `elsewhere` ([Profiling](../guides/profiling.md)). `flint describe --json` carries the same table: each `stages[]` entry's `phase` (with `phases` for both of `PreRender`'s) and a `phases[]` section with each phase's `doc` and `wait`, so a tool drawing the frame can join the two.
 
 ## A fixed step
 
@@ -123,14 +195,14 @@ flowchart TB
     end
     subgraph post["the post chain"]
         direction LR
-        se["Style edges"] --> hs["HDR-stage styles"] --> ao["SSAO<br/>Volumetric<br/>Bloom"] --> ae["Auto exposure"] --> comp["Composite<br/>fog, tonemap, grade"] --> ds["display-stage styles"] --> fx["FXAA"]
+        se["Style edges"] --> hs["HDR-stage styles"] --> ao["SSAO<br/>Volumetric"] --> ae["Auto exposure"] --> blm["Bloom"] --> comp["Composite<br/>fog, tonemap, grade"] --> ds["display-stage styles"] --> fx["FXAA"]
     end
     subgraph over["over the frame"]
         direction LR
         wl["Selection outline<br/>World lines"] --> ui["UI<br/>script draws, the debug HUD"]
     end
     prep --> scenep --> masks --> post --> over --> submit(["one submit, then present"])
-    class g,sh,sky,opq,wat,bb,bl,fv,sm,sa,se,ao,ae,comp,fx,wl gpu
+    class g,sh,sky,opq,wat,bb,bl,fv,sm,sa,se,ao,ae,blm,comp,fx,wl gpu
     class hs,ds pkg
     class ui kernel
 ```
@@ -162,6 +234,7 @@ Either way the renderer's half is the one above, so a headless picture of a scen
 | The stage list and the step stages | `crates/flint-package/src/stage.rs` |
 | `tick` and `render` | `crates/flint-player/src/player_app/frame.rs` |
 | The stages' order within a frame | `crates/flint-player/src/player_app/game_core.rs`, `step` |
+| The perf phases, and the phase each stage is timed in | `crates/flint-player/src/player_app/perf.rs`, `Phase` and `STAGE_PHASES` |
 | A script frame (reload, init, events, update) | `crates/flint-script/src/lib.rs`, `ScriptSystem::update` |
 | A physics step | `packages/physics/crates/flint-physics/src/lib.rs`, `step_and_publish` |
 | The rendered frame | `crates/flint-render/src/scene_renderer/frame.rs`, `encode_to`; `post_chain.rs` |

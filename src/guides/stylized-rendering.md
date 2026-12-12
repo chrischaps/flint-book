@@ -137,6 +137,6 @@ Then confirm the winner with one render at the final size, since cells are in po
 
 ## Adding a style
 
-A style written in a shader alone needs no Rust: `flint style new <name>` writes a `<name>.shader.toml` and `<name>.wgsl` to start from ([User-authored styles](../concepts/stylize-passes.md#user-authored-styles)).
+A style written in a shader alone needs no Rust: `flint style new <name>` writes a `<name>.shader.toml` and `<name>.wgsl` to start from ([User-authored styles](../concepts/user-styles.md)).
 
 A style written in Rust is a `StyleDescriptor` and a `StylePass`. An engine style lives in a package: `packages/invert/` is the template, a `package.toml` and one crate whose `style.rs` holds the descriptor and the pass and whose `player.rs` registers it (`registry.style(&STYLE)`). A game's own Rust style is handed over from its [player extension](player-extensions.md#styles). The scene table, the F4 editor, `--style`, `--sweep` and the goldens all come from the descriptor. A style that should apply per entity names a component and reads `frame.variants()`. The walkthrough is the reference's [Writing a style](../concepts/stylize-passes.md#writing-a-style). Add a golden case in the package's `goldens/` folder, and a capture here.
