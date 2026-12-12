@@ -987,6 +987,21 @@ In the player, `F3` has a **Physics** panel in any scene with a body or a collid
 
 A word `--debug-mode` doesn't know lists every shading mode and every view the build's packages registered.
 
+### From a script
+
+A script turns the view on and off itself, so a tour can show what Rapier sees at one stop and the picture at the rest:
+
+```rhai
+fn on_update() {
+    if arrived && !debug_view_shown("physics") {
+        show_debug_view("physics", true);    // drawn this frame
+    }
+    if leaving { show_debug_view("physics", false); }
+}
+```
+
+`show_debug_view(name, on)` writes the same switch as `--debug-mode` and the panel's box, so whichever spoke last wins. A call from `on_update` is drawn that frame, one from `on_draw_ui` the next. `debug_view_shown(name)` reads the switch, this frame's calls included; a tour that checks it before turning the view on, and turns off only what it turned on, leaves alone a view the player switched on with F3. A name no package registered is a script error that lists the views the run has (`physics` is the physics package's). Under `flint capture` and `flint playtest --render` the view is drawn as in the player; a still from `flint render --scripts` doesn't apply the call, so give it `--debug-mode physics`. Cascade's "What Rapier sees" station (flint-demos, `demos/cascade/`) is one: its `tour.toml` entry says `view = "physics"`, and the director turns it on as the camera lands and off as it leaves.
+
 ## Runtime Physics Updates
 
 > **Package:** `physics`.
