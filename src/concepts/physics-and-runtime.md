@@ -112,6 +112,7 @@ flowchart TB
 - `shape`: `"box"`, `"sphere"`, `"capsule"`, `"cylinder"` (Y axis, `size = [diameter, height]`), `"sprite"` (auto-sized from the `sprite` component), `"mesh"` (the triangles of the entity's model) or `"convex"` (their hull); see [Mesh and convex colliders](#mesh-and-convex-colliders)
 - `size`: dimensions of the collision volume, before the entity's scale
 - `model`: the model a `mesh` or `convex` takes its triangles from, when not the entity's own `model.asset`
+- `points`: a `convex` collider's own corners, `[[x, y, z], ...]` in the entity's metres, for a hull with no model; see [Mesh and convex colliders](#mesh-and-convex-colliders)
 - `friction`, `restitution`: surface response (0.5 and 0 unsaid), combined with the other collider's at each contact; see [How two surfaces combine](#how-two-surfaces-combine)
 - `friction_combine`, `restitution_combine`: how they combine, `"average"` (the default), `"min"`, `"multiply"` or `"max"`
 - `is_sensor`: detect overlaps without producing contacts
@@ -422,6 +423,12 @@ Several entities of one model and one scale share one shape.
 - **`collider.model`** names a different model for the triangles, such as a
   low-poly collision model beside a detailed drawn one, or one for an entity
   that draws nothing.
+- **`collider.points`** gives a `convex` collider its corners itself, with
+  no model at all (Flint#1988): its hull is the collider, moved, turned and
+  scaled as a model's triangles are, and it stands in a playtest with no
+  renderer as in the window. A terrain's [rock](terrain.md#rock-set-into-it)
+  pieces write theirs. Fewer than four points, or points that make no
+  hull, are a box of `size`, with a warning.
 - **A procgen model** (a `specs/<name>.procgen.toml` names it) gives the
   triangles its spec generated, the ones it draws, ahead of a file of the
   same name. A spec named only by `collider.model` is made too, for its
