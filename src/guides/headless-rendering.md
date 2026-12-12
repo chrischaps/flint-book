@@ -735,7 +735,8 @@ The cost is crash isolation. A case that panics is run again in its own `flint r
 |------|-------------|
 | `--bless` | Write each render (and each `text` grid) over its golden instead of comparing. The contact sheet shows what each replaced. Look at it before committing |
 | `--bless-drifted` | Bless only the cases that pass but aren't byte-identical with their golden ([drift](#drift)); failures still fail |
-| `--case <name>` | Only this case. A name that is exactly a case's picks that case alone (`--case ascii-silhouette-cell` skips `ascii-silhouette-cell-object`); one that names no case picks every case whose name contains it (`--case ascii-silhouette` runs both). Repeatable: a case runs when any filter picks it |
+| `--case <name>` | Only this case. A name that is exactly a case's picks that case alone (`--case ascii-silhouette-cell` skips `ascii-silhouette-cell-object`); one that names no case picks every case whose name contains it (`--case ascii-silhouette` runs both), and the run prints a line naming what the word picked. Repeatable: a case runs when any filter picks it |
+| `--exact` | Every `--case` must be exactly a case's name: one that names no case stops the run before anything renders, naming each such word, instead of picking the cases that contain it. For a script that names its cases: with no manifest the run reads every list of the engine, so a case is found in whichever list holds it now (CI's FXC step, Flint #1954) |
 | `--out-dir <dir>` | Where renders, `<case>.diff.png` (the golden dimmed, amber where a pixel moved, red past the level; written when any pixel moved), `report.json` and the `index.html` contact sheet go; default a folder in the system temp dir |
 | `--require-gpu` | Fail instead of skipping when there is no GPU adapter (also `FLINT_REQUIRE_GPU=1`) |
 | `--bless-variant` | Write each render as this adapter's variant of its golden, `<stem>.<key>.png` |
