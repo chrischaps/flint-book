@@ -21,6 +21,7 @@ source, and the renderer applies it between frames.
 | `post_process` | bool | true | The whole post chain: bloom, SSAO, fog, vignette, grade |
 | `bloom`, `ssao`, `fog`, `volumetric` | bool | true | Caps on the scene's effects (below) |
 | `ssao_samples` | 1 to 64 | 64 | The most SSAO samples a pixel takes |
+| `ssao_half_res` | bool | false (true on an integrated GPU) | SSAO at half resolution: about a third of the pass's time, for a softer shadow in fine creases ([below](#ssao-at-half-resolution)) |
 | `lod_scale` | 0.05 and up | 1 | Multiplies every LOD switch distance: under 1 a model drops to its simpler levels sooner; 1000 holds every model at full detail ([Levels of detail](rendering.md)) |
 | `draw_distance_scale` | 0.05 and up | 1 | Multiplies every entity's `draw_distance`: under 1 far things stop drawing sooner |
 
@@ -31,6 +32,9 @@ The post-process keys are caps. `ssao = false` turns the scene's SSAO off;
 still has none. A tier can't add an effect the scene's look didn't ask for.
 `ssao_samples = 16` lowers a scene asking for 64 and leaves one asking for 8
 alone. `fog = false` turns off distance fog, height fog and ground fog.
+
+`ssao_half_res` is not a cap but a choice of how SSAO is drawn, and the
+scene has no say in it.
 
 The renderer keeps the scene's look whole (`post_process_config()`) and
 draws it under the caps (`effective_post_process_config()`). A scene load
@@ -107,6 +111,30 @@ shadow_cascades = 2
 
 A knob turned by hand in F4 stays where it was put: settings applied again
 unchanged leave it alone, and only a new value for its key moves it.
+
+## SSAO at half resolution
+
+Full-resolution SSAO reads the depth 64 times a pixel, scattered over a
+hemisphere, and on an integrated GPU that is the largest part of an
+outdoor frame. With `ssao_half_res` the depth is taken down to a quarter
+of the pixels, the occlusion is found there and blurred, and it is
+brought back up to every pixel weighed by depth, so a wall's shadow
+doesn't bleed onto the ground in front of it. The creases stay; the
+finest grain goes, and the whole reads a shade lighter.
+
+The player turns it on at start where `gpu_info().class` is
+`"integrated"`. `--quality ssao_half_res=off` (or a tier that sets it
+false) keeps the full pass there. Everywhere else, and in `flint render`,
+it is off, and the frame is the full pass's byte for byte.
+
+The Range example's flight at 1080p (Flint #1976, release, vsync off):
+
+| GPU | `ssao_half_res` | Frame p50 | SSAO |
+|---|---|---:|---:|
+| Intel Graphics (integrated) | off (the full pass) | 20.2 ms | 8.0 ms |
+| Intel Graphics (integrated) | on, the default there | **16.0 ms** | 2.6 ms |
+| RTX 5070 Laptop | off, the default there | 4.5 ms | 1.33 ms |
+| RTX 5070 Laptop | on | 4.3 ms | 0.58 ms |
 
 ## From a script
 
