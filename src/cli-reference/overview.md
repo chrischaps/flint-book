@@ -14,7 +14,7 @@ flowchart TB
     see --> play["play and test<br/>play, playtest, capture"]
     play --> ship["build and ship<br/>build, bundle, export web"]
     play -. "fix, and go round again" .-> author
-    inspect["inspect, at any step<br/>query, schema, script api,<br/>package, examples, asset where"]
+    inspect["inspect, at any step<br/>query, schema, script api,<br/>package, describe, examples, asset where"]
     tools["tools<br/>env, dxc, music"]
     class start,author,check,see,play,ship,inspect,tools kernel
 ```
@@ -27,7 +27,7 @@ flowchart TB
 | Seeing and measuring | [`render`](#the-render-command), `goldens` ([Golden Suites](../guides/headless-rendering.md#golden-suites)), [`frame`](#the-frame-command), [`profile`](#the-profile-command) |
 | Playing and testing | [`play`](#the-play-command), [`playtest`](#the-playtest-command), [`capture`](#the-capture-command) |
 | Building and shipping | [`build`](#the-build-command), `bundle` and `export web` ([Publishing to the Web](../guides/publishing-to-the-web.md)) |
-| Inspecting | `query` ([Queries](../concepts/queries.md)), `schema` ([Introspecting Schemas](../concepts/schemas.md#introspecting-schemas)), `script api`, [`package`](#the-package-command), `examples`, `asset where` ([Assets](../concepts/assets.md#where-the-engine-looks-for-a-file)) |
+| Inspecting | `query` ([Queries](../concepts/queries.md)), `schema` ([Introspecting Schemas](../concepts/schemas.md#introspecting-schemas)), `script api`, [`package`](#the-package-command), [`describe`](#the-describe-command), `examples`, `asset where` ([Assets](../concepts/assets.md#where-the-engine-looks-for-a-file)) |
 | Tools | `env` ([Environment Switches](environment.md)), `dxc` ([DX12's shader compiler](#dx12s-shader-compiler)), `music` ([Music Commands](music.md)) |
 
 Every command that opens no window takes `--json` ([Machine-readable output](#machine-readable-output)), and the flags most commands share are under [Common Flags](#common-flags).
@@ -46,6 +46,7 @@ Every command that opens no window takes `--json` ([Machine-readable output](#ma
 | `flint package list [--json]` | The engine's packages, then the game's own (`packages/` at its root, tier `game`), from their manifests (`packages/<name>/package.toml`): each one's tier, version, requirements, build features, and the crates, components, archetypes, scene tables, script modules and commands it owns; `--built` lists only those this `flint` was compiled with ([The `package` Command](#the-package-command)) |
 | `flint build [--release] [--dry-run] [--web]` | Build the project's `flint-player` and `flint` with the packages its `flint.toml` lists: the cargo command it runs and where the binaries land; `--web` builds the web player instead; `--dry-run` builds nothing ([The `build` Command](#the-build-command)) |
 | `flint env [--json]` | Every `FLINT_*` environment switch, what it accepts and its value now; exit 1 on a value it can't take ([Environment Switches](environment.md)) |
+| `flint describe [--json]` | The engine as one document: its packages, crates, frame stages, render passes, subsystems, render features, script modules and functions, callbacks, environment switches and debug keys, each entry naming its package by the name that package's entry carries ([The `describe` Command](#the-describe-command)) |
 | `flint schema <name>` | Inspect a component or archetype schema; an unknown name exits 1. `--list` names every one loaded (`--json`); `--format json` is the schemas as data; `--format json-schema [--output file]` is a JSON Schema for a `.scene.toml`, for editor completion ([Introspecting Schemas](../concepts/schemas.md#introspecting-schemas)) |
 | `flint script api` | Every function a script can call, with its parameters and a one-line doc, and the callbacks; `--json` for the same as data, `--filter <text>` for names or modules containing it. A function a game's extension registers on the Rhai engine directly is listed with its parameter types only. `--book` writes the book's [Script API Reference](../reference/script-api.md) and the generated tables in its chapters; `--check-book` fails when they are stale or a chapter calls a function that doesn't exist (CI runs it) ([Scripting](../concepts/scripting.md#api-reference)) |
 | `flint script check [dir\|scene\|file.rhai]` | Compile every script and the modules it imports, and check each call's name and argument count against the script API, each callback's name and parameters, and each import, reported as `file:line:col`. Exits 1 on an error; `--json`; `--allow` / `--api` for a game's own functions ([Checking your scripts](../concepts/scripting.md#checking-your-scripts)) |
@@ -108,6 +109,30 @@ The exit status says whether the command succeeded: 0, or 1 on any failure. A co
 A mistake on the command line itself (an unknown flag or subcommand) is an error document too, `{"error": {"message", "usage"}}`, with clap's exit status 2; `--help` and `--version` print as always. A command that opens a window (`play`, `edit` other than a model's or effect's `--render`, `prefab view`, `music play`, `music calibrate`, `music chart play`) refuses `--json` with an error document rather than opening one. `flint render --watch` refuses it too, since it never finishes.
 
 Where a command already had its own form, `--json` is that form: `validate`'s `--format json`, `query`'s and `entity list/show`'s `--format json`, `schema`'s `--format json` (a `--format json-schema` stays a JSON Schema), `render`'s `--report json`. `flint gen --report json` still prints a JSON line a variant; with `--json` the variants are one document's `variants` list instead. Paths in the documents use `/` on every platform. `crates/flint-cli/tests/json_cli.rs` runs every command `--help` lists with `--json` and parses what it prints, so a new command has a JSON form or is named as a window.
+
+## The `describe` Command
+
+```bash
+flint describe            # a line a section: how many of each, and what's left out
+flint describe --json     # the document
+```
+
+`flint describe --json` is the engine as one document. Without `--json` it prints a line a section. Each section lists one kind of part, and every entry names its owner by the name the owner's own entry carries. A crate, a script module, a subsystem, a render feature, a debug key, an environment switch and a callback each say `package`, which is the `name` of a `packages` entry. A script function says `module`, the `name` of a `script_modules` entry. A step stage says `within`, the `label` of a `stages` entry. A tool that draws the engine, or a test that checks a diagram, can join the sections without guessing.
+
+| Section | What each entry is |
+|---|---|
+| `packages` | What `flint package list --json` lists, plus `built` (this `flint` has it), `in_project`, `left_out` (`off` for a standard package `[packages]` sets to `false`, `unlisted` for a feature it doesn't list) and `without` (its manifest's `[without]`) |
+| `crates` | A crate a manifest's `[provides] crates` names, and its package |
+| `stages` | The frame's 17 stages in the order they run, each with its `kind` (`update`, `fixed_step`, `render`) and what a subsystem hears it through |
+| `step_stages` | The four stages of each fixed step, `within` `fixed_step` |
+| `render_passes` | The renderer's passes that a frame capture names and `flint frame replay` steps. An effect's or style's pass is named by its effect or style |
+| `subsystems` | Each scene subsystem a package registers, in the order a scene asks them. A subsystem has a name only once a scene builds it |
+| `render_features` | Each package's render feature, and the view composer |
+| `script_modules`, `script_api`, `callbacks` | What `flint script api --json` lists, with each module's package |
+| `env` | What `flint env --json` lists, without the values set in this shell, so the document is the same in every shell |
+| `debug_keys` | The debug-key table `flint play --list-keys --json` prints, on its defaults and before any scene |
+
+The packages are the project's: the engine's manifests the project's schemas come from, then the game's own `packages/`. The other sections describe this `flint`, which is everything it was built with, whatever the project lists. The document's `version` changes only when a section or field is taken away or its meaning changes. Adding one leaves it as it is.
 
 ## The `init` Command
 
