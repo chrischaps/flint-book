@@ -154,7 +154,8 @@ seed, input, args and a shorter `seconds`. A mistyped key is refused.
 | `title` | capture, shot | A name for the run and the shot, kept in `take.json` |
 | `fps` | capture, shot | Frames per second of game time (default 30) |
 | `width`, `height` | capture, shot | Frame size in pixels (default 1280x720) |
-| `points_wide` | capture | The point canvas's width (default: `width`, one pixel a point) |
+| `points_wide` | capture | The point canvas's width (default: the game's `[project.ui]` over each shot's size, as its window would lay it out; with neither, `width`, one pixel a point) |
+| `points_high` | capture | The point canvas's height; with `points_wide`, the canvas fits the smaller side |
 | `out` | capture | Where takes go, from the list's folder; `~/` is your home |
 | `id` | shot | The shot's folder name |
 | `scene` | shot | The scene, from the list's folder |

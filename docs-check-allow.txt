@@ -12,7 +12,6 @@
 
 # User styles the pages make up to show the .shader.toml format
 concepts/assets.md: glow
-concepts/stylize-passes.md: greyscale darkroom
 
 # What `flint export web` / `flint bundle` write inside a flint-examples
 # clone (#984), cited as the paths they land at
@@ -24,3 +23,7 @@ guides/building-a-game-project.md: toy
 
 # The misspelling the chapter shows `bad-manifest` refusing (#1337)
 concepts/packages.md: livng
+
+# Packages from outside the engine, which a source line names (#2171): no
+# engine manifest has them
+concepts/packages.md: toy spring

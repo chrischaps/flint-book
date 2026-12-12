@@ -39,6 +39,7 @@
 - [Quality Settings](concepts/quality-settings.md)
 - [Stylize Passes](concepts/stylize-passes.md)
   - [Invert](concepts/invert.md)
+  - [User-Authored Styles](concepts/user-styles.md)
 - [Glyph Atlas](concepts/glyph-atlas.md)
 - [Comic Panels](concepts/comic-panels.md)
 - [Terrain](concepts/terrain.md)
@@ -96,8 +97,9 @@
 # Reference
 
 - [Script API Reference](reference/script-api.md)
+- [Package Releases](reference/package-releases.md)
 - [CLI Reference](cli-reference/overview.md)
-  - [Music and Rhythm Commands](cli-reference/music.md)
+  - [Music Commands](cli-reference/music.md)
   - [Environment Switches](cli-reference/environment.md)
 - [File Formats](formats/overview.md)
 

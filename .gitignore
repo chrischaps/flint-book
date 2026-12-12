@@ -19,6 +19,7 @@
 /src/concepts/skeletal-2d.md
 /src/concepts/sprites-2d.md
 /src/concepts/terrain.md
+/src/concepts/user-styles.md
 /src/concepts/vehicles.md
 /src/guides/debug-panels.md
 /src/guides/particle-editor.md
@@ -43,10 +44,12 @@
 /src/images/procgen-refine-oak.png
 /src/images/rig-2d-bend.png
 /src/images/sweep-coil.png
+/src/images/terrain-far-forest.jpg
 /src/images/terrain-far-ring.jpg
 /src/images/terrain-grass-density.jpg
 /src/images/terrain-grass-presets.jpg
 /src/images/terrain-island-falloff.png
+/src/images/terrain-line-falloffs.jpg
 /src/images/terrain-mountain.jpg
 /src/images/terrain-range.jpg
 /src/images/terrain-relief-chunks.jpg
@@ -54,8 +57,10 @@
 /src/images/terrain-relief-layers.jpg
 /src/images/terrain-relief-strata.jpg
 /src/images/terrain-scatter-forest.jpg
+/src/images/terrain-scatter-stand.jpg
 /src/images/terrain-snow.jpg
 /src/images/terrain-stream-above.jpg
+/src/images/terrain-tracks.jpg
 /src/images/vehicle-mid-corner.png
 /src/images/water-bodies.png
 /src/images/woozy-grove-grass.png

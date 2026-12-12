@@ -115,7 +115,7 @@ A component schema with a name and **no fields** is open: the component is known
 
 ## Scene-level tables
 
-A scene file has tables that belong to no entity: `[camera]`, `[environment]`, `[post_process]`, `[living]`, `[wooze]`, `[panels]`, `[physics]`, `[field]`. Each is declared the way a component is, as a `[table.<name>]` in a file under the schema directory's `scene/`, and takes the same fields, types and constraints:
+A scene file has tables that belong to no entity: `[camera]`, `[environment]`, `[post_process]`, `[living]`, `[wooze]`, `[panels]`, `[physics]`, `[audio]`, `[field]`. Each is declared the way a component is, as a `[table.<name>]` in a file under the schema directory's `scene/`, and takes the same fields, types and constraints:
 
 ```toml
 # schemas/scene/camera.toml
@@ -129,6 +129,8 @@ fov = { type = "f32", description = "Field of view in degrees (perspective only)
 ```
 
 `[table.field]` alone declares no fields: each field under it is a table whose name the scene chooses (`[field.weather]`), so its schema is open, and `flint check` holds a field's keys and zones to their rules as `bad-field` instead ([Fields a Scene Declares](scripting.md#fields-a-scene-declares)).
+
+`[audio]` holds the scene's own mixer buses, `[audio.buses.<name>]` under the keys `flint.toml`'s take, over the project's for as long as the scene is loaded; `flint check` checks every key ([A scene's own buses](audio.md#a-scenes-own-buses)).
 
 `flint schema --list` names them under **Scene tables**, and `flint schema post_process` prints one. A `[[wooze.zone]]` entry is the `zone` field of `[table.wooze]`: an array of tables with fields of their own.
 
@@ -306,6 +308,7 @@ A schema file inside a Flint engine checkout (the engine's repository, or the `e
 | `bad-schemas` | error | a schema directory is missing, or a schema file does not read |
 | `unlisted-package` | error | a component, archetype, scene table or script function of a package the project's `[packages]` leaves out; the hint is the line to add (`living = "*"`) ([Packages a game uses](../guides/building-a-game-project.md#packages-a-game-uses)) |
 | `unbuilt-package` | error | `flint check`: the project's `[packages]` lists a package this `flint` was built without, or a script calls one of its functions (its manifest's `[provides] script_functions`), at the call; the hint is `flint build`, which builds a pair with it, or first `python3 scripts/package-sync.py` when the package's folder is newer than the engine's launchers ([Building the game](../guides/building-a-game-project.md#building-the-game-flint-build)) |
+| `stale-lock` | warning | `flint check`: `flint.lock` and a build of what is on disk disagree: a `[packages]` line its table no longer meets, a package added, gone or at another version, or a path package's files edited since; the hint is `flint build`, which writes it again ([Packages](packages.md#flintlock-what-resolved-committed)) |
 | `missing-cargo-patch` | warning | a game's Cargo workspace root lacks a `[patch.crates-io]` line of the engine it builds by path, or points it elsewhere; the hint is the line to add ([Upgrading the Engine](../guides/upgrading-the-engine.md#cargo)) |
 | `stale-cargo-lock` | warning | a game's `Cargo.lock` gives gpu-allocator a different `windows` crate from wgpu-hal's (a lock moved forward from before wgpu 30), so wgpu-hal fails on Windows with ``expected `ID3D12Device`, found a different `ID3D12Device` ``; the hint is the `cargo update` that mends it ([Upgrading the Engine](../guides/upgrading-the-engine.md#cargo)) |
 
@@ -708,7 +711,7 @@ These rules come from taplo 0.10.0's source (#1062); nobody has yet tried this s
 What it holds to, and what it leaves to `flint validate`:
 
 - A table under an entity that is no loaded component is refused, as `flint validate` refuses it. A key a component doesn't declare is allowed, as the engine allows it (a warning).
-- A [user style](stylize-passes.md#user-authored-styles)'s `<name>_style` component has no schema file: the style's `.shader.toml` makes its schema when it loads. The export loads the styles the project's own search finds from where it runs (`styles/` at the project root, then `engine/`) and describes each one's component with every param, colour and option, so they complete like a built-in's. A `*_style` table it didn't find, such as one for a style in a scene's own `styles/` folder, is allowed as any table, and `flint check` holds it to the style.
+- A [user style](user-styles.md)'s `<name>_style` component has no schema file: the style's `.shader.toml` makes its schema when it loads. The export loads the styles the project's own search finds from where it runs (`styles/` at the project root, then `engine/`) and describes each one's component with every param, colour and option, so they complete like a built-in's. A `*_style` table it didn't find, such as one for a style in a scene's own `styles/` folder, is allowed as any table, and `flint check` holds it to the style.
 - A field is `required` only when nothing else can supply it: it has no default and no archetype gives it one.
 - Whether an `entity` or an `asset` leads anywhere is not something a JSON Schema can say: run `flint validate`.
 - `[scene]`, `[prefabs.<name>]` and every [scene-level table](#scene-level-tables) a loaded schema declares (`[camera]`, `[post_process]`, a game's `[weather]`) are described, so their keys complete too. A top-level table none declares is allowed, as the engine allows it (a warning).

@@ -112,6 +112,7 @@ flowchart TB
 - `shape`: `"box"`, `"sphere"`, `"capsule"`, `"cylinder"` (Y axis, `size = [diameter, height]`), `"sprite"` (auto-sized from the `sprite` component), `"mesh"` (the triangles of the entity's model) or `"convex"` (their hull); see [Mesh and convex colliders](#mesh-and-convex-colliders)
 - `size`: dimensions of the collision volume, before the entity's scale
 - `model`: the model a `mesh` or `convex` takes its triangles from, when not the entity's own `model.asset`
+- `points`: a `convex` collider's own corners, `[[x, y, z], ...]` in the entity's metres, for a hull with no model; see [Mesh and convex colliders](#mesh-and-convex-colliders)
 - `friction`, `restitution`: surface response (0.5 and 0 unsaid), combined with the other collider's at each contact; see [How two surfaces combine](#how-two-surfaces-combine)
 - `friction_combine`, `restitution_combine`: how they combine, `"average"` (the default), `"min"`, `"multiply"` or `"max"`
 - `is_sensor`: detect overlaps without producing contacts
@@ -422,6 +423,12 @@ Several entities of one model and one scale share one shape.
 - **`collider.model`** names a different model for the triangles, such as a
   low-poly collision model beside a detailed drawn one, or one for an entity
   that draws nothing.
+- **`collider.points`** gives a `convex` collider its corners itself, with
+  no model at all (Flint#1988): its hull is the collider, moved, turned and
+  scaled as a model's triangles are, and it stands in a playtest with no
+  renderer as in the window. A terrain's [rock](terrain.md#rock-set-into-it)
+  pieces write theirs. Fewer than four points, or points that make no
+  hull, are a box of `size`, with a warning.
 - **A procgen model** (a `specs/<name>.procgen.toml` names it) gives the
   triangles its spec generated, the ones it draws, ahead of a file of the
   same name. A spec named only by `collider.model` is made too, for its
@@ -939,7 +946,7 @@ Gamepad input is handled via the [gilrs](https://gitlab.com/gilrs-project/gilrs)
 - Disconnected gamepads are automatically cleaned up
 - **Rumble**: a script's `rumble(pad, strength, seconds)` buzzes both motors of a pad, or every pad with `-1`, and `rumble(pad, low, high, seconds)` gives the heavy low motor and the light high one each its own strength ([Scripting](scripting.md#input-and-cursor-api)). It goes through gilrs's force-feedback server, so lengths are whole 50 ms ticks; a music session's haptics are a separate, clock-stamped path in `flint-input-capture`, and own the motors while a session runs
 
-The backend lives in `flint-runtime` (`flint_runtime::pad`), beside `InputState`: gilrs with the `gamepad` feature, or a stand-in that never finds a backend without it, so a headless build has no gamepad code to cut around. Read pads through it, never `gilrs` directly. The player's ordinary pad polling and rumble don't touch the rhythm crates; `flint-input-capture` reads pads through the same module for its 1 kHz capture thread.
+The backend lives in `flint-runtime` (`flint_runtime::pad`), beside `InputState`: gilrs with the `gamepad` feature, or a stand-in that never finds a backend without it, so a headless build has no gamepad code to cut around. Read pads through it, never `gilrs` directly. The player's ordinary pad polling and rumble don't touch the rhythm crates; the `rhythm` package's `flint-input-capture`, in its own repository, reads pads through the same module for its 1 kHz capture thread.
 
 ### Runtime Rebinding
 
@@ -986,6 +993,21 @@ physics view: 200 colliders on 111 static, 34 kinematic and 55 dynamic bodies (0
 In the player, `F3` has a **Physics** panel in any scene with a body or a collider: the bodies by type, how many dynamic bodies are awake and asleep, colliders and sensors, joints, the contact pairs and points of the last step, the step's time and the gravity. Its **Draw the physics view** box turns the view on and off (it starts ticked under `--debug-mode physics`), with a box each for colliders, joints and contacts, and the colours' legend.
 
 A word `--debug-mode` doesn't know lists every shading mode and every view the build's packages registered.
+
+### From a script
+
+A script turns the view on and off itself, so a tour can show what Rapier sees at one stop and the picture at the rest:
+
+```rhai
+fn on_update() {
+    if arrived && !debug_view_shown("physics") {
+        show_debug_view("physics", true);    // drawn this frame
+    }
+    if leaving { show_debug_view("physics", false); }
+}
+```
+
+`show_debug_view(name, on)` writes the same switch as `--debug-mode` and the panel's box, so whichever spoke last wins. A call from `on_update` is drawn that frame, one from `on_draw_ui` the next. `debug_view_shown(name)` reads the switch, this frame's calls included; a tour that checks it before turning the view on, and turns off only what it turned on, leaves alone a view the player switched on with F3. A name no package registered is a script error that lists the views the run has (`physics` is the physics package's). Under `flint capture` and `flint playtest --render` the view is drawn as in the player; a still from `flint render --scripts` doesn't apply the call, so give it `--debug-mode physics`. Cascade's "What Rapier sees" station (flint-demos, `demos/cascade/`) is one: its `tour.toml` entry says `view = "physics"`, and the director turns it on as the camera lands and off as it leaves.
 
 ## Runtime Physics Updates
 
