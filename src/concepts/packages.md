@@ -123,6 +123,52 @@ source    toy 0.2.0 from https://github.com/someone/flint-toy (toy-v0.2.0, 05cfa
 
 Every other command reads `.flint/packages/` and never fetches: `flint package list` names each package's `source`, and `flint check`, `play` and `render` see the fetched package's schemas and script modules. With the folder missing, or written for another line, `flint check` reports a `bad-manifest` error naming `flint build`. The web player has no launcher for a fetched package yet: `flint build --web` and `flint export web` refuse a game that names a source.
 
+### `flint.lock`: what resolved, committed
+
+A tag can be moved and a range can match a newer release tomorrow, so two machines building one `flint.toml` could build two games. `flint build` (its `--dry-run` too) writes what it resolved beside `flint.toml`, in `flint.lock`, and the game commits it. Every game with a `[packages]` table has one, a game that takes nothing from a source too:
+
+```toml
+# Written by `flint build` (ADR 0145): the version, source and commit each
+# package in the build resolved to. Commit it. `flint build` builds what it
+# names while flint.toml still admits it; `flint build --locked` refuses any change.
+
+[engine]
+api = "0.1.0"
+source = "subtree"
+commit = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
+
+[packages.audio]
+version = "0.1.0"
+source = "engine"
+
+[packages.toy]
+version = "0.2.0"
+source = "https://github.com/someone/flint-toy"
+tag = "toy-v0.2.0"
+commit = "05cfa2fceb16d1e0c2a3b4c5d6e7f8091a2b3c4d"
+files = "sha256:9c1e..."
+```
+
+- **`[engine]`** is the kernel's API version, `subtree` for an engine carried at `engine/` (with the engine commit its last `git subtree pull` names) or `path` for any other.
+- **A carried package** is its version and `source = "engine"`, so an engine pull rewrites only the lines whose versions moved, and that diff is the review of what the pull changed. A game's own package is `source = "game"`.
+- **A git package** is its repository, tag, commit and `files`, a SHA-256 of its folder. **A path package** is `source = "path"`, its folder as `flint.toml` writes it, and `files`, which catches a folder edited without a version bump.
+
+It is sorted, one table a package, LF on every platform, and written only when what resolved changed: two machines write the same bytes, a build that changes nothing writes nothing, and a merge conflict is one package's lines. While a line still admits the release the lock names, `flint build` keeps it over a newer one, and builds the locked commit even when its tag has since moved, saying so:
+
+```text
+source    toy: toy-v0.2.0 now names commit 5d0e71c2a9f3; flint.lock's 05cfa2fceb16 is built (take toy's table out of flint.lock to take the new one)
+```
+
+**`flint build --locked`** builds only what the lock names. It refuses a missing lock, a requirement the lock doesn't meet, a tag whose commit moved (it fetches each repository first to see), files that differ, and a carried version an engine pull moved, naming the package and both values:
+
+```text
+Error: --locked, and this build differs from flint.lock:
+  toy: its files differ at version 0.2.1: flint.lock's sha256:4be1..., now sha256:a07c... (a folder edited without a version bump)
+Run `flint build` without --locked to write the lock again, and commit it
+```
+
+CI and an agent on another machine build with it. `flint check` warns, `stale-lock`, when `flint.toml` (or the engine's packages, or a path package's files) and the lock disagree, and `flint build` clears it. `flint bundle` and `flint export web` say the same lines and pack no lock.
+
 ## Asking what is used
 
 You don't have to work the list out by hand. `flint package used` reads the project's scenes, chunks, prefabs and scripts and names the package of each component, archetype, scene table and script call it finds, and of each procgen spec a scene names. It reads fields too. A package can give its meaning to a field of another package's component (its `[provides] fields`), so a `music_session` that sets `chart` names `rhythm` as well as `music`: rhythm is what judges the chart, and without it the scene plays as music alone. `--write` adds what it found to `[packages]`, and keeps every line already there:
