@@ -645,6 +645,8 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | `audio_heard_pitch(id: entity)` | `num`: a playback-rate multiplier; -1.0 for an entity playing nothing | The rate the mixer plays an entity's `audio_source` at (for an `audio_trigger`, its newest sound): its pitch times its Doppler shift, as sent to the mixer this frame. |
 | `sound_position(handle: int)` | `num`: seconds; -1.0 for a sound that isn't playing, and in the browser until the mixer has said | Seconds into its file a sound a script started is, wrapped for a loop, by its handle: the mixer's own position (in the browser, its last report run on at the sound's pitch). |
 | `sounds_playing(bus: str)` | `int`: 0 for no bus | How many sounds play now on a bus, by name, the buses under it included. |
+| `set_listener_to_camera(on: bool)` | — | Whether the listener goes where the frame is drawn from, every frame, for the rest of the scene: true puts the ears on the camera even while a first-person player's eye is placed (a cutscene, a tour, a fixed view); false, how a scene starts, keeps them on that eye while there is one (a third-person camera's ears stay on the character) and on a script's camera only where there is none. |
+| `listener_position()` | `any`: `#{x, y, z}`; () before there is a listener and with no sound | Where the listener stood as the frame began: the place placed sounds are heard from (`set_listener_to_camera` says which camera's that is). |
 
 ## The `flipbook` package
 
