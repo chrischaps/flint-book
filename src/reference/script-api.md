@@ -56,7 +56,7 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | [`particles`](#the-particles-package) | standard | [particle](#particle) (11) |
 | [`physics`](#the-physics-package) | standard | [physics](#physics) (19) · [physics_2d](#physics_2d) (5) · [nav](#nav) (3) |
 | [`sprite`](#the-sprite-package) | standard | [sprite](#sprite) (6) · [screen_ui](#screen_ui) (6) |
-| [`terrain`](#the-terrain-package) | standard | [terrain](#terrain) (5) |
+| [`terrain`](#the-terrain-package) | standard | [terrain](#terrain) (8) |
 | [`living`](#the-living-package) | feature | [wooze](#wooze) (8) · [living](#living) (8) · [debug](#debug) (5) |
 | [`music`](#the-music-package) | feature | [conducted](#conducted) (22) · [music](#music) (3) |
 | [`vehicle`](#the-vehicle-package) | feature | [vehicle](#vehicle) (3) |
@@ -819,6 +819,9 @@ Each module belongs to a package ([Packages](../concepts/packages.md)). A game w
 | `terrain_normal(x: num, z: num)` | `map`: `#{x, y, z}`, unit length, pointing up; straight up when no terrain is loaded | The terrain surface's unit normal at world (x, z): the drawn mesh's vertex normals blended across the triangle the point is in, as the GPU shades it. Off the map, the nearest edge's. |
 | `terrain_slope(x: num, z: num)` | `num`: degrees: 0 on level ground, 45 where it rises a metre a metre; 0.0 when no terrain is loaded | How steep the terrain is at world (x, z): the angle between `terrain_normal` and straight up. |
 | `terrain_surface(x: num, z: num)` | `map`: `#{weights: [w0, w1, w2, w3], layer: 0..3}`; weights all 0.0 and layer -1 when no terrain is loaded | What the terrain's splat map paints at world (x, z): the four layers' weights (red, green, blue, alpha; each 0..1, a baked or painted map's summing to about 1), bilinear between its texels as the renderer samples them, and the layer that weighs most (the first of a tie). A terrain with no splat map is all layer 0. |
+| `terrain_hold(x: num, z: num, radius: num)` | `int`: the hold's handle, for `terrain_release` | Hold a streamed range's ground in round world (x, z) (#1990): every tile within radius metres of the point streams in and stays in whatever the camera does, beside the camera's own load radius, and comes first in the bake queue. The event `terrain_ready` (data `#{handle, x, z}`) says when the point's ground is in; a hold on ground already in hears it next frame. The hold lasts until `terrain_release`, the end of the entity whose script made it, or the scene's. In a scene that doesn't stream, ground is always in and a hold keeps nothing. |
+| `terrain_release(handle: int)` | `bool`: whether there was such a hold | Let a `terrain_hold` go: its tiles stream by the camera's distance again. |
+| `terrain_ready_at(x: num, z: num)` | `bool`: true where a body put there has ground under it | Whether the ground at world (x, z) is in (#1990): no streamed tile under the point is out or still being made, so its collider stands before this frame's physics steps and a body put there lands on it (`terrain_height` reads it at once; a raycast meets it once physics has stepped, which in a free-running frame may be the next). Off every streamed tile, or in a scene that doesn't stream, it is. |
 | `terrain_live_fields()` | `array`: the field names, as a scene file writes them | The terrain fields a script can change while the game runs, with `set_field(id, "terrain", field, v)` or tween(id, "terrain.\<field\>", v, seconds): `texture_tile`, metallic and roughness, and with the grass package every grass.\* key (grass.enabled false stops the grass, true brings it back). They reach the next frame drawn. |
 
 ## The `living` package
