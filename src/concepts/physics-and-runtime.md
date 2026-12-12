@@ -710,21 +710,19 @@ The `InputState` struct provides a config-driven, device-agnostic input layer. I
 
 All input flows through a unified `Binding` model:
 
-- **Keyboard keys** (`Key { code }`) --- any winit `KeyCode` name (e.g., `"KeyW"`, `"Space"`, `"ShiftLeft"`)
+- **Keyboard keys** (`Key { code, scale, vector }`) --- any winit `KeyCode` name (e.g., `"KeyW"`, `"Space"`, `"ShiftLeft"`); on an `axis2d` action each key gives the direction it pushes, `vector = [x, y]` ([Keys and touch sticks on one push](#keys-and-touch-sticks-on-one-push))
 - **Mouse buttons** (`MouseButton { button }`) --- `"Left"`, `"Right"`, `"Middle"`, `"Back"`, `"Forward"`
 - **Mouse delta** (`MouseDelta { axis, scale }`) --- raw mouse movement for camera look
 - **Mouse wheel** (`MouseWheel { axis, scale }`) --- scroll wheel input, in lines (notches) this frame, up and right positive; a touchpad's pixel scroll counts 50 px to a line. Bind it to an `axis1d` action (`type = "mouse_wheel"`, `axis = "y"`) and read it with `action_value`. A wheel turned over egui doesn't reach it
 - **Gamepad buttons** (`GamepadButton { button, gamepad, deadzone, curve }`) --- any gilrs button name (e.g., `"South"`, `"RightTrigger"`); an analog one, a trigger, reads its travel past `deadzone` (default 0), shaped by `curve`
 - **Gamepad axes** (`GamepadAxis { axis, gamepad, deadzone, scale, invert, threshold, direction, curve }`) --- one axis of a stick or a trigger, with its own dead zone
 - **Gamepad sticks** (`GamepadStick { stick, x, y, gamepad, deadzone, outer, scale, invert_x, invert_y, curve }`) --- a whole stick as one push, for an `axis2d` action ([Sticks and response curves](#sticks-and-response-curves))
-
-- **Gamepad sticks** (`GamepadStick { stick }`) --- a whole stick as one push, for an `axis2d` action
 - **Touch** (`TouchZone { zone }`, `Swipe { direction }`) --- a finger in a screen region, or a swipe ([Touch Input](touch-input.md))
 
 Actions have three kinds:
 - **Button** --- discrete on/off (pressed/released). Any binding value >= 0.5 counts as pressed.
 - **Axis1d** --- continuous analog value. All binding values are summed.
-- **Axis2d** --- a direction and how far: a stick's push, read with `action_vec2`. Its bindings are `gamepad_stick`s, summed.
+- **Axis2d** --- a direction and how far: a stick's push, read with `action_vec2`. Its bindings are `gamepad_stick`s and keys with a `vector`, summed, and an on-screen stick can drive one too.
 
 From a device to a script, input takes one path. A device event may be stopped before the game ([Cursor Capture and Input Gates](input-gates.md): egui, an extension, a capture run); what passes updates `InputState`. Each frame the bindings in the layered config ([Config Layering](#config-layering)) turn that state into a value for each action. A script either asks for it during `on_update` (`is_action_pressed`, `action_value`), or hears the press: an action that went down this frame calls `on_action` on every script that defines it, before `on_update`.
 
@@ -813,7 +811,30 @@ bindings = [{ type = "gamepad_button", button = "RightTrigger2", deadzone = 0.05
 
 The dead zone is round. Inside `deadzone` (default 0.15) of the centre the stick reads still, whatever the angle. Past `outer` (default 0.95, a little in from the rim, which a worn stick or a round gate may never reach) it reads 1. In between, the length past the inner zone is rescaled to 0..1 and shaped by `curve`, and the push keeps the hand's own angle at every distance. A stick halfway between its dead zone and its rim at 30 degrees reads 30 degrees and 0.5. `stick = "LeftStick"` reads `LeftStickX` and `LeftStickY`; `x` and `y` name any two axes instead. Both axes come from one pad: with `gamepad = "any"`, the pad pushed furthest. `invert_x`, `invert_y` and `scale` work as on an axis.
 
-Scripts read the push with `action_vec2(name)`, a map `#{x, y}` of length 0 to 1. `action_value` is its length and `is_action_pressed` is true while it's pushed. Any other action reads `#{x: action_value(name), y: 0}`. A package reads the same through `InputState::action_vec2` on the input its contexts lend. An `axis2d` action takes only `gamepad_stick` bindings, and a `gamepad_stick` binding only an `axis2d` action: the config is refused, naming the action, when one is in the other. Keys and the touch controls' sticks don't drive an `axis2d` action yet.
+Scripts read the push with `action_vec2(name)`, a map `#{x, y}` of length 0 to 1. `action_value` is its length and `is_action_pressed` is true while it's pushed. Any other action reads `#{x: action_value(name), y: 0}`. A package reads the same through `InputState::action_vec2` on the input its contexts lend. An `axis2d` action takes `gamepad_stick` bindings and keys with a `vector` (next section), and those only go on an `axis2d` action: the config is refused, naming the action, when one is in the other.
+
+#### Keys and touch sticks on one push
+
+One `axis2d` action can carry every scheme a game offers, so a script reads `action_vec2("walk")` and never asks which device moved it (#1828). Each key names the direction it pushes:
+
+```toml
+[actions.walk]
+kind = "axis2d"
+bindings = [
+    { type = "key", code = "KeyW", vector = [0, 1] },
+    { type = "key", code = "KeyA", vector = [-1, 0] },
+    { type = "key", code = "KeyS", vector = [0, -1] },
+    { type = "key", code = "KeyD", vector = [1, 0] },
+    { type = "gamepad_stick", stick = "LeftStick" },
+]
+
+[[touch_controls.sticks]]
+action = "walk"                    # the whole stick, both axes, as one push
+```
+
+The held keys' vectors are summed and the sum held to length 1, so W and D together read `(0.707, 0.707)`, no faster than W alone, and W with S cancels. A key's `scale` multiplies its vector. A key on an `axis2d` action without a `vector` is refused, and so is a `vector` on any other kind of action. The keys, the stick and an on-screen stick add, as a stick and a second stick always have.
+
+An on-screen stick's `action` reads its deflection as one push, x right and y up, on the unit circle with its own dead zone cut out ([Touch Controls](touch-controls.md#sticks)); `action_value` of the action is its length. It can sit beside the stick's `x`/`y` and direction actions.
 
 **A response curve** shapes any analog binding after its dead zone: `gamepad_stick` (the push's length), `gamepad_axis` (before `invert`, `direction` and `threshold`) and `gamepad_button` (a trigger's travel). It is written one of three ways:
 
@@ -925,7 +946,7 @@ The backend lives in `flint-runtime` (`flint_runtime::pad`), beside `InputState`
 Bindings can be remapped at runtime from Rust (scripts have no rebinding function): `InputState::rebind_action` sets a binding directly, and the player captures one from the next input:
 
 1. Call `PlayerApp::begin_rebind_capture(action, mode)` to enter capture mode
-2. The next physical input (key press, mouse click, or gamepad button/axis) becomes the new binding
+2. The next gamepad button, or an axis pushed past 0.45, becomes the new binding. For an `axis2d` action an axis binds the whole stick it is one of: pushing the right stick, in any direction, writes `{ type = "gamepad_stick", stick = "RightStick" }` with the default dead zones (#1828). A trigger can't steer one, so a capture for an `axis2d` action passes over it and waits for a stick. For any other action an axis binds the side it went (`gamepad_axis` with a `direction` and a `threshold` of 0.35)
 3. The mode determines conflict resolution:
    - **Replace** --- clear all existing bindings, set the new one
    - **Add** --- append to the binding list (allows multiple inputs for one action)
