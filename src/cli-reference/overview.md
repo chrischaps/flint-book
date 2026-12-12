@@ -451,28 +451,28 @@ The exit code is 1 when there is an error and 0 otherwise. A warning does not fa
 $ flint check tests/fixtures/scenes/woozy_grove --load-report
 checked 1 scene and 1 file: no problems
 
-check tests/fixtures/scenes/woozy_grove: 1266.8 ms
+check tests/fixtures/scenes/woozy_grove: 1058.9 ms
   pass                    ms   share  count
-  project              197.5   15.6%      2
-  schemas               65.5    5.2%      1
-  parse + diagnose     134.6   10.6%      1
-  scene build          111.7    8.8%      1
-  effects               31.8    2.5%      2
-  procgen specs         34.3    2.7%      1
-  package checks         0.2    0.0%      1
-  assets                40.5    3.2%      1
-  styles + looks       299.0   23.6%      3
-  tables                 4.3    0.3%      2
-  constraints            0.4    0.0%      1
-  references            10.5    0.8%      1
-  script search        308.1   24.3%      1
-  scripts               21.0    1.7%      2
-  not named              7.4    0.6%
-  slowest scenes:    1032.7 ms  tests/fixtures/scenes/woozy_grove/woozy_grove.scene.toml
+  project              312.0   29.5%      2
+  schemas               98.5    9.3%      1
+  parse + diagnose     176.1   16.6%      1
+  scene build          150.4   14.2%      1
+  effects                3.4    0.3%      2
+  procgen specs         40.5    3.8%      1
+  package checks         0.6    0.1%      1
+  assets                71.7    6.8%      1
+  styles + looks       115.0   10.9%      3
+  tables                 6.1    0.6%      2
+  constraints            0.6    0.1%      1
+  references            14.8    1.4%      1
+  script search         14.1    1.3%      1
+  scripts               30.1    2.8%      2
+  not named             25.0    2.4%
+  slowest scenes:     681.2 ms  tests/fixtures/scenes/woozy_grove/woozy_grove.scene.toml
   slowest scripts: none
 ```
 
-A row is a pass's own time: a folder's user styles compile inside the first scene's parse, and they count once, as `styles + looks`. So the rows and `not named` add up to the total. `count` is how many times the pass ran. `project` is the manifest, the walk over the project's files and its Cargo files. `script search` finds each scene's scripts, which loads the scene's world to see a prefab's. `scripts` builds the script API and compiles and checks every script. The slowest scenes are each scene's whole time, its folder's schemas included the first time the folder is seen. The slowest scripts are each file's read, compile and check. These timings are from a debug build.
+A row is a pass's own time: a folder's user styles compile inside the first scene's parse, and they count once, as `styles + looks`. So the rows and `not named` add up to the total. `count` is how many times the pass ran. `project` is the manifest, the walk over the project's files and its Cargo files. `script search` finds each scene's scripts in the world the scene pass built, so a prefab's count and the scene loads once; `flint script check <scene>`, which has no scene pass, loads it for the search. `scripts` builds the script API and compiles and checks every script. The slowest scenes are each scene's whole time, its folder's schemas included the first time the folder is seen. The slowest scripts are each file's read, compile and check. These timings are from a debug build.
 
 Under `--json` the document gains `load`: `kind` (`"check"`), `name`, `total_ms`, `passes` of `pass`/`ms`/`count`, `unnamed_ms`, `slowest_scenes` and `slowest_scripts` of `name`/`ms`. To time a scene's own load with no window, use `flint render --load-report`.
 
