@@ -1250,6 +1250,7 @@ to, before anything opens:
 | `--anim-time` | a model's or effect's `--render` still |
 | `--clip`, `--layer`, `--sequence`, `--sequence-loop`, `--anim-speed`, `--no-animate`, `--pose-bone`, `--show-skeleton` | model |
 | `--preset` | particles |
+| `--show-scatter` | terrain |
 
 The camera flags lay themselves over the editor's own framing (the model
 auto-fitted, the terrain from above, the scene's `[camera]`), so a flag left
@@ -1280,6 +1281,12 @@ side, in the order the editor's tabs list them, and the command prints that
 order. The track editor's still is the scene from the editor's camera with the
 spline over it, as the window draws it: the curve, the thin polygon joining
 its control points, and each point as a numbered white disc.
+With `--show-scatter` the terrain editor's still shows where each
+`[[scatter]]` rule grows, as the window does with G: a dot where each tree a
+scene would plant stands, in its rule's colour, and a legend of each rule's
+count, which the command prints too (`scatter: pines 221 (placed in 6 ms)`).
+Without it the still has no dots (Flint#2277, [A stand where the recipe
+says](../concepts/terrain.md#a-stand-where-the-recipe-says)).
 
 ```bash
 flint edit flint-examples/sweep_garden.scene.toml --spline --render track.png  # the track and its handles
