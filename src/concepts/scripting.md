@@ -2240,6 +2240,8 @@ That face then leads egui's default family, for the script HUD's unnamed text an
 
 `draw_ring` / `draw_arc` angles are **degrees from 12 o'clock, clockwise on screen**: `0` is up, `90` is right, `180` is down, `270` is left. `end_deg` must exceed `start_deg`; a sweep larger than 360 is clamped to a full circle. A radial progress dial that fills clockwise from the top is therefore `draw_ring(cx, cy, 40.0, 50.0, 0.0, 360.0 * progress, ...)`. Sectors are tessellated at roughly one segment per 3 degrees (6 to 180 segments).
 
+`draw_arc`'s opts take `dash: [on, off]` in points, as the outlines do: `draw_arc(cx, cy, 40.0, 0.0, 270.0, #{thickness: 4.0, dash: [6.0, 4.0]})` draws the arc's band in dashes, the first starting at `start_deg`. A whole turn's pattern is stretched a little so it closes without a seam.
+
 #### Clipping
 
 <!-- script-api:begin push_clip pop_clip -->
@@ -2483,6 +2485,7 @@ y = 10
 | `layout` | string | `"stack"` | Child flow: `stack` (vertical; `vertical` is the same) or `horizontal` |
 | `margin_bottom` | float | `0` | Space below element in flow layout |
 | `border_color`, `border_width` | [r,g,b,a], float | `[1,1,1,1]`, `0` | An outline round a panel, button, list or slider; on while `border_width` is above 0 |
+| `border_dash` | [on, off] | --- | The border cut into dashes, `on` points drawn and `off` left out, as the draws' `dash` key; a `rect` element's outline takes it too. Unset, or with no gap, the border is solid; a dash of nothing or a gap below nothing is a problem `load_ui` and `flint check` name |
 | `knob_color` | [r,g,b,a] | `[1,1,1,1]` | A slider's knob, drawn when `radius` is above 0 (its track is `bg_color`, its fill `color`) |
 | `scrollbar_color`, `scrollbar_width` | [r,g,b,a], float | `[1,1,1,0.35]`, `3` | A scrolling list's thumb, drawn along its far edge while its items overflow; width 0 draws none |
 | `placeholder_color`, `caret_color` | [r,g,b,a] | `[1,1,1,0.4]`, `[1,1,1,1]` | A `text_input`'s placeholder text, and its caret (its text is `color`) |
