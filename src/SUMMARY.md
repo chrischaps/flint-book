@@ -45,6 +45,7 @@
 - [Terrain](concepts/terrain.md)
 - [Grass on Any Ground](concepts/grass-ground.md)
 - [Ocean](concepts/ocean.md)
+- [Caves](concepts/cave.md)
 - [Particles](concepts/particles.md)
 - [2D Sprites](concepts/sprites-2d.md)
 
