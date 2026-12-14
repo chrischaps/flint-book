@@ -261,7 +261,7 @@ Would write (--dry-run built nothing):
   flint         C:/games/my_game/engine/target/debug/flint.exe
 ```
 
-The same steps as a picture. A game with packages of its own takes the branch on the right: `flint build` writes a small launcher crate for the project in the engine's `launch/` folder, which lists the engine's packages and then the game's, and builds that in place of the stock pair. Either way the binaries land in the engine's `target/` folder.
+The same steps as a picture. A game with packages of its own takes the branch on the right: `flint build` writes a small launcher crate for the project in the engine's `launch/` folder, which lists the engine's packages and then the game's, and builds that in place of the stock pair. Either way the binaries land in the engine's `target/` folder: the stock pair in `target/debug/` (or `release/`), a launcher's in a folder of the game's own, `target/debug/flint-games/<game id>/`.
 
 ```mermaid
 flowchart TB
@@ -274,8 +274,8 @@ flowchart TB
     q -- "yes" --> launch["a launcher crate written in engine/launch/<br/>the engine's packages, then the game's"]
     launch --> lbuild["cargo build of the launcher<br/>its flint-player and flint"]
     stock --> bins["engine/target/debug or release<br/>flint-player and flint"]
-    lbuild --> bins
-    class toml,man,bins file
+    lbuild --> kept["engine/target/debug/flint-games/ID<br/>the game's own flint-player and flint"]
+    class toml,man,bins,kept file
     class plan,feat,q,stock,launch,lbuild kernel
 ```
 
@@ -365,7 +365,7 @@ When a listed game package has Rust (`[rust] player` or `cli` in its manifest), 
 launcher  flint-launch-lantern (engine/launch/lantern, written by this build): flint-player and flint with engine, debug-hud, procgen, toy
           toy-package (toy's): player, cli
 
-cargo build -p flint-launch-lantern --bin flint-player --bin flint
+cargo build -p flint-launch-lantern --bin flint-launch-lantern-player --bin flint-launch-lantern-flint
 ```
 
 The line under `launcher` is each of the package's crates, with the features the launcher turns on in it. A game package's manifest can have the two tables an engine package's has ([Packages](../concepts/packages.md)), and the launcher reads them itself:
@@ -380,7 +380,7 @@ features = ["toy-package/debug-hud"]   # on unless flint.toml says debug-hud = f
 
 A `[rust.devices]` line is on when the build has that device, so `flint build --without sound` builds the crate without `device`. A `[with.<other>]` line is on when the build has `<other>`: a standard package unless `[packages]` sets it to `false`, a feature package only when `[packages]` lists it, and any package when there is no `[packages]` table. Both name `crate/feature`, and the crate must be one of the package's `[provides] crates`. A crate that only such a line names joins the launcher while the line is on. `flint build --dry-run` shows the result before anything is built (`launcher.crates` in its JSON).
 
-The binaries land where the stock ones do. The stock `flint` and `flint-player` can't run the package's code, so with it listed they stop with the `unbuilt-package` error below. Nor can the web player, which is the engine's own page: `flint export web` of a game whose list lets in a game package with `[rust] player` stops before writing anything, naming the package. To take a package out, delete its folder and its `[packages]` line: the next `flint build` removes the launcher it wrote and builds the stock pair again.
+The launcher's binaries are linked under its own name, so no other game's build and no stock build writes them, and then copied to `target/debug/flint-games/<game id>/` as `flint-player` and `flint` (`--release` puts them under `release/`). The build's last lines, and `binaries` in its JSON, name them there. Two games built from one engine checkout each keep their own pair at once, and building one again with nothing changed links and copies nothing. The stock `flint` and `flint-player` can't run the package's code, so with it listed they stop with the `unbuilt-package` error below. Nor can the web player, which is the engine's own page: `flint export web` of a game whose list lets in a game package with `[rust] player` stops before writing anything, naming the package. To take a package out, delete its folder and its `[packages]` line: the next `flint build` removes the launcher it wrote and builds the stock pair again.
 
 **Which to use.** Write a game package for anything the engine's packages could have been: components and scene subsystems, a hand in each fixed physics step, script modules, commands. A game package gets the same hooks as the engine's, `flint check` knows its components, and leaving it out takes all of it out. Keep a [game binary](#a-games-own-binary) when you need what only an embedder has: your own `main`, window or event-loop setup, or a `PlayerExtension` you already have and don't want to move yet. `PlayerExtension` gets no new hooks; new ones go on `Subsystem` ([ADR 0137](https://github.com/chrischaps/Flint/blob/main/docs/adr/0137-the-public-package-api.md), decision 7). A build can do both.
 
