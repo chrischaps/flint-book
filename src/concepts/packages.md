@@ -131,7 +131,7 @@ default = "https://github.com/someone/flint-fork"
 source    toy 0.2.0 from https://github.com/someone/flint-toy (toy-v0.2.0, 05cfa2fceb16): the newest release of "^0.2" for engine 0.1.0; 0.3.0 is newer and needs engine ^9.0 (this game's is 0.1.0)
 ```
 
-Every other command reads `.flint/packages/` and never fetches: `flint package list` names each package's `source`, and `flint check`, `play` and `render` see the fetched package's schemas and script modules. With the folder missing, or written for another line, `flint check` reports a `bad-manifest` error naming `flint build`. The web player has no launcher for a fetched package yet: `flint build --web` and `flint export web` refuse a game that names a source.
+Every other command reads `.flint/packages/` and never fetches: `flint package list` names each package's `source`, and `flint check`, `play` and `render` see the fetched package's schemas and script modules. With the folder missing, or written for another line, `flint check` reports a `bad-manifest` error naming `flint build`. The web player takes a fetched package as the desktop does, in a launcher of the game's: `flint build --web` builds it, and `flint export web` holds the folder's player to the version and source each game took (`player.json`'s `built_in`).
 
 ### `flint.lock`: what resolved, committed
 
