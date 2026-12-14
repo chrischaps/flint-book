@@ -182,6 +182,19 @@ flint playtest demos/cascade/cascade.scene.toml --render     --expression-timeli
 
 Each state reaches the scripts' `on_expression(state)` on the frame its `t` falls in, on the playtest's stepped clock, exactly as `flint-player --expression-timeline` delivers it on the game clock; an input script's `expect` lines and the scripts' `test_*` calls see what it did. Physics steps in a playtest, which `flint render --expression-timeline` doesn't, so this is the headless way to look at a station whose bodies have to fall first. A timeline that is missing or doesn't parse is a run that didn't start (`start_failed`), naming the file. There is no `--expression-listen`: a playtest runs as fast as it steps, so nothing outside the process could time a state to it.
 
+## Starting somewhere else: `--set`
+
+A playtest starts where the scene file says. When a game keeps its start state in a component (which screen it opens on, where the player stands, how much health is left), a test of something deep in the level would have to play its way there from the title screen first, or run on a copy of the scene. `--set` starts it there instead, with the keys `flint render --set` takes:
+
+```bash
+flint playtest scenes/level1.scene.toml --set player.health.current_hp=1 \
+    --input-script playtests/last_hit.txt
+```
+
+`<entity>.<component>.<field>=v` is written into the scene's world after it loads, before its subsystems are built and before any script's top level or `on_init` runs, so `on_init` reads 1 and so does the input script's first `expect`. The value is checked as `flint render` checks it: read as the component's schema types the field and held to its `min` and `max`, and an entity, component or field the scene doesn't have stops the run before it starts (`start_failed`), naming what is there and the nearest name. The flag repeats, and the keys are laid in the order given. `post.<key>=v` and `<style>.<key>=v` are laid over the run's post processing (the scene's and any look a script shows), which a `--render` run draws; a style key leaves the style on or off as it was.
+
+Only the first scene is staged. A scene a transition loads starts as its file says, and the file itself is never written.
+
 ## Starting from a save: `--save-from`
 
 A playtest begins with an empty `persist_*` store, which tests a new player. To test a returning one, a save from an older version of the game, or a save that got corrupted, start it from a file:

@@ -1161,6 +1161,7 @@ flint playtest scenes/level1.scene.toml --timeout 30 --strict --dump player --js
 flint playtest scenes/level1.scene.toml --test-script playtests/coins.rhai --timeout 30
 flint playtest scenes/level1.scene.toml --render --screenshot shots/t2.png --screenshot-at 2
 flint playtest scenes/menu.scene.toml --save-from saves/v1_halfway.toml --json
+flint playtest scenes/level1.scene.toml --set player.health.current_hp=1 --input-script playtests/last_hit.txt
 flint playtest scenes/show.scene.toml --render --expression-timeline shots/06.timeline.json --screenshot shots/06.png --screenshot-at 9
 ```
 
@@ -1174,6 +1175,7 @@ flint playtest scenes/show.scene.toml --render --expression-timeline shots/06.ti
 | `--frame-step <s>` | Game seconds a frame (default 1/60) |
 | `--seed <n>` | `random()`'s seed (default: every stepped run's) |
 | `--strict` | A warning while the scene loads fails the run, and so does anything `flint check` finds in the scene |
+| `--set <key>=<value>` | Start the run staged (repeatable), with `flint render --set`'s keys: `<entity>.<component>.<field>=v` written into the scene's world before any script's `on_init`, `post.<key>=v` and `<style>.<key>=v` over its post processing (see [Playtesting](../guides/playtesting.md#starting-somewhere-else---set)) |
 | `--save-from <file>` | Start from this save file, loaded as the player loads one (its version and `on_persist_migrate`, a file that doesn't parse); the run writes nothing and the file is left as it is |
 | `--dump <entity>` | Put the entity's components at the end in the report (repeatable) |
 | `--report <file>` | Write the JSON report to this file as well |
