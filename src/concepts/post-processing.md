@@ -181,21 +181,21 @@ Fog reaches **everything drawn, at any distance** ([ADR 0078](https://github.com
 
 ## Volumetric Lighting (God Rays)
 
-Volumetric lighting simulates light scattering through participating media (dust, fog, haze), producing visible shafts of light (god rays). The effect ray-marches from each pixel toward the camera, sampling the shadow map at each step to determine whether that point in space is lit or in shadow.
+Volumetric lighting simulates light scattering through participating media (dust, fog, haze, water), producing visible shafts of light: a sun's god rays, a lamp's beam, a glow round a point light. The effect ray-marches each pixel's view ray, asking at each step how much light reaches that point in the air and how much of it the air throws toward the eye.
 
 ### How it works
 
-1. For each screen pixel, reconstruct its world position from the depth buffer
-2. March `volumetric_samples` steps along the view ray from the pixel back toward the camera
-3. At each step, project the position into shadow-map space and sample the cascaded shadow map
-4. Accumulate light contribution where the sample is not in shadow, applying exponential decay
-5. The resulting volumetric texture is additively blended into the scene during the composite pass
+1. For each screen pixel (at half resolution), reconstruct its world position from the depth buffer
+2. March `volumetric_samples` steps along the view ray from the camera toward it, the start of each ray jittered by a little noise so the steps don't show as bands
+3. At each step, gather the light there: each directional light with a `volumetric_intensity` through the sun's cascaded shadow map, each spot with one inside its cone and each point light with one inside its `range`, the spot and point light that cast shadows through their own maps
+4. Weight it by the phase function (`volumetric_anisotropy`), by what the medium takes on the way back to the eye (`volumetric_extinction`) and by the step's decay, and add it up
+5. The resulting texture is blurred and added to the scene in the composite pass: before the fog, or over it with `volumetric_over_fog`
 
-Because volumetric lighting depends on the shadow map, it requires at least one directional light with shadows enabled. The effect is disabled when shadows are off.
+A sun's shafts need its cascades, so they are off when the scene's shadows are; a lamp's beam doesn't, and the pass runs for a spot or point light with a `volumetric_intensity` in a scene with no sun at all. Only the one spot and one point light that cast shadows (`cast_shadows`, see [Lighting](lighting.md)) stop their beams at what stands in them; the others shine through walls in the air, as they do on surfaces.
 
 ### Per-light configuration
 
-Each directional light can control its volumetric contribution independently via its `light` component (see [Lighting](lighting.md) for the full component):
+Each light controls its volumetric contribution through its `light` component (see [Lighting](lighting.md) for the full component):
 
 ```toml
 [entities.sun.light]
@@ -209,8 +209,22 @@ volumetric_color = [1.0, 0.88, 0.6]      # tint for the light shafts
 
 | Light field | Type | Default | Description |
 |-------------|------|---------|-------------|
-| `volumetric_intensity` | f32 | `0.0` | Per-light god ray strength (0 = disabled for this light) |
-| `volumetric_color` | [f32; 3] | light color | Tint color for the shafts from this light |
+| `volumetric_intensity` | f32 | `0.0` | How strongly the light shows in the air (0 = not at all). A directional light's god rays; a spot's beam and a point light's glow, each a share of the light's own colour and intensity |
+| `volumetric_color` | [f32; 3] | light color | Directional only: tint for the shafts from this light |
+
+A lamp's beam:
+
+```toml
+[entities.lamp.light]
+type = "spot"
+direction = [1.0, -0.16, 0.0]
+color = [1.0, 0.84, 0.6]
+intensity = 90
+range = 22
+outer_angle_deg = 24
+cast_shadows = true          # the beam stops at what it hits
+volumetric_intensity = 5
+```
 
 ### Global scene settings
 
@@ -223,6 +237,9 @@ The `[post_process]` block controls the overall volumetric pass:
 | `volumetric_density` | f32 | `1.0` | Scattering density multiplier |
 | `volumetric_max_distance` | f32 | `100.0` | Maximum ray-march distance from camera |
 | `volumetric_decay` | f32 | `0.98` | Exponential decay per step (closer to 1.0 = shafts extend further) |
+| `volumetric_anisotropy` | f32 | `0.8` | How far forward the air throws light (Henyey-Greenstein g, -0.95 to 0.95). At 0.8 shafts are bright looking toward the light and faint from behind it; near 0 a lamp's beam shows from every side |
+| `volumetric_extinction` | f32 | `0.0` | What a metre of the medium takes from a shaft's light on its way to the eye: past a few metres a beam fades into murk |
+| `volumetric_over_fog` | bool | `false` | Add the shafts after the fog instead of before it. A dark fog otherwise swallows a lamp's beam by the depth of the wall behind it; over it, the beam cuts the dark |
 
 ### Example: dungeon window
 
@@ -245,6 +262,23 @@ volumetric_color = [1.0, 0.88, 0.6]
 ```
 
 High `volumetric_density` with a short `volumetric_max_distance` and `decay` close to 1.0 produces thick, concentrated shafts --- good for dusty interiors. For outdoor haze, use lower density and longer distance.
+
+### Example: a lamp in the dark
+
+```toml
+[post_process]
+volumetric_enabled = true
+volumetric_samples = 96
+volumetric_density = 3.0
+volumetric_anisotropy = 0.3      # the beam shows from the side
+volumetric_extinction = 0.03
+volumetric_over_fog = true       # the beam cuts the black fog
+fog_enabled = true
+fog_color = [0.0, 0.0, 0.0]
+fog_density = 0.04
+```
+
+with the spot above. A spot's beam and a point light's glow fall off with the light's own window to its `range` over an inverse square held within a metre of the lamp, so a march's few samples find no bright spike at the bulb.
 
 ## Kuwahara (Painterly Filter)
 
@@ -646,7 +680,7 @@ When the post-processing pipeline is active, the engine sets `enable_tonemapping
 2. **Depth of field** --- CoC-weighted disc gather from the same source
 3. **Chromatic aberration** --- radial red/blue channel split. Red and blue are read through the same radial blur and depth of field as green, at their offsets, so the split never separates a blurred channel from a sharp one (an emissive edge out of focus stays its own colour, #1156). With neither blur on it is two plain reads; with depth of field on it is the gather three times
 4. **SSAO** --- multiplies by the AO texture
-5. **Volumetric** --- adds the god-ray texture
+5. **Volumetric** --- adds the volumetric texture (after the fog instead, step 7, with `volumetric_over_fog`)
 6. **Bloom** --- adds the bloom texture at `bloom_intensity`
 7. **Fog** --- blends fog color by depth and optional height falloff, still in linear HDR
 8. **Exposure** and **ACES tonemapping** --- maps HDR to displayable range; with `auto_exposure` the exposure is the one the meter adapted to this frame, measured before bloom

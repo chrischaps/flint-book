@@ -66,7 +66,7 @@ outer_angle_deg = 23
 | `inner_angle` | spot | f32 | `0.3` | The older form, radians; read when `inner_angle_deg` is unset |
 | `outer_angle` | spot | f32 | `0.5` | The older form, radians; read when `outer_angle_deg` is unset |
 | `cast_shadows` | spot, point | bool | `false` | The light casts a shadow from a shadow map of its own (a cube of six for a point light), softened by `source_radius`; one spot and one point light cast, the first of each by name that asks ([Spot light shadows](#spot-light-shadows), [Point light shadows](#point-light-shadows)) |
-| `volumetric_intensity` | directional | f32 | `0.0` | God-ray strength for this light; see [Post-Processing](post-processing.md#volumetric-lighting-god-rays) |
+| `volumetric_intensity` | all | f32 | `0.0` | How strongly the light shows in the air: a directional light's god rays, a spot's beam, a point light's glow; see [Post-Processing](post-processing.md#volumetric-lighting-god-rays) |
 | `volumetric_color` | directional | [f32; 3] | light color | Tint of the shafts |
 
 The same fields are the engine's `light` schema (`schemas/components/light.toml`), so `flint schema light` prints them from a terminal, with each fallback in its description. Only `color` and `intensity` carry a schema default: a default is written into the component at load, so `range` given one would beat an authored `radius`, and `type` given one would hide a light that forgot it.
