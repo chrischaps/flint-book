@@ -532,7 +532,7 @@ Game loop infrastructure for interactive scenes:
 Rapier 3D integration:
 - `PhysicsWorld` --- manages Rapier rigid body and collider sets, raycasting via `EntityRaycastHit`
 - `PhysicsSync` --- bridges TOML component data to Rapier bodies, maintains collider-to-entity mapping
-- `move_character_masked` --- the sweep a controller moves a collider with; `drive(entity)` marks a kinematic body its controller moves itself, so the step leaves it be
+- `move_character_masked` --- the sweep a controller moves a collider with; `drive(entity)` marks a kinematic body its controller moves itself, so the step leaves it be; `draw_itself(entity)` marks a dynamic body its package draws between steps itself (a game's skier, #2303), so a write to its transform isn't a move and physics draws it no offset of its own, while the step still writes its pose back
 - Uses kinematic bodies for player control, static bodies for world geometry. The first-person walker is `flint-first-person`'s since #1618
 
 ### flint-audio
