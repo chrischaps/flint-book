@@ -280,6 +280,12 @@ sheen_strength = 0.15
 | `sheen_strength` | f32 | `0.0` | Rim strength. No energy compensation, so keep it at or below about 0.3 ([ADR 0048](https://github.com/chrischaps/Flint/blob/main/docs/adr/0048-clay-lighting-levers-oren-nayar-and-sheen.md)) |
 | `shadows` | bool | `true` | `false`: the scene casts no shadows, whatever the quality tier or F4 say; they keep their own setting for the next scene (#627) |
 | `default_lights` | bool | `true` | `false`: a scene with no light entities is lit by its ambient (and emission) alone, not the built-in key and fill (#627) |
+| `water_absorption` | [f32; 3] | none | The scene is under water: what a metre of it takes of red, green and blue from light passing through ([below](#under-water)) |
+| `water_surface` | f32 | none | The water's surface height: under it the sun's light has come down through the water |
+| `caustics` | f32 | `0.0` | Strength, 0--1, of the net of bright lines the surface throws under the strongest sun. Needs `water_surface` |
+| `caustics_scale` | f32 | `2.5` | Metres across the caustics' longest ripple |
+| `caustics_speed` | f32 | `1.0` | How fast the caustics move; 0 holds them still |
+| `caustics_depth` | f32 | `12.0` | Metres under the surface at which the caustics are half gone and soft |
 
 Fog is **not** here; it lives in `[post_process]`.
 
@@ -341,9 +347,33 @@ flint render scene.toml --oren-nayar 0.7 --sheen-strength 0.15 --sheen-color 1,0
     --set post.grade_gain=1.04,1,0.94 --set post.ssao_samples=16
 ```
 
+### Under water
+
+Six keys put a scene under water (#2313). Water takes red first, then green, and lets blue through furthest; `water_absorption` says how much of each a metre of it takes. Clear sea water is about `[0.35, 0.06, 0.03]`; a greener, murkier water takes more green.
+
+```toml
+[environment]
+water_absorption = [0.21, 0.055, 0.032]
+water_surface = 10.0
+caustics = 0.9
+caustics_scale = 2.2
+caustics_depth = 14.0
+```
+
+![A floor and pillars ten metres under water](../images/under-water.png)
+
+*`tests/fixtures/scenes/underwater.scene.toml`: the sun comes down green-blue through ten metres of water, the surface's caustics net the floor and the shafts between the pillars, and a warm lamp on the floor is orange beside it and cooler a few metres off.*
+
+- **A lamp's light** (point and spot) loses `water_absorption` over its way to the surface it lights, so a warm lamp goes green and then blue with distance. With no `water_surface` that is all the water does: a flooded room lit only by lamps needs nothing else.
+- **The sun's light**, under `water_surface`, is what the water above left of it: the distance down from the surface along the light's slant. Above the surface the sun is as it was.
+- **The god rays** lose it twice, from the surface down to each sample and from the sample to the eye, and over `water_surface` they light no air, so a shaft starts at the water.
+- **Caustics** are the moving net of bright lines a rippled surface focuses onto what lies under it. They fall on the strongest directional light's surfaces and through its god rays, laid across the light so they lie on a floor and run down a wall alike. Sharp just under the surface, they soften and fade with depth (`caustics_depth`). The net moves with the frame's clock, so `flint render --time 0,0.5,1` draws it moving. It needs no texture and never repeats: the surface is a sum of seven bent ripples, and the brightness is where neighbouring rays through it land together.
+
+The shared lighting carries it, so meshes, skinned meshes and the terrain see the same water. Grass and the ocean light themselves and don't take it yet, and nothing draws the surface seen from below (Snell's window): a game stands a pane of its own there. With none of the keys every factor is exactly 1, and a scene draws byte for byte as before.
+
 ## Runtime Control
 
-The Rendering & Effects menu's **Lighting** section exposes all six `[environment]` levers with a Reset button, plus shadow enable and resolution under **Shadows**. In code, `SceneRenderer` offers `set_ambient` / `reset_ambient`, `set_diffuse_wrap`, `set_oren_nayar`, `set_sheen`, `set_shadow_resolution`, and `lighting_levers()` to read the current state back for seeding UI.
+The Rendering & Effects menu's **Lighting** section exposes all six `[environment]` levers with a Reset button, plus shadow enable and resolution under **Shadows**. In code, `SceneRenderer` offers `set_ambient` / `reset_ambient`, `set_diffuse_wrap`, `set_oren_nayar`, `set_sheen`, `set_water` / `water`, `set_shadow_resolution`, and `lighting_levers()` to read the current state back for seeding UI.
 
 Scripts do not currently have bindings for these levers; they are a per-scene look, not a per-frame effect. For per-frame mood changes use the sticky post-process overrides on the [Post-Processing](post-processing.md#from-scripts) page.
 
