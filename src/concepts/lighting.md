@@ -282,7 +282,7 @@ sheen_strength = 0.15
 | `default_lights` | bool | `true` | `false`: a scene with no light entities is lit by its ambient (and emission) alone, not the built-in key and fill (#627) |
 | `water_absorption` | [f32; 3] | none | The scene is under water: what a metre of it takes of red, green and blue from light passing through ([below](#under-water)) |
 | `water_surface` | f32 | none | The water's surface height: under it the sun's light has come down through the water |
-| `caustics` | f32 | `0.0` | Strength, 0--1, of the net of bright lines the surface throws under the strongest sun. Needs `water_surface` |
+| `caustics` | f32 | `0.0` | Strength, 0--1, of the net of bright lines the surface throws under each sun. Needs `water_surface` |
 | `caustics_scale` | f32 | `2.5` | Metres across the caustics' longest ripple |
 | `caustics_speed` | f32 | `1.0` | How fast the caustics move; 0 holds them still |
 | `caustics_depth` | f32 | `12.0` | Metres under the surface at which the caustics are half gone and soft |
@@ -367,9 +367,9 @@ caustics_depth = 14.0
 - **A lamp's light** (point and spot) loses `water_absorption` over its way to the surface it lights, so a warm lamp goes green and then blue with distance. With no `water_surface` that is all the water does: a flooded room lit only by lamps needs nothing else.
 - **The sun's light**, under `water_surface`, is what the water above left of it: the distance down from the surface along the light's slant. Above the surface the sun is as it was.
 - **The god rays** lose it twice, from the surface down to each sample and from the sample to the eye, and over `water_surface` they light no air, so a shaft starts at the water.
-- **Caustics** are the moving net of bright lines a rippled surface focuses onto what lies under it. They fall on the strongest directional light's surfaces and through its god rays, laid across the light so they lie on a floor and run down a wall alike. Sharp just under the surface, they soften and fade with depth (`caustics_depth`). The net moves with the frame's clock, so `flint render --time 0,0.5,1` draws it moving. It needs no texture and never repeats: the surface is a sum of seven bent ripples, and the brightness is where neighbouring rays through it land together.
+- **Caustics** are the moving net of bright lines a rippled surface focuses onto what lies under it. Each directional light throws its own (#2318), on its surfaces and through its god rays, laid across the light so they lie on a floor and run down a wall alike. Through the edge of the strongest sun's shadow the net fades and softens with the light, rather than running sharp up to the shadow. Sharp just under the surface, they soften and fade with depth (`caustics_depth`). The net moves with the frame's clock, so `flint render --time 0,0.5,1` draws it moving. It needs no texture and never repeats: the surface is a sum of seven bent ripples, and the brightness is where neighbouring rays through it land together.
 
-The shared lighting carries it, so meshes, skinned meshes and the terrain see the same water. Grass and the ocean light themselves and don't take it yet, and nothing draws the surface seen from below (Snell's window): a game stands a pane of its own there. With none of the keys every factor is exactly 1, and a scene draws byte for byte as before.
+The shared lighting carries it, so meshes, skinned meshes and the terrain see the same water, and since #2318 grass and the ocean do too: a blade and the ground beside it at one depth take the same tint, the net runs on across a meadow, a lantern's light on the blades and the sea loses its red over the distance, and an ocean under a higher `water_surface` takes the sun's tint (but no net: it is the surface that throws one). Nothing draws the surface seen from below (Snell's window): a game stands a pane of its own there. With none of the keys every factor is exactly 1, and a scene draws byte for byte as before.
 
 ## Runtime Control
 
