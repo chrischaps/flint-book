@@ -1659,7 +1659,7 @@ fn on_event(name, data) {
 - **The name** is a plain name, never a path: letters, digits, `_`, `-` and spaces, up to 64, with `.png` optional. A name with a folder in it is a script error at the call. A picture is never written over: a second `debrief` is `debrief-2.png`.
 - **`#{ ui: false }`** copies the frame before the HUD is drawn, so nothing a script drew, no UI document and none of the debug panels is in it.
 - **The answer** comes to `on_event`: `screenshot_saved` with `#{ name, path, width, height }` once the file is on the disk, usually a frame or two later, or `screenshot_failed` with `#{ name, error }`. The copy is read back off the frame and written by another thread, so asking costs the frame next to nothing. Under `--frame-step` (and in a playtest) the frame waits for the write, so the event comes on the same frame every run.
-- **Where**: `Pictures/<game id>/` in the player's pictures folder (`Pictures/Flint/` for a game with no `[project] id`), or `pictures/` inside `--save-dir`. A rendered `flint playtest` writes into `--pictures-dir`, by default `flint-playtest-pictures` in the temp folder, so a test run never fills a player's folder.
+- **Where**: `Pictures/<game id>/` in the player's pictures folder (`Pictures/Flint/` for a game with no `[project] id`), or `pictures/` inside `--save-dir`. In a browser the picture arrives as a download of that name (`debrief.png`, the size of the canvas), and `path` is the file's name: the browser encodes the PNG off the frame, and numbers a second `debrief.png` itself. A browser that blocks the download (a game in a sandboxed frame without `allow-downloads`) doesn't tell the page, so `screenshot_saved` means offered. A rendered `flint playtest` writes into `--pictures-dir`, by default `flint-playtest-pictures` in the temp folder, so a test run never fills a player's folder.
 - **F12** does the same in every game, with the HUD in, named for the game and the time (`skein-2026-12-14_153002.png`): it is the built-in `screenshot` action. A game that wants F12 for something else moves it in `config/input.toml`:
 
   ```toml
@@ -1670,7 +1670,7 @@ fn on_event(name, data) {
   code = "F10"
   ```
 
-Not yet: the web build (a download, [#2351](https://github.com/chrischaps/flint/issues/2351)), Android's gallery ([#2352](https://github.com/chrischaps/flint/issues/2352)), `#{ scale: 2 }` for a picture larger than the window ([#2353](https://github.com/chrischaps/flint/issues/2353): it warns and saves at the window's size), a picture kept as a sprite ([#2354](https://github.com/chrischaps/flint/issues/2354)), and HDR output, whose surface can't be copied. Each says so in `screenshot_failed` (or the warning) rather than failing silently.
+Not yet: Android's gallery ([#2352](https://github.com/chrischaps/flint/issues/2352)), `#{ scale: 2 }` for a picture larger than the window ([#2353](https://github.com/chrischaps/flint/issues/2353): it warns and saves at the window's size), a picture kept as a sprite ([#2354](https://github.com/chrischaps/flint/issues/2354)), and HDR output, whose surface can't be copied. Each says so in `screenshot_failed` (or the warning) rather than failing silently.
 
 ### Game State Machine API
 
