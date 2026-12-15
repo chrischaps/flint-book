@@ -392,6 +392,10 @@ Overrides are merged at the field level, not the component level. If a prefab te
 
 The loader finds a prefab template by [the engine's one search](assets.md#where-the-engine-looks-for-a-file) (kind `prefabs`): `prefabs/` beside the scene, then beside each directory above it up to the project root, then the engine's. A `prefabs/` directory at the project root is found from a scene at any depth.
 
+### Spawning a Prefab at Run Time
+
+A script makes an instance of a template while the game runs with `spawn_prefab("kart", x, y, z)`, which lays out the same entities a scene's instance would, named `kart#1`, `kart#2` and on: [Spawning a prefab](scripting.md#spawning-a-prefab).
+
 ### Previewing Prefabs
 
 Use the CLI to visually inspect a prefab template:
