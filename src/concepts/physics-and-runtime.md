@@ -592,7 +592,7 @@ pub struct EntityRaycastHit {
 
 The function resolves Rapier collider handles back to Flint `EntityId`s through the collider-to-entity map maintained by `PhysicsSync` (a map each way, so a hit or a contact finds its entity at once). An optional `exclude_entity` parameter lets callers exclude a specific entity (typically the shooter) from the results. A ray is on every layer: a collider's own mask doesn't keep it from a ray, only the ray's mask does.
 
-Raycasting is exposed to scripts via the `raycast()` function, whose eighth argument is a mask: a layer's name or an array of names (`raycast(x, y, z, dx, dy, dz, 50.0, ["world", "enemy"])`; an unknown name is a script error naming the nearest). `collision_layers()` lists the names. See [Scripting: Physics API](scripting.md#physics-api) for the script-level interface and examples.
+Raycasting is exposed to scripts via the `raycast()` function, whose eighth argument is a mask: a layer's name or an array of names (`raycast(x, y, z, dx, dy, dz, 50.0, ["world", "enemy"])`; an unknown name is a script error naming the nearest). `collision_layers()` lists the names. A ray has no width; `sphere_cast()` sweeps a sphere instead (Rapier's `cast_shape`, `PhysicsSystem::sphere_cast`), and `overlap_sphere()` / `overlap_box()` list the entities whose colliders touch a volume (`intersections_with_shape`), each taking a `QueryOptions` of a mask, entities to ignore and whether sensors count. See [Scripting: Physics API](scripting.md#physics-api) for the script-level interface and examples.
 
 ### Pushing bodies
 
