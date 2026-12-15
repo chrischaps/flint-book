@@ -1670,7 +1670,35 @@ fn on_event(name, data) {
   code = "F10"
   ```
 
-Not yet: the web build (a download, [#2351](https://github.com/chrischaps/flint/issues/2351)), Android's gallery ([#2352](https://github.com/chrischaps/flint/issues/2352)), `#{ scale: 2 }` for a picture larger than the window ([#2353](https://github.com/chrischaps/flint/issues/2353): it warns and saves at the window's size), a picture kept as a sprite ([#2354](https://github.com/chrischaps/flint/issues/2354)), and HDR output, whose surface can't be copied. Each says so in `screenshot_failed` (or the warning) rather than failing silently.
+Not yet: the web build (a download, [#2351](https://github.com/chrischaps/flint/issues/2351)), Android's gallery ([#2352](https://github.com/chrischaps/flint/issues/2352)), `#{ scale: 2 }` for a picture larger than the window ([#2353](https://github.com/chrischaps/flint/issues/2353): it warns and saves at the window's size), and HDR output, whose surface can't be copied. Each says so in `screenshot_failed` (or the warning) rather than failing silently. A picture to draw in the game rather than keep on the disk is the next section's.
+
+#### Sprites from the frame
+
+`capture_to_sprite(name)` keeps the next frame as a sprite the HUD draws by that name: a save slot's thumbnail, the last shot of a photo mode shown in a frame, a "share your run" card. Nothing is read back or written: the frame is copied and scaled on the GPU, so it costs the frame next to nothing, and `draw_sprite` draws it from the frame after.
+
+```rhai
+fn save_slot(slot) {
+    persist_save();
+    capture_to_sprite(`slot-${slot}`, #{ width: 320, height: 180, ui: false });
+}
+
+fn on_event(name, data) {
+    if name == "sprite_captured" {
+        log(`${data.name} is ${data.width}x${data.height}, ready to draw`);
+    }
+}
+
+fn on_draw_ui() {
+    // A sprite asked for and not yet captured draws nothing, and warns of nothing
+    draw_sprite(40.0, 40.0, 160.0, 90.0, "slot-1");
+}
+```
+
+- **The size**: `width` and `height` in pixels. Give one and the other keeps the frame's shape (`#{ width: 320 }` of a 16:9 frame is 320x180); give neither for the frame's own size. A small sprite is averaged from every pixel it stands for, not picked from a few, so it doesn't shimmer.
+- **`#{ ui: false }`** copies the frame before the HUD, as for a picture: a thumbnail of the world without the menu that asked for it.
+- **The answer** comes to `on_event` the frame after the copy, the first frame that can draw it: `sprite_captured` with `#{ name, width, height }`, or `sprite_capture_failed` with `#{ name, error }` (a `flint playtest` without `--render` draws no frame; HDR output's surface can't be copied).
+- **It is the player's**, like the persistent store: a scene change keeps it (a sprite read from a file is read again in the next scene), and a second capture to the name replaces it. `forget_sprite(name)` lets it go; a sprite of that name read from a file is read again when next drawn. A captured name is drawn before a file of the same name.
+- **Across runs** a capture is gone. A thumbnail that outlasts the run is `save_screenshot`'s file, and drawing that file back as a sprite is not built yet ([#2394](https://github.com/chrischaps/flint/issues/2394)).
 
 ### Game State Machine API
 
@@ -2380,7 +2408,7 @@ The same layout is the default where there is no window: `flint playtest` lays i
 
 #### Sprite Loading
 
-A sprite name is an image's file name, extension included (`"heart.png"`, `"ui/coin.png"`), found in `sprites/` or loose beside the scene, then the same beside each directory above it up to the project root ([where the engine looks](assets.md#where-the-engine-looks-for-a-file)). A name that isn't found is warned about once, with every path tried. Supported formats: PNG, JPG, BMP, TGA. Textures are lazy-loaded on first use and cached for subsequent frames.
+A sprite name is an image's file name, extension included (`"heart.png"`, `"ui/coin.png"`), found in `sprites/` or loose beside the scene, then the same beside each directory above it up to the project root ([where the engine looks](assets.md#where-the-engine-looks-for-a-file)). A name that isn't found is warned about once, with every path tried. Supported formats: PNG, JPG, BMP, TGA. Textures are lazy-loaded on first use and cached for subsequent frames. A name a script gave `capture_to_sprite` is no file: it draws the frame it took ([Sprites from the frame](#sprites-from-the-frame)).
 
 ### Sprite API
 
