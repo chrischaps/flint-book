@@ -76,6 +76,7 @@ Music commands are detailed in [Music Commands](cli-reference/music.md).
 | F9 | Force a music-session full-fail (debug builds, a charted session playing) |
 | `` ` `` / `\` | Music Guide overlay / Manifest Map strip (debug builds, a charted session playing) |
 | F11 | Toggle fullscreen |
+| F12 | Save a screenshot to the player's pictures folder (the `screenshot` action; `save_screenshot(name)` from a script) |
 | Escape | Release cursor / Exit (the game's own key when its input config binds it, see [Escape](concepts/physics-and-runtime.md#escape)) |
 
 Where a key's owner isn't in the scene, or the game binds the key, the press is the game's. The old per-effect keys (F1 debug mode, F4 shadows, F5 bloom, F6 post) are gone; everything is in the F4 menu.

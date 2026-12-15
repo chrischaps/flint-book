@@ -1072,6 +1072,7 @@ These are the built-in defaults. Games can override any binding via input config
 | F3 | Toggle the scene debug panels (see below); leaves the Rendering & Effects panel alone |
 | F4 | Toggle the **Rendering & Effects** menu: every render and post-processing control, including debug shading mode, shadows, and the lighting levers |
 | F11 | Toggle fullscreen |
+| F12 | Save a screenshot, HUD in, to the player's pictures folder: the built-in `screenshot` action, an input binding the game can move ([Pictures the player keeps](../concepts/scripting.md#pictures-the-player-keeps)) |
 | F5-F9, `` ` ``, `\` | Living props' and a charted music session's keys, only in a scene that has them; anywhere else they are the game's |
 
 These are the debug keys' defaults. An input config's `[debug_keys]` moves, unbinds or turns them off, a key the game binds is the game's, and `--list-keys` prints the table ([Debug Keys](../concepts/physics-and-runtime.md#debug-keys); the full list is on [Debug Panels](../guides/debug-panels.md#keys)). The per-effect F-keys of earlier releases (F1 debug mode, F4 shadows, F5 bloom, F6 post-processing and so on) are gone; all of those toggles and their parameters live in the F4 menu (see [Post-Processing: The Rendering & Effects menu](../concepts/post-processing.md#the-rendering--effects-menu-f4)). F3, F4, F8, F9, `` ` `` and `\` exist only when the player is built with the default `debug-hud` feature.
@@ -1183,6 +1184,7 @@ flint playtest scenes/show.scene.toml --render --expression-timeline shots/06.ti
 | `--screenshot <file>` | Write the frame at `--screenshot-at` as a PNG (needs `--render`) |
 | `--screenshot-at <s>` | The game time of that frame (default 0) |
 | `--screenshot-every <s>` | Numbered frames every so many game seconds from `--screenshot-at` |
+| `--pictures-dir <dir>` | Where a script's `save_screenshot` and the F12 key keep their pictures (needs `--render`); default `flint-playtest-pictures` in the temp folder, never the player's own pictures folder |
 | `--schemas <dir>` | Schema directories (repeatable); without it, the project's |
 ## The `capture` Command
 

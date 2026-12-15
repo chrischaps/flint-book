@@ -1599,6 +1599,8 @@ Load new scenes, manage game state, and persist data across transitions:
 | `load_scene(path: str)` | — | Leave this scene for another, by its path, after the frame. |
 | `reload_scene()` | — | Load this scene again from its file, after the frame. |
 | `quit_game()` | — | End the run as closing the window does: saves flushed, exit 0 (on the web, back to the game list). |
+| `save_screenshot(name: str)` | — | Save the next frame, HUD in, as a PNG of that name in the player's pictures folder; `on_event` then hears `screenshot_saved` (or `screenshot_failed`). |
+| `save_screenshot(name: str, opts: map)` | — | Save the next frame as a PNG of that name in the player's pictures folder; opts: ui (false leaves the HUD and UI documents out). |
 | `get_current_scene()` | `str`: the path as the host loaded it | The path of the scene loaded now. |
 | `module_enabled(module: str)` | `bool`: true where the module's functions run | Whether a module an optional feature owns (living, wooze, debug, conducted) can be called in this scene, to ask before calling it. |
 | `complete_transition()` | — | Advance the scene transition to its next phase (the script's fade is done). |
@@ -1632,6 +1634,43 @@ A scene reached by `load_scene()` is brought up exactly as the first scene is at
 The persistent store, the game state stack, the window and the quality settings carry over.
 
 The target is read before the current scene is touched. If it can't be loaded (a missing file, a scene that doesn't parse), the current scene keeps playing, the error names the path it was read from, and the transition goes on to its Entering phase so a fade can come back in. The run then ends with a non-zero exit code, so a capture under `--exit-after` fails instead of passing on the wrong picture.
+
+#### Pictures the player keeps
+
+`save_screenshot(name)` keeps the next frame as the player saw it, HUD and all, as a PNG in a folder of the player's own: never the project's. A debrief, a photo mode or a "share your run" card is one call:
+
+```rhai
+fn on_action(action) {
+    if action == "keep_this_one" {
+        save_screenshot("debrief");                      // HUD in
+        save_screenshot("debrief-clean", #{ ui: false }); // the scene alone
+    }
+}
+
+fn on_event(name, data) {
+    if name == "screenshot_saved" {
+        log(`kept ${data.name} at ${data.path} (${data.width}x${data.height})`);
+    } else if name == "screenshot_failed" {
+        log(`no picture: ${data.error}`);
+    }
+}
+```
+
+- **The name** is a plain name, never a path: letters, digits, `_`, `-` and spaces, up to 64, with `.png` optional. A name with a folder in it is a script error at the call. A picture is never written over: a second `debrief` is `debrief-2.png`.
+- **`#{ ui: false }`** copies the frame before the HUD is drawn, so nothing a script drew, no UI document and none of the debug panels is in it.
+- **The answer** comes to `on_event`: `screenshot_saved` with `#{ name, path, width, height }` once the file is on the disk, usually a frame or two later, or `screenshot_failed` with `#{ name, error }`. The copy is read back off the frame and written by another thread, so asking costs the frame next to nothing. Under `--frame-step` (and in a playtest) the frame waits for the write, so the event comes on the same frame every run.
+- **Where**: `Pictures/<game id>/` in the player's pictures folder (`Pictures/Flint/` for a game with no `[project] id`), or `pictures/` inside `--save-dir`. A rendered `flint playtest` writes into `--pictures-dir`, by default `flint-playtest-pictures` in the temp folder, so a test run never fills a player's folder.
+- **F12** does the same in every game, with the HUD in, named for the game and the time (`skein-2026-12-14_153002.png`): it is the built-in `screenshot` action. A game that wants F12 for something else moves it in `config/input.toml`:
+
+  ```toml
+  [actions.screenshot]
+  kind = "button"
+  [[actions.screenshot.bindings]]
+  type = "key"
+  code = "F10"
+  ```
+
+Not yet: the web build (a download, [#2351](https://github.com/chrischaps/flint/issues/2351)), Android's gallery ([#2352](https://github.com/chrischaps/flint/issues/2352)), `#{ scale: 2 }` for a picture larger than the window ([#2353](https://github.com/chrischaps/flint/issues/2353): it warns and saves at the window's size), a picture kept as a sprite ([#2354](https://github.com/chrischaps/flint/issues/2354)), and HDR output, whose surface can't be copied. Each says so in `screenshot_failed` (or the warning) rather than failing silently.
 
 ### Game State Machine API
 
