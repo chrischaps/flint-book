@@ -46,6 +46,7 @@
 - [Grass on Any Ground](concepts/grass-ground.md)
 - [Ocean](concepts/ocean.md)
 - [Particles](concepts/particles.md)
+- [Ribbon Trails](concepts/trail.md)
 - [2D Sprites](concepts/sprites-2d.md)
 
 # Concepts: Play
