@@ -53,6 +53,7 @@
 - [Scripting](concepts/scripting.md)
 - [Physics and Runtime](concepts/physics-and-runtime.md)
 - [Vehicles](concepts/vehicles.md)
+- [Flight](concepts/flight.md)
 - [Animation](concepts/animation.md)
 - [2D Skeletal Animation](concepts/skeletal-2d.md)
 - [Audio](concepts/audio.md)

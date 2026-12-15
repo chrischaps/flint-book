@@ -57,6 +57,7 @@ flowchart LR
 | `music` | feature | Music sessions: `music_session`, stems on buses, the conductor and the beat, and the `music` and `conducted` script modules | `audio` |
 | `rig-2d` | feature | Cutout and mesh-deform 2D rigs: bone clips with events and blending, and skinned sprites (`cutout`, `sprite_mesh`) ([2D Skeletal Animation](skeletal-2d.md)) | `animation`, `rig`, `sprite` |
 | `vehicle` | feature | Raycast-wheel vehicles on a Rapier body, with arcade assists, and the `vehicle` script module | `physics` |
+| `flight` | feature | Six-axis craft on a Rapier body, flown by the player or a script, their chase camera, and the `flight` script module ([Flight](flight.md)) | `physics` |
 | `ai` | feature | AI asset generation, AI-written procgen specs and the cost ledger | `procgen` |
 
 One package lives outside the engine. `rhythm`, charts judged against the music with 1 kHz pad capture, is in its own repository, [chrischaps/flint-rhythm](https://github.com/chrischaps/flint-rhythm), the first package the engine doesn't carry (#2175). It comes with `music` and `audio`, and a game lists it by its source rather than by a version alone:
