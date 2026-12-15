@@ -516,6 +516,46 @@ Use the direction helpers (`forward_from_yaw`, `right_from_yaw`) to convert a ya
 
 Each takes ints as well as floats (`sin(1)`, `clamp(n, 0, 10)`, `random_range(1, 6)`) and answers with a float, except `abs`, `min` and `max` given only ints, which answer with Rhai's own integer result as they always have.
 
+#### Vectors and rotations
+
+Anything that turns freely in three dimensions (a spacecraft, a swimmer, a turret, a missile that homes) keeps its orientation as one rotation, never as Euler angles, which lock when the nose points straight up. The math module has the vectors and rotations for it (#2343), on plain maps:
+
+- **A vector is `#{x, y, z}`**, what `get_position`, `get_velocity` and `get_camera_position` return, so their answers go straight in. `vec3(x, y, z)` makes one; a key a map lacks reads as 0, and ints are numbers, so `#{y: 1}` is up.
+- **A rotation is `#{x, y, z, w}`**, a unit quaternion, what `get_rotation_quat` returns; hand one back with `set_rotation_quat(id, q.x, q.y, q.z, q.w)`. A missing `w` reads as 1, so `#{}` is no turn at all. Every rotation is brought to unit length as it is read, so one a script multiplies onto itself every frame for minutes doesn't drift.
+- **The engine's axes**: forward is -Z, right +X, up +Y, angles in degrees, as in [Coordinate System](#coordinate-system). `quat_forward(q)`, `quat_right(q)` and `quat_up(q)` are a rotation's own axes in the world; `quat_rotate(q, v)` takes a vector from the body's frame to the world's and `quat_unrotate(q, v)` back (a velocity in the world, read as the body feels it: how fast it slips sideways).
+- **`quat_mul(a, b)` applies `b` first.** So `quat_mul(q, turn)` turns about the body's own axes (a pilot's pitch, yaw and roll) and `quat_mul(turn, q)` about the world's (a weathervane's yaw about +Y, whatever its tilt).
+- **`quat_from_euler(x, y, z)` is the rotation `set_rotation(id, x, y, z)` gives**, so a script can move between the two forms without a jump; `quat_from_axis_angle(axis, degrees)` turns counter-clockwise looking down the axis.
+- **`quat_look(forward, up)`** faces -Z along `forward` with +Y as near `up` as that allows: a body aimed at a target, or a camera. A `forward` of no length is no turn; an `up` along `forward` (a ship climbing straight up with world up as its `up`) is replaced by +Y, then -Z, without a warning, since a loop passes through that case on purpose. Give the body's own up where you have one.
+- `quat_slerp(a, b, t)` eases from one rotation to another by the shorter arc, at an even rate; `quat_angle(a, b)` is how far apart they are, 0 to 180 degrees. `vec_lerp`, `vec_add_scaled` (a step along a direction), `vec_dot`, `vec_cross` (right-handed: x cross y is z), `vec_length`, `vec_distance` and `vec_normalize` (the zero vector stays zero) are the vectors'.
+
+A craft that flies a loop keeps no state of its own: each frame it reads its pose back, pitches about its own right and moves along its nose. The camera rides behind it with the craft's up as the top of the picture (`set_camera_up`, [below](#a-camera-that-turns-over)):
+
+```rhai
+fn on_update() {
+    let me = self_entity();
+    let dt = delta_time();
+
+    // 90 degrees a second about the body's own +X: nose up
+    let pitch = quat_from_axis_angle(vec3(1.0, 0.0, 0.0), 90.0 * dt);
+    let q = quat_mul(get_rotation_quat(me), pitch);
+    let p = vec_add_scaled(get_position(me), quat_forward(q), 30.0 * dt);
+    set_rotation_quat(me, q.x, q.y, q.z, q.w);
+    set_position(me, p.x, p.y, p.z);
+
+    // Behind and above, in the craft's own frame
+    let up = quat_up(q);
+    let eye = vec_add_scaled(vec_add_scaled(p, quat_forward(q), -9.0), up, 2.5);
+    let ahead = vec_add_scaled(p, quat_forward(q), 12.0);
+    set_camera_position(eye.x, eye.y, eye.z);
+    set_camera_target(ahead.x, ahead.y, ahead.z);
+    set_camera_up(up.x, up.y, up.z);
+}
+```
+
+That is Flint's own test of the pair: `tests/fixtures/scenes/camera_up_loop.scene.toml` and its golden `camera-up-loop-top`, the craft upside down at the top of the loop with the meadow overhead.
+
+**What they cost.** Each call makes a new map and reads its arguments' keys, so a vector call costs about five `sin`s: 0.6 to 0.9 us in a release build, where `sin` is 0.14 (`cargo run --release -p flint-script --example api_overhead -- --vectors`; Flint's [docs/design/script-api-overhead.md](https://github.com/chrischaps/Flint/blob/main/docs/design/script-api-overhead.md)). That is 4.2 times faster than the same quaternion product written in Rhai over the maps, and a thousand calls a frame is about 0.75 ms. A space dogfight whose 11 ships, 78 bolts and 6 missiles all fly on them drew 15,901 frames in 32 s, 2 ms a frame for scripts, physics and drawing together. If a script ever does thousands a frame, a native type behind the same names is the next step.
+
 ### Ocean API
 
 > **Package:** `ocean`, a standard package: a game has the `ocean` module unless its `[packages]` writes `ocean = false` ([Packages](packages.md)).
@@ -810,7 +850,7 @@ Rhai's own `print(x)` and `debug(x)` go to the same log, at info level, naming t
 
 Physics functions provide raycasting, pushes and camera access for combat, line-of-sight checks, throwing and interaction targeting. A push lands in this frame's physics steps; see [Pushing bodies](physics-and-runtime.md#pushing-bodies) for when, and how exact it is:
 
-<!-- script-api:begin raycast collision_layers set_collision_layer set_collision_mask move_character get_collider_extents apply_impulse apply_torque_impulse apply_force apply_torque set_velocity get_velocity set_angular_velocity get_angular_velocity set_joint_target get_joint_target get_joint_position get_camera_position get_camera_direction set_camera_position set_camera_target set_camera_fov set_camera_orthographic set_camera_ortho_height set_camera_roll -->
+<!-- script-api:begin raycast collision_layers set_collision_layer set_collision_mask move_character get_collider_extents apply_impulse apply_torque_impulse apply_force apply_torque set_velocity get_velocity set_angular_velocity get_angular_velocity set_joint_target get_joint_target get_joint_position get_camera_position get_camera_direction set_camera_position set_camera_target set_camera_fov set_camera_orthographic set_camera_ortho_height set_camera_roll set_camera_up -->
 <!-- Generated by `flint script api --book` from the engine's declarations (crates/flint-script/src/api/, or the ScriptModule of a feature that owns its module): edit the doc there, not here. CI's headless job runs --check-book. -->
 
 | Function | Returns | Description |
@@ -927,6 +967,10 @@ fn fire_weapon() {
     }
 }
 ```
+
+#### A camera that turns over
+
+`set_camera_position` and `set_camera_target` keep world +Y at the top of the picture, so a camera behind something that loops turns the picture over as the nose passes straight up, and one looking straight up or down has no top at all. **`set_camera_up(x, y, z)`** names the world direction that is the top of the picture this frame instead: a chase camera's or a cockpit's own up (`quat_up(q)` of the body it rides, [Vectors and rotations](#vectors-and-rotations)). The direction needn't be at right angles to the view: it is squared to it, and one of no length is ignored. Like the position and target it lasts the frame, so a script that stops calling it gets world up back; `set_camera_roll` is then measured from the named up rather than from +Y. A script that never calls it draws as it always did.
 
 #### 2D Physics
 
