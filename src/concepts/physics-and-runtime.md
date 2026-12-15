@@ -592,6 +592,8 @@ pub struct EntityRaycastHit {
 
 The function resolves Rapier collider handles back to Flint `EntityId`s through the collider-to-entity map maintained by `PhysicsSync` (a map each way, so a hit or a contact finds its entity at once). An optional `exclude_entity` parameter lets callers exclude a specific entity (typically the shooter) from the results. A ray is on every layer: a collider's own mask doesn't keep it from a ray, only the ray's mask does.
 
+A ray meets every collider physics has made, not only those the last step saw: the scene's in its first frame, a chunk's bodies once it has loaded, and a streamed tile's ground from the frame after it comes in (the frame its `terrain_ready` is heard), whether or not a step has run since (#2269). Rapier updates its query structure only inside a step, so physics catches it up itself when colliders were added, reshaped or removed since (`PhysicsSystem::catch_up_queries`, at the end of each frame's script stage, a scene's entry and a chunk's load); a frame that added none pays two length checks. A collider that moved is met where the last step put it, as a body's velocity is the last step's.
+
 Raycasting is exposed to scripts via the `raycast()` function, whose eighth argument is a mask: a layer's name or an array of names (`raycast(x, y, z, dx, dy, dz, 50.0, ["world", "enemy"])`; an unknown name is a script error naming the nearest). `collision_layers()` lists the names. See [Scripting: Physics API](scripting.md#physics-api) for the script-level interface and examples.
 
 ### Pushing bodies
