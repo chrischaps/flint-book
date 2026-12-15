@@ -345,7 +345,19 @@ flint render scene.toml --oren-nayar 0.7 --sheen-strength 0.15 --sheen-color 1,0
 
 The Rendering & Effects menu's **Lighting** section exposes all six `[environment]` levers with a Reset button, plus shadow enable and resolution under **Shadows**. In code, `SceneRenderer` offers `set_ambient` / `reset_ambient`, `set_diffuse_wrap`, `set_oren_nayar`, `set_sheen`, `set_shadow_resolution`, and `lighting_levers()` to read the current state back for seeding UI.
 
-Scripts do not currently have bindings for these levers; they are a per-scene look, not a per-frame effect. For per-frame mood changes use the sticky post-process overrides on the [Post-Processing](post-processing.md#from-scripts) page.
+From a script, the `environment` module sets two of them: the ambient hemisphere and the scene's water (#2317). `set_ambient(sky, ground)` takes two colours, and `set_water(map)` takes the water keys by the names the scene file gives them (`water_absorption`, `water_surface`, `caustics`, `caustics_scale`, `caustics_speed`, `caustics_depth`); a key the map leaves out is its default, as in the file, and a key it doesn't take is a script error. `get_ambient()` and `get_water()` read back what the scene or the last call set, every key filled in (`get_water()` is `()` with no water), and `clear_water()` takes the water away:
+
+```rhai
+// The tide comes in: the room floods a quarter of a second into the scene
+fn on_update() {
+    if total_time() >= 0.25 && type_of(get_water()) == "()" {
+        set_water(#{ water_absorption: [0.21, 0.055, 0.032], water_surface: 6.0, caustics: 0.9 });
+        set_ambient([0.02, 0.05, 0.07], [0.01, 0.02, 0.025]);
+    }
+}
+```
+
+The frame changes on the next step, and a scene that authors the same keys in `[environment]` draws the same picture byte for byte, in `flint play`, `flint render --scripts` and a rendered playtest alike. What a script sets lasts until the next scene loads, which starts again from its own `[environment]`. A [`sky`](sky.md) entity's ambient is laid over the scene's every frame, so under one `set_ambient` changes nothing you can see, and `get_ambient()` doesn't read it. The other levers (wrap, Oren-Nayar, sheen, shadows) stay a per-scene look; for per-frame mood changes use the sticky post-process overrides on the [Post-Processing](post-processing.md#from-scripts) page.
 
 ## Further Reading
 
