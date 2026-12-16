@@ -463,6 +463,7 @@ Animation functions write directly to the `animator` component on the target ent
 <!-- script-api:end -->
 
 - `set_field(id, "ik_two_bone", "target", name)`: Arm two-bone IK on a forearm node (also `pole`, `tip`, `weight`); the engine pins the chain every frame ([ADR 0070](https://github.com/chrischaps/Flint/blob/main/docs/adr/0070-two-bone-ik-on-transform-chains.md))
+- `set_field(id, "ik_skin", "chains", chains)`: Dial two-bone IK on a skinned model's joints: read the array with `get_field(id, "ik_skin", "chains")`, change an entry's `weight`, `enabled`, `target` or `pole`, and write it back ([Animation](animation.md#on-a-skins-joints))
 
 Weights and durations take an int or a float (`0` is the same as `0.0`), and a layer `index` takes a whole float (`1.0`). Given `-1` or a despawned id, each of these warns once and does nothing; a negative `index` does nothing.
 

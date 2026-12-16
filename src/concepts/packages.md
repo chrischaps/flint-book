@@ -35,7 +35,7 @@ flowchart LR
 | `animation` | standard | Clips on one clock: `animator`, property clips, layers, crossfades, sequences and cues, `tween`, and the `animation` and `tween` script modules | |
 | `flipbook` | standard | Sprite-sheet clips (`.sprite.toml`) played through `animator`, the `animated_sprite` archetype and the `flipbook` script module ([2D Sprites](sprites-2d.md)) | `animation`, `sprite` |
 | `particles` | standard | Particle emitters and reusable effects: `particle_emitter`, `particle_effect`, the `particle` script module, the F3 Particles panel and the effect editor | |
-| `rig` | standard | Skeletons and their clips from glTF, node clips, layers composed joint by joint, two-bone IK and bone probes (`skeleton`, `ik_two_bone`, `bone_probe`), and the model previewer, `flint edit <model>.glb` ([Animation](animation.md)) | `animation` |
+| `rig` | standard | Skeletons and their clips from glTF, node clips, layers composed joint by joint, two-bone IK on chains of entities and on a skin's joints, and bone probes (`skeleton`, `ik_two_bone`, `ik_skin`, `bone_probe`), and the model previewer, `flint edit <model>.glb` ([Animation](animation.md)) | `animation` |
 | `terrain` | standard | Heightmap ground: chunks, splat-map layers, a heightfield, the `terrain` component and script module, the terrain's draws, and the terrain editor | |
 | `grass` | standard | Compute grass over a ground: `grass_ground`, and a terrain's grass when `terrain` is in too ([Grass Ground](grass-ground.md)) | |
 | `ocean` | standard | The sea, lakes and rivers (`ocean`, `water_body`), foam round what floats (`ocean_contact`), and the `ocean` script module ([Ocean](ocean.md)) | |
