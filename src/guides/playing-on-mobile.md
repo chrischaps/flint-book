@@ -58,3 +58,7 @@ flint-player levels/demo.scene.toml --touch-controls always
 ```
 
 On the web the same switch is `?touch=always`. `--touch-device` makes `is_touch_device()` true on the desktop, and `--safe-area 47,0,47,21` (left, top, right, bottom, in points) stands in for a phone held sideways, notch and home bar; the controls and `safe_area()` both take it.
+
+## Leaning the phone
+
+A game can also read the phone's tilt: bind an action to `{ type = "tilt", axis = "roll" }` and a phone turned like a steering wheel pushes it, as a stick would ([Tilt](../concepts/physics-and-runtime.md#tilt)). The page starts reading on the Begin tap, where an iPhone asks for motion access, and the phone as it is held then is the rest. Tilt needs the page over HTTPS: a phone pointed at a LAN address served over plain HTTP reads none. Try a game's tilt on a desktop with `flint play --tilt 15,0`.

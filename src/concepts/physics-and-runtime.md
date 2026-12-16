@@ -729,7 +729,7 @@ All input flows through a unified `Binding` model:
 Actions have three kinds:
 - **Button** --- discrete on/off (pressed/released). Any binding value >= 0.5 counts as pressed.
 - **Axis1d** --- continuous analog value. All binding values are summed.
-- **Axis2d** --- a direction and how far: a stick's push, read with `action_vec2`. Its bindings are `gamepad_stick`s and keys with a `vector`, summed, and an on-screen stick can drive one too.
+- **Axis2d** --- a direction and how far: a stick's push, read with `action_vec2`. Its bindings are `gamepad_stick`s, keys with a `vector` and `tilt` with `axis = "both"`, summed, and an on-screen stick can drive one too.
 
 From a device to a script, input takes one path. A device event may be stopped before the game ([Cursor Capture and Input Gates](input-gates.md): egui, an extension, a capture run); what passes updates `InputState`. Each frame the bindings in the layered config ([Config Layering](#config-layering)) turn that state into a value for each action. A script either asks for it during `on_update` (`is_action_pressed`, `action_value`), or hears the press: an action that went down this frame calls `on_action` on every script that defines it, before `on_update`.
 
@@ -854,6 +854,38 @@ An on-screen stick's `action` reads its deflection as one push, x right and y up
 Points take the place of power and expo. The config is refused for a power of 0 or less, an expo outside 0..1, or points outside 0..1 or not rising in x. With no `curve` a binding is linear, a trigger's `deadzone` is 0, and the one-axis bindings keep their per-axis dead zone, so nothing an existing config reads has moved.
 
 An [input script](../cli-reference/overview.md) sets a stick's two axes together with `<t> stick LeftStick <x> <y>`, and with a last `<seconds>` glides there in a straight line, a step a frame; `<t> pull RightTrigger2 <v>` sets a trigger's travel. On a playtest's fixed clock a sweep lands the same values on the same frames every run.
+
+### Tilt
+
+A phone leaned in the hands can drive an action as a stick does (#2404). In a browser the player reads the device's orientation from the Begin tap on; on an iPhone that tap is also where Safari asks for motion access, and a refusal leaves the tilt at rest and the game playable. The tilt is two angles, in degrees from a **rest**:
+
+- **roll**, the phone turned like a steering wheel: clockwise, as the player sees the screen, is positive. It reads the turn alone, however far back the phone is reclined.
+- **pitch**, the top of the phone tipped away from the player (positive) or toward them.
+
+Both are read from where gravity points in the screen's frame, so a landscape phone leans the same way whichever side its top is on, and neither jumps where the browser's own angles do (near upright, which is how a landscape phone is held). Neither follows the compass: a player who turns in their chair has not leaned. Nobody holds a phone level, so the first reading after Begin is the rest, and `tilt_recenter()` makes the phone as it is held now a new one.
+
+```toml
+[actions.lean]
+kind = "axis1d"
+bindings = [{ type = "tilt", axis = "roll", deadzone = 2, range = 30 }]
+
+[actions.board]
+kind = "axis2d"
+bindings = [{ type = "tilt", axis = "both", range = 40, curve = 1.5 }]
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `axis` | (required) | `roll` or `pitch` for an `axis1d` action; `both` (roll on x, pitch on y) for an `axis2d` one |
+| `deadzone` | 2 | degrees from the rest that read 0: a hand's tremble |
+| `range` | 30 | degrees that read 1; more reads 1 too |
+| `neutral_roll`, `neutral_pitch` | 0 | the angle, from the rest, that reads 0 |
+| `invert_roll`, `invert_pitch` | false | flip a half |
+| `curve` | linear | a [response curve](#sticks-and-response-curves) after the dead zone; `both`'s dead zone is round, as a stick's |
+
+Scripts read the angles themselves with `tilt_roll()` and `tilt_pitch()` (a chase camera rolling against the phone, say), and `tilt_available()` says whether the device gives any: false on a desktop and after a refused permission, when every `tilt` binding reads 0. A browser gives orientation only over HTTPS, and to an iframe only with `allow="accelerometer; gyroscope"`.
+
+On a desktop, `--tilt <roll>,<pitch>` on `flint play`, `flint-player` and `flint playtest` (`?tilt=` on a web page) leans the device that far from the start, and an input script's `<t> tilt <roll> <pitch> [seconds]` leans it, gliding over the seconds; `<t> tilt recenter` makes the lean as it stands the rest.
 
 ### Config Layering
 
