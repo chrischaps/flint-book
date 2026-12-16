@@ -208,12 +208,13 @@ The report's `persist` is the store at the end, and `save` says what the load fo
 
 There's no sound card, but there is a mixer: kira with nothing on the other end, rendered a frame's game time at a time. Nothing is heard, and everything a script asks of the sound answers as it does in `flint play`: a one-shot plays for its length over its pitch, a loop until it is stopped, a fade takes its time, a bus ducks under another, `is_sound_playing` is true while the sound plays and `audio_position` moves with game time. So a script that queues voice lines on `is_sound_playing` starts each on the frame the last one ends, and its timing can be checked.
 
-The report's `sound` counts what started, and the text says it on one line:
+The report's `sound` counts what started, and the text says it in the audio package's `[sound]` lines, the ones `flint-player --exit-after` prints (they are its [exit lines](#a-packages-own-lines), so the report's `subsystems` has them too):
 
 ```text
 PASS game.scene.toml: ended by test_pass at 2.817 s, 170 frames
   checks 0 of 0 held; assertions 3 places, 0 failed; script errors 0; warnings 0 at load, 0 while running
-  sound: 9 started (music 1, sfx 8), at most 4 at once
+  [sound] 9 sounds started, 4 at once at most; 0 past their max distance, 0 stolen by the cap, 0 still decoding
+  [sound] by bus: music 1, sfx 8
 ```
 
 A test script reads the counts as the run goes, as the frame began: `sounds_playing()` (sounding now), `sounds_started()` (since the run began) and `sounds_started(name)` (that sound, found by its name as `play_sound` finds it).
@@ -285,6 +286,13 @@ It **fails** on a failed `test_assert`, a `test_fail`, an `expect` or `wait` tha
 | `screenshots` | each PNG written: `file`, `at` (game time), `width`, `height` |
 | `sound` | what the sound did, on the game clock: `started`, `by_sound` (by the name each sound is kept under), `by_bus`, `most_at_once`, `playing_at_end`, and when there are any `missing_sounds`, `unknown_buses` and `ducks` (how many times each bus went down); left out of a build without the audio package |
 | `save` | with `--save-from`: the file, what loading it found, its version, the game's and the data's at the end, and whether the file is `untouched` |
+| `subsystems` | each package's exit lines by the name of the subsystem that said them (`"audio": ["[sound] ..."]`), in the order it said them; left out when none said anything ([A package's own lines](#a-packages-own-lines)) |
+
+### A package's own lines
+
+A package's subsystem can end a run with lines of its own, the ones `flint-player --exit-after` prints after its `[perf]` lines: the audio package's `[sound]` counts, the living package's `[living]` and `[wooze]` lines, or what a networking package might say, `[net] online in <room>: 412 states sent, 409 heard`. A playtest prints them after its own lines and keeps them in the report's `subsystems`, by subsystem, so a referee reads `report["subsystems"]["net"]` instead of every game repeating them through `test_log`.
+
+The report must read the same every run, so a playtest asks for the lines the game's clock decides. Without `--timings`, a subsystem leaves out what the wall clock decides, its milliseconds and what a time budget settled: living's line is then the scene's shape (`[living] 38 props on 12 lineages, 8 poses a ring`), with no ring counts against its pose budget and no blending times. `--timings` brings them back, and the run then differs from the last. A package's subsystem reads which it is from `ReportCtx::repeatable` in its `exit_report`.
 
 ## What a playtest leaves out
 
@@ -304,7 +312,7 @@ A playtest is the player without the presentation. Without `--render` there's no
 | `--strict` | A load warning fails it; so does what `flint check` finds |
 | `--dump <entity>` | That entity's components at the end (repeatable) |
 | `--report <file>` | Write the JSON report there too |
-| `--timings` | Wall-clock times in the report |
+| `--timings` | Wall-clock times in the report, and a package's wall-clock figures in its lines |
 | `--width`, `--height` | The screen scripts see, in points (1280 x 720); with `--render`, the frame's pixels |
 | `--pixels-per-point <f32>`, `--points-wide <n>`, `--points-high <n>` | The scale: scripts see `--width` x `--height` over it, and with `--render` the HUD draws at it. Without them, the game's `[project.ui]` layout over the frame, else one pixel a point |
 | `--render` | Draw every frame offscreen: models load, the HUD is painted, screenshots and `frame` checks see it |
